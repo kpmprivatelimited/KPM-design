@@ -23,6 +23,16 @@ const pages = new Map();
 for (const file of htmlFiles) {
   const html = fs.readFileSync(file, "utf8");
   const markup = html.replace(/<script\b(?![^>]*\bsrc=)[\s\S]*?<\/script>/gi, "").replace(/<style\b[\s\S]*?<\/style>/gi, "");
+  let scriptIndex = 0;
+  for (const scriptMatch of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    scriptIndex += 1;
+    if (!scriptMatch[2].trim()) continue;
+    try {
+      new Function(scriptMatch[2]);
+    } catch (error) {
+      errors.push("Inline JavaScript syntax in " + rel(file) + " script " + scriptIndex + ": " + error.message);
+    }
+  }
   const ids = new Set();
   for (const match of markup.matchAll(/\bid=["']([^"']+)["']/gi)) {
     if (ids.has(match[1])) errors.push('Duplicate id "' + match[1] + '" in ' + rel(file));

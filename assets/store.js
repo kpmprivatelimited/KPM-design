@@ -271,7 +271,9 @@
     });
   });
 
-  applySourceImages();\n\n  searchForm?.addEventListener('submit', event => {
+  applySourceImages();
+
+  searchForm?.addEventListener('submit', event => {
     event.preventDefault();
     const query = searchInput.value.trim();
     filterProducts(query);
@@ -324,6 +326,7 @@
   }));
 
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && cartRoot.firstChild) closeCart();\n    if (event.key === 'Escape') document.querySelector('.detail-overlay')?.remove();
+    if (event.key === 'Escape' && cartRoot.firstChild) closeCart();
+    if (event.key === 'Escape') document.querySelector('.detail-overlay')?.remove();
   });
 })();

@@ -20,3 +20,13 @@ jobs:
           find . -type d \( -name .git -o -name node_modules \) -prune -o -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 | xargs -0 -n1 node --check
       - name: Check local pages, assets and anchors
         run: node scripts/frontend-smoke-test.mjs
+      - name: Install Playwright
+        run: npm install --no-save --no-package-lock playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser smoke tests
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/kpm-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID' EXIT
+          node scripts/frontend-browser-smoke.mjs

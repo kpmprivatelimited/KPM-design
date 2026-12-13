@@ -187,14 +187,30 @@
       cart.forEach(item => {
         const row = document.createElement('article');
         row.className = 'cart-item';
+        const thumb = document.createElement('div');
+        thumb.className = 'cart-thumb';
+        const cartSource = window.KPM_SOURCE_IMAGES?.products?.[item.sourceIndex];
+        if (cartSource?.img) {
+          const image = document.createElement('img');
+          image.src = cartSource.img;
+          image.alt = '';
+          image.loading = 'lazy';
+          thumb.append(image);
+        } else {
+          thumb.textContent = '✳';
+        }
         const details = document.createElement('div');
+        details.className = 'cart-item-details';
         const name = document.createElement('b');
         name.textContent = item.title;
         const seller = document.createElement('small');
         seller.textContent = item.seller;
         const price = document.createElement('span');
         price.textContent = money(item.price) + ' each';
-        details.append(name, seller, price);
+        const lineTotal = document.createElement('strong');
+        lineTotal.className = 'cart-line-total';
+        lineTotal.textContent = money(item.price * item.qty);
+        details.append(name, seller, price, lineTotal);
 
         const controls = document.createElement('div');
         controls.className = 'cart-controls';
@@ -211,7 +227,16 @@
         plus.setAttribute('aria-label', 'Increase quantity');
         plus.addEventListener('click', () => changeQty(item.id, 1));
         controls.append(minus, qty, plus);
-        row.append(details, controls);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'cart-remove';
+        remove.textContent = 'Remove';
+        remove.setAttribute('aria-label', 'Remove ' + item.title + ' from bag');
+        remove.addEventListener('click', () => { cart.delete(item.id); renderCart(); toast('Item removed from your bag'); });
+        const itemActions = document.createElement('div');
+        itemActions.className = 'cart-item-actions';
+        itemActions.append(controls, remove);
+        row.append(thumb, details, itemActions);
         items.append(row);
       });
     }
@@ -226,14 +251,19 @@
     amount.textContent = money(subtotal);
     total.append(label, amount);
     const note = document.createElement('p');
-    note.textContent = 'Preview only — checkout and payments are not connected.';
+    note.textContent = 'Preview bag only — delivery, checkout and payments are not connected.';
+    const continueShopping = document.createElement('button');
+    continueShopping.type = 'button';
+    continueShopping.className = 'cart-continue';
+    continueShopping.textContent = 'Continue shopping';
+    continueShopping.addEventListener('click', closeCart);
     const checkout = document.createElement('button');
     checkout.type = 'button';
     checkout.className = 'button cart-checkout';
     checkout.textContent = 'Continue to checkout';
     checkout.disabled = cart.size === 0;
     checkout.addEventListener('click', () => toast('Checkout will be connected after the customer and payment modules are built.'));
-    footer.append(total, note, checkout);
+    footer.append(total, note, continueShopping, checkout);
     drawer.append(header, items, footer);
     cartRoot.append(backdrop, drawer);
     document.body.classList.add('cart-open');

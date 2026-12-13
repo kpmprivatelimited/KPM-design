@@ -59,7 +59,7 @@
     const rating = document.createElement('p'); rating.className = 'rating'; rating.textContent = item.card.querySelector('.rating')?.textContent || 'Customer rating not available';
     const variantLabel = document.createElement('label'); variantLabel.className = 'detail-label'; variantLabel.textContent = 'Pack / option';
     const variant = document.createElement('select'); variant.className = 'detail-select';
-    const variants = sourceMatch ? [sourceMatch.unit] : ['Standard option'];
+    const variants = ['Standard option'];
     variants.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value; variant.append(option); });
     const quantityLabel = document.createElement('label'); quantityLabel.className = 'detail-label'; quantityLabel.textContent = 'Quantity';
     const quantity = document.createElement('div'); quantity.className = 'detail-quantity';

@@ -1,0 +1,65 @@
+import { chromium } from "playwright";
+
+const base = "http://127.0.0.1:4173";
+const routes = [
+  "/", "/customer/", "/customer/login/", "/customer/checkout/",
+  "/partner/", "/partner/invoices/", "/admin/", "/admin/audit-logs/",
+  "/admin/crm/", "/admin/integrations/", "/admin/invoices/",
+  "/admin/payments/gateway/", "/admin/products/add/",
+  "/about/", "/contact/", "/faq/", "/privacy/", "/terms/", "/shipping/"
+];
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
+const errors = [];
+page.on("pageerror", error => errors.push(error.message));
+
+try {
+  for (const route of routes) {
+    const response = await page.goto(base + route, { waitUntil: "domcontentloaded" });
+    if (!response || response.status() >= 400) throw new Error("Page failed: " + route + " (" + (response?.status() ?? "no response") + ")");
+    await page.waitForTimeout(100);
+    const title = await page.title();
+    if (!title) throw new Error("Missing page title: " + route);
+    if (errors.length) throw new Error("Browser JavaScript error on " + route + ": " + errors.join(" | "));
+  }
+
+  await page.goto(base + "/", { waitUntil: "domcontentloaded" });
+  await page.locator(".kpm-motion").waitFor({ state: "visible" });
+  if (!(await page.locator("#bogo").innerText()).includes("BUY ONE")) throw new Error("BOGO campaign section missing.");
+  if (await page.locator(".kpm-motion-slide").count() !== 9) throw new Error("Expected nine animated category/offer slides.");
+  await page.locator(".add").first().click();
+  if ((await page.locator("#cart-count").innerText()).trim() !== "1") throw new Error("Add-to-bag did not update cart count.");
+  await page.locator("#cart-link").click();
+  await page.locator(".cart-drawer").waitFor({ state: "visible" });
+  await page.locator(".cart-continue").click();
+  await page.locator('[data-dot="1"]').click();
+  if (!(await page.locator("[data-count]").innerText()).startsWith("02")) throw new Error("Category slide controls did not change the active slide.");
+
+  await page.goto(base + "/admin/#whatsapp", { waitUntil: "domcontentloaded" });
+  await page.locator("#tab-whatsapp.active").waitFor({ state: "attached" });
+
+  await page.addInitScript(() => {
+    sessionStorage.setItem("kpm-checkout-preview", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }]));
+  });
+  await page.route("https://api.postalpincode.in/pincode/600001", route => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify([{ Status: "Success", PostOffice: [{ Name: "Chennai GPO", District: "Chennai", State: "Tamil Nadu" }] }])
+  }));
+  await page.goto(base + "/customer/checkout/", { waitUntil: "domcontentloaded" });
+  await page.locator("#delivery-pin").fill("600001");
+  await page.getByText("PIN code found", { exact: false }).waitFor({ state: "visible", timeout: 5000 });
+  if (await page.locator("#delivery-state").inputValue() !== "Tamil Nadu") throw new Error("PIN lookup did not populate State.");
+  if (await page.locator("#delivery-district").inputValue() !== "Chennai") throw new Error("PIN lookup did not populate District.");
+  await page.locator("#delivery-village").selectOption("__manual__");
+  if (!(await page.locator("#delivery-village-manual").isVisible())) throw new Error("Manual post-office entry fallback did not open.");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const route of ["/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {
+    await page.goto(base + route, { waitUntil: "domcontentloaded" });
+    if (errors.length) throw new Error("Mobile browser JavaScript error on " + route + ": " + errors.join(" | "));
+  }
+  console.log("Browser smoke tests passed: " + routes.length + " routes, homepage cart/motion, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");
+} finally {
+  await browser.close();
+}

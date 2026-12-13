@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 
 const root = process.cwd();
 const errors = [];
@@ -28,9 +29,9 @@ for (const file of htmlFiles) {
     scriptIndex += 1;
     if (!scriptMatch[2].trim()) continue;
     try {
-      new Function(scriptMatch[2]);
+      new vm.Script(scriptMatch[2], { filename: rel(file) + ":inline-" + scriptIndex });
     } catch (error) {
-      errors.push("Inline JavaScript syntax in " + rel(file) + " script " + scriptIndex + ": " + error.message);
+      errors.push("Inline JavaScript syntax in " + rel(file) + " script " + scriptIndex + ": " + error.stack);
     }
   }
   const ids = new Set();

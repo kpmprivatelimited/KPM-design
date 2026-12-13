@@ -23,6 +23,7 @@ jobs:
         app_path:
           - mobile-app
           - mobile-app/partner-app
+          - mobile-app/admin-app
     defaults:
       run:
         working-directory: ${{ matrix.app_path }}

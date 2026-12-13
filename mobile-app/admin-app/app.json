@@ -17,11 +17,6 @@
       "adaptiveIcon": {
         "backgroundColor": "#123D2D"
       }
-    },
-    "extra": {
-      "eas": {
-        "projectId": ""
-      }
     }
   }
 }

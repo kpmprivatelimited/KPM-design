@@ -1,0 +1,14 @@
+name = "kpm-marketplace-api-preview"
+main = "src/index.js"
+compatibility_date = "2026-12-13"
+[vars]
+ENVIRONMENT = "preview"
+# Set ALLOWED_ORIGIN before deployment. Store all credentials as Worker secrets.
+[[d1_databases]]
+binding = "DB"
+database_name = "kpm-marketplace-preview"
+database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+migrations_dir = "migrations"
+[[r2_buckets]]
+binding = "PRIVATE_UPLOADS"
+bucket_name = "kpm-marketplace-private-preview"

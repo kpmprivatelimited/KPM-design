@@ -12,8 +12,23 @@ permissions:
   contents: read
 
 jobs:
+  verify-expo:
+    name: Verify Expo build credentials
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Expo access token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN is missing. Add it in Settings > Secrets and variables > Actions, then rerun this workflow."
+            exit 1
+          fi
+          echo "Expo access token is configured."
+
   build:
     name: Build ${{ matrix.app_name }} APK
+    needs: verify-expo
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -37,14 +52,6 @@ jobs:
           node-version: "20.19.4"
       - name: Install dependencies
         run: npm install
-      - name: Verify Expo access
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "::error::EXPO_TOKEN is missing. Add it in Settings > Secrets and variables > Actions."
-            exit 1
-          fi
       - name: Build Android APK
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}

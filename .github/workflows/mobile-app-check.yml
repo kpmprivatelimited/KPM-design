@@ -1,0 +1,37 @@
+name: KPM Customer App Check
+
+on:
+  push:
+    branches:
+      - premium-homepage
+    paths:
+      - "mobile-app/**"
+      - ".github/workflows/mobile-app-check.yml"
+  pull_request:
+    paths:
+      - "mobile-app/**"
+      - ".github/workflows/mobile-app-check.yml"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    name: Validate Expo app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.4"
+          cache: npm
+          cache-dependency-path: mobile-app/package.json
+      - name: Install dependencies
+        run: npm install
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Export Android and iOS bundles
+        run: npx expo export --platform all --output-dir dist

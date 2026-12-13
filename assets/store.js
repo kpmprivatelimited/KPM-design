@@ -284,7 +284,15 @@
     checkout.className = 'button cart-checkout';
     checkout.textContent = 'Continue to checkout';
     checkout.disabled = cart.size === 0;
-    checkout.addEventListener('click', () => toast('Checkout will be connected after the customer and payment modules are built.'));
+    checkout.addEventListener('click', () => {
+      try {
+        const previewItems = [...cart.values()].map(({id,title,price,seller,qty}) => ({id,title,price,seller,qty}));
+        sessionStorage.setItem('kpm-checkout-preview', JSON.stringify(previewItems));
+        window.location.href = 'customer/checkout/';
+      } catch (error) {
+        toast('Checkout preview could not be opened in this browser.');
+      }
+    });
     footer.append(total, note, continueShopping, checkout);
     drawer.append(header, items, footer);
     cartRoot.append(backdrop, drawer);

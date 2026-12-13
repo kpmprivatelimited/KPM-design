@@ -40,6 +40,10 @@
     if (!source?.products?.length) return;
     const hero = document.querySelector('.hero-photo');
     if (hero) hero.style.backgroundImage = 'linear-gradient(0deg,#183c2630,transparent 45%),url("' + source.products[0].img + '")';
+    const storyImage = document.querySelector('.story-image');
+    if (storyImage) storyImage.style.backgroundImage = 'url("' + source.products[0].img + '")';
+    const naturalCategory = document.querySelector('.cat-natural');
+    if (naturalCategory) naturalCategory.style.backgroundImage = 'linear-gradient(0deg,#123f2bcc,transparent 78%),url("' + source.products[0].img + '")';
     const naturalsArt = document.querySelector('.naturals-art');
     if (naturalsArt) {
       naturalsArt.textContent = '';

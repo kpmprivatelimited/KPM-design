@@ -1,4 +1,4 @@
-name: KPM Customer App Check
+name: KPM Mobile Apps Check
 
 on:
   push:
@@ -15,11 +15,17 @@ on:
 
 jobs:
   validate:
-    name: Validate Expo app
+    name: Validate ${{ matrix.app_path }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app_path:
+          - mobile-app
+          - mobile-app/partner-app
     defaults:
       run:
-        working-directory: mobile-app
+        working-directory: ${{ matrix.app_path }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,8 +33,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20.19.4"
-          cache: npm
-          cache-dependency-path: mobile-app/package.json
       - name: Install dependencies
         run: npm install
       - name: TypeScript check

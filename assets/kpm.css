@@ -83,3 +83,5 @@ body.cart-open { overflow: hidden; }
 .detail-content h3{font:600 17px var(--serif);color:var(--forest);margin:4px 0}
 .detail-delivery{border-top:1px solid var(--line);padding-top:13px}
 @media(max-width:650px){.detail-panel{grid-template-columns:1fr;max-height:92vh}.detail-media,.detail-media img{min-height:230px;max-height:260px}.detail-content{padding:25px 22px}.detail-close{top:8px;right:8px}}
+
+.brand img{display:block;width:145px;max-width:100%;height:46px;object-fit:contain;object-position:left center}.inverse img{filter:brightness(0) invert(1)}

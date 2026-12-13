@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "marketplace": {
+    "name": "KPM Marketplace",
+    "currency": "INR",
+    "country": "India",
+    "catalogueStatus": "awaiting_original_product_data",
+    "products": []
+  },
+  "categories": [
+    {
+      "id": "kpm-naturals",
+      "name": "KPM Naturals",
+      "description": "Coconut products and other natural everyday essentials.",
+      "icon": "🥥",
+      "status": "active"
+    },
+    {
+      "id": "fresh-fruits",
+      "name": "Fresh Fruits",
+      "description": "Fresh fruit selections and seasonal produce.",
+      "icon": "🍊",
+      "status": "active"
+    },
+    {
+      "id": "electronics",
+      "name": "Electronics",
+      "description": "Consumer electronics, smart devices and accessories.",
+      "icon": "📱",
+      "status": "active"
+    },
+    {
+      "id": "groceries",
+      "name": "Groceries",
+      "description": "Pantry goods and everyday household essentials.",
+      "icon": "🛒",
+      "status": "active"
+    },
+    {
+      "id": "womens-fashion",
+      "name": "Women's Fashion",
+      "description": "Clothing and accessories for women.",
+      "icon": "👗",
+      "status": "active"
+    },
+    {
+      "id": "mens-fashion",
+      "name": "Men's Fashion",
+      "description": "Clothing and accessories for men.",
+      "icon": "👔",
+      "status": "active"
+    },
+    {
+      "id": "kids-fashion",
+      "name": "Kids' Fashion",
+      "description": "Clothing and accessories for children.",
+      "icon": "🧒",
+      "status": "active"
+    },
+    {
+      "id": "cosmetics",
+      "name": "Cosmetics",
+      "description": "Beauty, cosmetics and personal-care products.",
+      "icon": "💄",
+      "status": "active"
+    }
+  ],
+  "productRecordTemplate": {
+    "id": "KPM-SKU-0001",
+    "name": "",
+    "categoryId": "",
+    "description": "",
+    "specifications": [],
+    "images": [],
+    "mrp": null,
+    "sellingPrice": null,
+    "stockQuantity": null,
+    "variants": [],
+    "sellerId": "",
+    "approvalStatus": "draft",
+    "publishStatus": "unpublished"
+  },
+  "companyProfile": {
+    "legalName": "KPM Private Limited",
+    "registeredAddress": null,
+    "supportEmail": null,
+    "supportPhone": null,
+    "website": null,
+    "cin": null,
+    "gstin": null,
+    "status": "requires_verified_company_details"
+  },
+  "policies": {
+    "privacyPolicy": {
+      "status": "draft_requires_legal_review",
+      "content": null
+    },
+    "termsAndConditions": {
+      "status": "draft_requires_legal_review",
+      "content": null
+    },
+    "shippingAndReturns": {
+      "status": "requires_business_rules",
+      "content": null
+    },
+    "refundAndCancellation": {
+      "status": "requires_business_rules",
+      "content": null
+    }
+  },
+  "integrations": {
+    "otp": {
+      "provider": null,
+      "status": "not_connected"
+    },
+    "payments": {
+      "provider": null,
+      "status": "not_connected"
+    },
+    "whatsappBusiness": {
+      "provider": null,
+      "status": "not_connected"
+    },
+    "shipping": {
+      "provider": null,
+      "status": "not_connected"
+    },
+    "database": {
+      "provider": null,
+      "status": "not_connected"
+    }
+  },
+  "notes": [
+    "This file contains only independently authored starter structure and category descriptions.",
+    "No product names, prices, seller details, company registration data, contact details, legal terms or credentials have been invented.",
+    "Add only KPM-owned or independently supplied product data before publishing products."
+  ]
+}

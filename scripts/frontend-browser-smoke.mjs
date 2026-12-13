@@ -29,7 +29,6 @@ try {
   if (await page.locator(".kpm-motion-slide").count() !== 9) throw new Error("Expected nine animated category/offer slides.");
   await page.locator(".add").first().click();
   if ((await page.locator("#cart-count").innerText()).trim() !== "1") throw new Error("Add-to-bag did not update cart count.");
-  await page.locator("#cart-link").click();
   await page.locator(".cart-drawer").waitFor({ state: "visible" });
   await page.locator(".cart-continue").click();
   await page.locator('[data-dot="1"]').click();

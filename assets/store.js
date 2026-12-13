@@ -35,6 +35,84 @@
   }
 
   const catalogue = products.map(productInfo);
+  function applySourceImages() {
+    const source = window.KPM_SOURCE_IMAGES;
+    if (!source?.products?.length) return;
+    const hero = document.querySelector('.hero-photo');
+    if (hero) hero.style.backgroundImage = 'linear-gradient(0deg,#183c2630,transparent 45%),url("' + source.products[0].img + '")';
+    const naturalsArt = document.querySelector('.naturals-art');
+    if (naturalsArt) {
+      naturalsArt.textContent = '';
+      const img = document.createElement('img');
+      img.src = source.products[6].img;
+      img.alt = 'KPM coconut oil product';
+      img.loading = 'lazy';
+      naturalsArt.append(img);
+      const label = document.createElement('span');
+      label.textContent = 'ROOTED IN NATURE';
+      naturalsArt.append(label);
+    }
+    const cards = [...document.querySelectorAll('.product')];
+    [6, null, 5, null].forEach((sourceIndex, index) => {
+      if (sourceIndex === null || !cards[index]) return;
+      const art = cards[index].querySelector('.product-art');
+      if (!art) return;
+      art.textContent = '';
+      const img = document.createElement('img');
+      img.src = source.products[sourceIndex].img;
+      img.alt = source.products[sourceIndex].name;
+      img.loading = 'lazy';
+      art.append(img);
+    });
+  }
+
+  function showProductDetails(item) {
+    const source = window.KPM_SOURCE_IMAGES?.products || [];
+    const sourceMatch = item.title.toLowerCase().includes('coconut oil')
+      ? source.find(p => p.name === 'Coconut Oil' && (item.title.includes('1 L') ? p.unit === '1 litre' : p.unit === '500 ml'))
+      : item.title.toLowerCase().includes('coconut') ? source.find(p => p.name === 'Fresh Coconut') : null;
+    const description = item.title.toLowerCase().includes('coconut oil')
+      ? 'A coconut-based product from the KPM source catalogue. Review the pack size and seller details before ordering.'
+      : item.title.toLowerCase().includes('honey')
+        ? 'A marketplace sample listing. Product origin, ingredients and seller information will be confirmed on the live catalogue.'
+        : 'A marketplace sample listing. Full specifications and seller information will be confirmed on the live catalogue.';
+    const overlay = document.createElement('div');
+    overlay.className = 'detail-overlay';
+    overlay.addEventListener('click', event => { if (event.target === overlay) overlay.remove(); });
+    const panel = document.createElement('section');
+    panel.className = 'detail-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-labelledby', 'detail-title');
+    const close = document.createElement('button');
+    close.type = 'button'; close.className = 'detail-close'; close.textContent = '×';
+    close.setAttribute('aria-label', 'Close product details');
+    close.addEventListener('click', () => overlay.remove());
+    const media = document.createElement('div'); media.className = 'detail-media';
+    if (sourceMatch?.img) {
+      const img = document.createElement('img'); img.src = sourceMatch.img; img.alt = sourceMatch.name; media.append(img);
+    } else {
+      media.textContent = item.title.toLowerCase().includes('honey') ? '🍯' : '✳';
+    }
+    const body = document.createElement('div'); body.className = 'detail-content';
+    const tag = document.createElement('p'); tag.className = 'eyebrow'; tag.textContent = item.seller;
+    const title = document.createElement('h2'); title.id = 'detail-title'; title.textContent = item.title;
+    const price = document.createElement('strong'); price.className = 'detail-price'; price.textContent = money(item.price);
+    const desc = document.createElement('p'); desc.className = 'detail-description'; desc.textContent = description;
+    const rating = document.createElement('p'); rating.className = 'rating'; rating.textContent = item.card.querySelector('.rating')?.textContent || 'Customer rating not available';
+    const variantLabel = document.createElement('label'); variantLabel.className = 'detail-label'; variantLabel.textContent = 'Pack / option';
+    const variant = document.createElement('select'); variant.className = 'detail-select';
+    const variants = item.title.toLowerCase().includes('coconut oil') ? ['500 ml','1 litre'] : ['Standard option'];
+    variants.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value; variant.append(option); });
+    const delivery = document.createElement('p'); delivery.className = 'detail-delivery'; delivery.textContent = 'Delivery estimate and serviceability will be shown after your delivery PIN code is connected.';
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'button detail-add'; add.textContent = 'Add to bag';
+    add.addEventListener('click', () => { const existing = cart.get(item.id); if (existing) existing.qty++; else cart.set(item.id, {...item, qty:1}); overlay.remove(); renderCart(); toast('Added to your preview bag'); });
+    const reviewTitle = document.createElement('h3'); reviewTitle.textContent = 'Customer reviews';
+    const reviewText = document.createElement('p'); reviewText.textContent = 'Demo rating only. Verified customer reviews will appear when the review module is connected.';
+    body.append(tag,title,price,desc,rating,variantLabel,variant,delivery,add,reviewTitle,reviewText);
+    panel.append(close,media,body); overlay.append(panel); document.body.append(overlay); close.focus();
+  }
+
 
   function filterProducts(query) {
     const term = query.trim().toLocaleLowerCase();
@@ -178,7 +256,7 @@
     });
   });
 
-  searchForm?.addEventListener('submit', event => {
+  applySourceImages();\n\n  searchForm?.addEventListener('submit', event => {
     event.preventDefault();
     const query = searchInput.value.trim();
     filterProducts(query);
@@ -221,6 +299,6 @@
   }));
 
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && cartRoot.firstChild) closeCart();
+    if (event.key === 'Escape' && cartRoot.firstChild) closeCart();\n    if (event.key === 'Escape') document.querySelector('.detail-overlay')?.remove();
   });
 })();

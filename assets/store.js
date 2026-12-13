@@ -30,8 +30,9 @@
     const title = card.querySelector('h3')?.textContent.trim() || 'Marketplace product';
     const priceText = card.querySelector('.product-body strong')?.textContent || '';
     const price = Number(priceText.replace(/[^0-9.]/g, '')) || 0;
-    const seller = card.querySelector('.product-body > small')?.textContent.trim() || 'Marketplace';
-    return { id: 'demo-' + index, title, price, seller, card };
+    const seller = card.querySelector('.product-body > small')?.textContent.trim() || 'KPM Marketplace';
+    const sourceIndex = Number(card.dataset.sourceIndex);
+    return { id: 'kpm-' + index, title, price, seller, sourceIndex, card };
   }
 
   const catalogue = products.map(productInfo);
@@ -64,8 +65,9 @@
       naturalsArt.append(label);
     }
     const cards = [...document.querySelectorAll('.product')];
-    [6, null, 5, null].forEach((sourceIndex, index) => {
-      if (sourceIndex === null || !cards[index]) return;
+    cards.forEach((card, index) => {
+      const sourceIndex = Number(card.dataset.sourceIndex);
+      if (!Number.isInteger(sourceIndex) || !source.products[sourceIndex]) return;
       const art = cards[index].querySelector('.product-art');
       if (!art) return;
       art.textContent = '';
@@ -79,14 +81,8 @@
 
   function showProductDetails(item) {
     const source = window.KPM_SOURCE_IMAGES?.products || [];
-    const sourceMatch = item.title.toLowerCase().includes('coconut oil')
-      ? source.find(p => p.name === 'Coconut Oil' && (item.title.includes('1 L') ? p.unit === '1 litre' : p.unit === '500 ml'))
-      : item.title.toLowerCase().includes('coconut') ? source.find(p => p.name === 'Fresh Coconut') : null;
-    const description = item.title.toLowerCase().includes('coconut oil')
-      ? 'A coconut-based product from the KPM source catalogue. Review the pack size and seller details before ordering.'
-      : item.title.toLowerCase().includes('honey')
-        ? 'A marketplace sample listing. Product origin, ingredients and seller information will be confirmed on the live catalogue.'
-        : 'A marketplace sample listing. Full specifications and seller information will be confirmed on the live catalogue.';
+    const sourceMatch = Number.isInteger(item.sourceIndex) ? source[item.sourceIndex] : null;
+    const description = sourceMatch ? (sourceMatch.name + ' from the KPM source catalogue, listed as ' + sourceMatch.unit + '. Please confirm current availability with KPM before ordering.') : 'Product information will be confirmed by the marketplace seller.';
     const overlay = document.createElement('div');
     overlay.className = 'detail-overlay';
     overlay.addEventListener('click', event => { if (event.target === overlay) overlay.remove(); });
@@ -113,7 +109,7 @@
     const rating = document.createElement('p'); rating.className = 'rating'; rating.textContent = item.card.querySelector('.rating')?.textContent || 'Customer rating not available';
     const variantLabel = document.createElement('label'); variantLabel.className = 'detail-label'; variantLabel.textContent = 'Pack / option';
     const variant = document.createElement('select'); variant.className = 'detail-select';
-    const variants = item.title.toLowerCase().includes('coconut oil') ? ['500 ml','1 litre'] : ['Standard option'];
+    const variants = sourceMatch ? [sourceMatch.unit] : ['Standard option'];
     variants.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value; variant.append(option); });
     const delivery = document.createElement('p'); delivery.className = 'detail-delivery'; delivery.textContent = 'Delivery estimate and serviceability will be shown after your delivery PIN code is connected.';
     const add = document.createElement('button'); add.type = 'button'; add.className = 'button detail-add'; add.textContent = 'Add to bag';
@@ -129,13 +125,6 @@
     const term = query.trim().toLocaleLowerCase();
     let visible = 0;
     catalogue.forEach(item => {
-    const detailsButton = document.createElement('button');
-    detailsButton.type = 'button';
-    detailsButton.className = 'product-details-link';
-    detailsButton.textContent = 'View details ↗';
-    detailsButton.addEventListener('click', () => showProductDetails(item));
-    item.card.querySelector('.product-body')?.append(detailsButton);
-
       const text = (item.title + ' ' + item.seller).toLocaleLowerCase();
       const matches = (!term || text.includes(term)) && (activeCategory === 'all' || item.card.dataset.category === activeCategory);
       item.card.hidden = !matches;
@@ -264,6 +253,12 @@
   }
 
   catalogue.forEach(item => {
+    const detailsButton = document.createElement('button');
+    detailsButton.type = 'button';
+    detailsButton.className = 'product-details-link';
+    detailsButton.textContent = 'View details ↗';
+    detailsButton.addEventListener('click', () => showProductDetails(item));
+    item.card.querySelector('.product-body')?.append(detailsButton);
     const button = item.card.querySelector('.add');
     button?.addEventListener('click', () => {
       const existing = cart.get(item.id);

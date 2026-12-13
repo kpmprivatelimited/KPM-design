@@ -12,6 +12,7 @@
   const nav = document.getElementById('primary-nav');
   const cart = new Map();
   let toastTimer;
+  let activeCategory = 'all';
 
   const money = value => new Intl.NumberFormat('en-IN', {
     style: 'currency', currency: 'INR', maximumFractionDigits: 0
@@ -40,7 +41,7 @@
     let visible = 0;
     catalogue.forEach(item => {
       const text = (item.title + ' ' + item.seller).toLocaleLowerCase();
-      const matches = !term || text.includes(term);
+      const matches = (!term || text.includes(term)) && (activeCategory === 'all' || item.card.dataset.category === activeCategory);
       item.card.hidden = !matches;
       if (matches) visible++;
     });
@@ -187,6 +188,18 @@
 
   searchInput?.addEventListener('input', () => {
     if (searchInput.value.trim() === '') filterProducts('');
+  });
+
+  document.querySelectorAll('.product-filter').forEach(button => {
+    button.addEventListener('click', () => {
+      activeCategory = button.dataset.category || 'all';
+      document.querySelectorAll('.product-filter').forEach(option => {
+        const selected = option === button;
+        option.classList.toggle('is-active', selected);
+        option.setAttribute('aria-pressed', String(selected));
+      });
+      filterProducts(searchInput?.value || '');
+    });
   });
 
   cartLink?.addEventListener('click', event => {

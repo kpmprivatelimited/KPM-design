@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "KPM Admin",
+    "slug": "kpm-admin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#123D2D"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.kpm.admin"
+    },
+    "android": {
+      "package": "com.kpm.admin",
+      "adaptiveIcon": {
+        "backgroundColor": "#123D2D"
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    }
+  }
+}

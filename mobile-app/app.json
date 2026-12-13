@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "KPM",
+    "slug": "kpm-customer",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "kpm",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.kpm.customer"
+    },
+    "android": {
+      "package": "com.kpm.customer",
+      "adaptiveIcon": {
+        "backgroundColor": "#123D2D"
+      }
+    },
+    "splash": {
+      "backgroundColor": "#123D2D"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ]
+  }
+}

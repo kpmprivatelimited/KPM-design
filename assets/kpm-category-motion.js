@@ -1,13 +1,13 @@
 (()=>{"use strict";
 const slides=[
 {icon:"🥥",name:"KPM Naturals",tag:"ROOTED IN NATURE",desc:"Coconut and thoughtfully selected natural products for everyday living.",href:"#naturals"},
-{icon:"🍍",name:"Fresh Fruits",tag:"FRESH & SEASONAL",desc:"A colourful selection of fresh fruit favourites for every day.",href:"#categories"},
-{icon:"📱",name:"Electronics",tag:"SMARTER EVERYDAY",desc:"Discover useful technology, smart devices and everyday gadgets.",href:"#categories"},
-{icon:"🛒",name:"Groceries",tag:"EVERYDAY ESSENTIALS",desc:"Stock up on pantry favourites and the things your home needs.",href:"#categories"},
-{icon:"👗",name:"Women's Fashion",tag:"THE STYLE EDIT",desc:"Explore clothing and style essentials for every occasion.",href:"#categories"},
-{icon:"👔",name:"Men's Fashion",tag:"MODERN CLASSICS",desc:"Everyday looks, wardrobe staples and smart essentials.",href:"#categories"},
-{icon:"🧒",name:"Kids' Fashion",tag:"LITTLE MOMENTS",desc:"Comfortable, playful styles for growing personalities.",href:"#categories"},
-{icon:"💄",name:"Cosmetics",tag:"BEAUTY & CARE",desc:"Beauty favourites and personal-care essentials.",href:"#categories"},
+{icon:"🍍",name:"Fresh Fruits",tag:"FRESH & SEASONAL",desc:"A colourful selection of fresh fruit favourites for every day.",href:"#products"},
+{icon:"📱",name:"Electronics",tag:"SMARTER EVERYDAY",desc:"Discover useful technology, smart devices and everyday gadgets.",href:"#products"},
+{icon:"🛒",name:"Groceries",tag:"EVERYDAY ESSENTIALS",desc:"Stock up on pantry favourites and the things your home needs.",href:"#products"},
+{icon:"👗",name:"Women's Fashion",tag:"THE STYLE EDIT",desc:"Explore clothing and style essentials for every occasion.",href:"#products"},
+{icon:"👔",name:"Men's Fashion",tag:"MODERN CLASSICS",desc:"Everyday looks, wardrobe staples and smart essentials.",href:"#products"},
+{icon:"🧒",name:"Kids' Fashion",tag:"LITTLE MOMENTS",desc:"Comfortable, playful styles for growing personalities.",href:"#products"},
+{icon:"💄",name:"Cosmetics",tag:"BEAUTY & CARE",desc:"Beauty favourites and personal-care essentials.",href:"#products"},
 {icon:"🎁",name:"Buy One Get One",tag:"KPM FEATURED OFFER",desc:"Explore selected Buy One Get One offers and check product-level eligibility and terms.",href:"#bogo"}
 ];
 function init(){if(document.querySelector(".kpm-motion"))return;

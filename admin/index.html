@@ -166,6 +166,21 @@
 <section id="tab-users" class="tab">
 <div class="pagehead"><div><div class="eyebrow">IDENTITY & ACCESS GOVERNANCE</div><h1>Users & admin management</h1><p>Review account details, creation dates, login history, IP addresses and online presence.</p></div><span class="preview">ACCOUNT MONITORING · DEMO DATA</span></div>
 <div class="notice"><b>Security and accuracy:</b> All displayed accounts and login events are illustrative samples. Production login history and IP addresses must come from trusted server-side authentication logs—not browser-submitted values. Online/offline presence requires authenticated session heartbeats and a defined timeout. Never display passwords, session tokens or sensitive authentication secrets.</div>
+<section class="panel" id="create-identity-panel" style="margin-bottom:14px">
+<div class="panel-head"><div><h2>Create user / admin account</h2><p style="margin:5px 0 0;color:var(--muted);font-size:11px">Add a customer account or invite a team administrator.</p></div><span class="pill pending">Account creation preview</span></div>
+<div class="cols" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div>
+<div class="field"><label for="new-account-type">Account type</label><select id="new-account-type"><option value="user">Customer user</option><option value="admin">Administrator</option></select></div>
+<div class="field"><label for="new-account-name">Full name</label><input id="new-account-name" maxlength="100" placeholder="Enter full name" autocomplete="name"></div>
+<div class="field"><label for="new-account-email">Email address</label><input id="new-account-email" type="email" maxlength="160" placeholder="name@example.com" autocomplete="email"></div>
+<div class="field"><label for="new-account-mobile">Mobile number</label><input id="new-account-mobile" type="tel" maxlength="20" placeholder="+91 ..." autocomplete="tel"></div>
+<div class="field" id="new-admin-role-wrap" hidden><label for="new-admin-role">Admin role</label><select id="new-admin-role"><option value="Operations">Operations</option><option value="Customer Support">Customer Support</option><option value="Catalog Manager">Catalog Manager</option><option value="Finance">Finance</option><option value="Custom role">Custom role (configure below)</option></select></div>
+<button class="btn" type="button" id="create-identity-account">Create account</button>
+</div>
+<div class="notice" style="margin:0"><b>Account security:</b> No password is created or displayed here. In production, create accounts through the secure backend and send a time-limited, single-use email/mobile verification or invitation link. Admin accounts should require MFA and least-privilege access. This preview stores only sample account details in this browser.</div>
+</div>
+<div id="create-identity-feedback" style="font-size:10px;color:var(--g);margin-top:10px" aria-live="polite"></div>
+</section>
 <div class="toolbar"><input id="identity-search" placeholder="Search name, email, mobile or account ID"><select id="identity-status"><option value="">All presence statuses</option><option value="Online">Online</option><option value="Offline">Offline</option></select><button class="btn light" id="identity-reset" type="button">Reset filters</button></div>
 <div class="panel" style="margin-bottom:14px">
 <div class="panel-head"><h2>Customer users</h2><span class="pill">Customer accounts</span></div>
@@ -472,6 +487,53 @@ $('identity-search')?.addEventListener('input',filterRows);$('identity-status')?
 $('identity-reset')?.addEventListener('click',()=>{$('identity-search').value='';$('identity-status').value='';filterRows()});
 })();
 </script><script src="../assets/kpm-category-motion.js?v=1" defer></script><script>
+/* Create customer/admin accounts — local preview only */
+(()=>{
+const key='kpm-admin-created-accounts-v1';
+const $=id=>document.getElementById(id);
+let created=[];
+try{created=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(created))created=[];}catch(e){created=[];}
+const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function render(){
+const users=$('identity-user-rows'),admins=$('identity-admin-rows');
+document.querySelectorAll('[data-created-account-row]').forEach(x=>x.remove());
+created.forEach(a=>{
+const tr=document.createElement('tr');tr.dataset.createdAccountRow=a.id;
+const action='<button class="btn light identity-created-open" type="button" data-created-id="'+esc(a.id)+'">View details</button>';
+if(a.type==='admin'){
+tr.innerHTML='<td><b>'+esc(a.name)+'</b><br>'+esc(a.id)+'</td><td>'+esc(a.email)+'<br>'+esc(a.role)+'</td><td>'+esc(a.created)+'</td><td>Not signed in</td><td>Not available</td><td><span class="pill">Offline</span></td><td>'+action+'</td>';admins.append(tr);
+}else{
+tr.innerHTML='<td><b>'+esc(a.name)+'</b><br>'+esc(a.id)+'</td><td>'+esc(a.email)+'<br>'+esc(a.mobile)+'</td><td>'+esc(a.created)+'</td><td>Not signed in</td><td>Not available</td><td><span class="pill">Offline</span></td><td>'+action+'</td>';users.append(tr);
+}
+});
+}
+$('new-account-type')?.addEventListener('change',e=>{$('new-admin-role-wrap').hidden=e.target.value!=='admin';});
+$('create-identity-account')?.addEventListener('click',()=>{
+const type=$('new-account-type').value,name=$('new-account-name').value.trim(),email=$('new-account-email').value.trim().toLowerCase(),mobile=$('new-account-mobile').value.trim(),role=type==='admin'?$('new-admin-role').value:'Customer';
+if(!name||!email||!mobile){toast('Enter the full name, email address and mobile number.');return;}
+if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){toast('Enter a valid email address.');return;}
+if(created.some(a=>a.email.toLowerCase()===email)||document.body.innerText.toLowerCase().includes(email)){toast('An account with this email already appears to exist.');return;}
+const id=(type==='admin'?'ADM':'KPM')+'-'+Date.now().toString().slice(-8);
+const account={id,type,name,email,mobile,role,created:new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}),createdAt:new Date().toISOString()};
+created.push(account);
+try{localStorage.setItem(key,JSON.stringify(created));}catch(e){created.pop();toast('Could not save account in this browser.');return;}
+render();$('new-account-name').value='';$('new-account-email').value='';$('new-account-mobile').value='';
+$('create-identity-feedback').textContent='Preview account created: '+id+'. No login credentials or invitation were sent.';
+toast('Account added to this browser preview. Backend invitation is not connected.');
+});
+document.addEventListener('click',e=>{
+const b=e.target.closest('.identity-created-open');if(!b)return;
+const a=created.find(x=>x.id===b.dataset.createdId);if(!a)return;
+$('identity-profile').hidden=false;$('identity-profile-kind').textContent=(a.type==='admin'?'ADMINISTRATOR':'CUSTOMER USER')+' · PREVIEW';
+$('identity-profile-name').textContent=a.name;$('identity-profile-id').textContent=a.id;
+$('identity-created').textContent=a.created;$('identity-presence').textContent='Offline';$('identity-ip').textContent='Not available';
+const fields=[['Full name',a.name],['Account ID',a.id],['Email address',a.email],['Mobile number',a.mobile],['Account type / role',a.type==='admin'?'Administrator · '+a.role:'Customer'],['Account created date',a.created],['Last successful login','Not signed in'],['Last known IP address','Not available'],['Current presence','Offline'],['Password','Not created in preview · never displayed']];
+$('identity-profile-fields').innerHTML=fields.map(x=>'<tr><th>'+x[0]+'</th><td>'+esc(x[1])+'</td></tr>').join('');
+$('identity-login-rows').innerHTML='<tr><td colspan="5" class="empty">No login history yet. Secure authentication backend required.</td></tr>';
+$('identity-profile').scrollIntoView({behavior:'smooth',block:'start'});
+});
+render();
+})();
 /* Custom admin access role builder — browser preview only */
 (()=>{
 const key='kpm-admin-custom-access-v1';

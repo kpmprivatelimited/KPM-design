@@ -12,6 +12,9 @@ const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
 const errors = [];
 page.on("pageerror", error => errors.push(error.stack || error.message));
+  await page.addInitScript(() => {
+    sessionStorage.setItem("kpm-checkout-preview", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }]));
+  });
 
 try {
   for (const route of routes) {
@@ -37,9 +40,6 @@ try {
   await page.goto(base + "/admin/#whatsapp", { waitUntil: "domcontentloaded" });
   await page.locator("#tab-whatsapp.active").waitFor({ state: "attached" });
 
-  await page.addInitScript(() => {
-    sessionStorage.setItem("kpm-checkout-preview", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }]));
-  });
   await page.route("https://api.postalpincode.in/pincode/600001", route => route.fulfill({
     status: 200,
     contentType: "application/json",

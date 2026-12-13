@@ -363,7 +363,171 @@
 </div>
 <div class="notice" style="margin-top:14px"><b>Backend requirements:</b> authenticated customer identity and conversation APIs, real-time message delivery, WhatsApp/website chat integration, telephony provider call events, private encrypted audio storage, consent records, role-based playback permissions, audit logs and configurable retention/deletion.</div>
 </section><div class="toast" id="toast" role="status"></div></main></div>
-<script src="/KPM-design/assets/kpm-support.js?v=8" defer></script><script src="/KPM-design/assets/kpm-login.js?v=3" defer></script><script>
+<script>
+const nav=[...document.querySelectorAll('[data-tab]')],pages=[...document.querySelectorAll('.tab')];function showTab(n){pages.forEach(p=>p.classList.toggle('active',p.id==='tab-'+n));nav.forEach(b=>b.classList.toggle('active',b.dataset.tab===n));window.scrollTo({top:0,behavior:'smooth'})}nav.forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));const requestedTab=location.hash.replace(/^#/, '');if(nav.some(b=>b.dataset.tab===requestedTab))showTab(requestedTab);document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.go)));let toastTimer;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3200)}document.querySelectorAll('[data-toast]').forEach(b=>b.addEventListener('click',()=>toast(b.dataset.toast)));document.querySelectorAll('.toolbar input').forEach(input=>input.addEventListener('input',()=>{const q=input.value.toLowerCase();const table=input.closest('section').querySelector('tbody');if(table)[...table.rows].forEach(row=>row.hidden=!row.innerText.toLowerCase().includes(q))}));
+
+
+/* Admin order detail, tracking timeline and invoice preview/export — demo records */
+(()=>{
+const $=id=>document.getElementById(id);
+const orders=[
+{id:'KPM-26018',date:'2026-12-13',customer:'Priya S.',email:'priya@example.test',mobile:'+91 90000 00024',address:'Chennai, Tamil Nadu',items:[{name:'Organic Coconut Oil 1L',sku:'KPM-NAT-001',qty:2,price:399}],subtotal:798,shipping:50,discount:0,total:848,status:'Delivered',transaction:'TXN-KPM-26018-AX92',method:'UPI',paymentStatus:'Paid',refund:0,refundStatus:'Not applicable',tracking:'KPMTRK26018',timeline:[['Order confirmation','13 Dec 2026 · 09:10','Order confirmed'],['Processing','13 Dec 2026 · 10:05','Packed for dispatch'],['Shipping','13 Dec 2026 · 14:20','Handed to delivery partner · KPMTRK26018'],['Delivered','13 Dec 2026 · 18:40','Delivered successfully']]},
+{id:'KPM-26017',date:'2026-12-12',customer:'Arun K.',email:'arun@example.test',mobile:'+91 90000 00025',address:'Mannargudi, Tamil Nadu',items:[{name:'Fresh Coconut Pack',sku:'KPM-FRT-002',qty:1,price:249}],subtotal:249,shipping:0,discount:0,total:249,status:'Shipping',transaction:'TXN-KPM-26017-BD31',method:'Cash on delivery',paymentStatus:'Pending on delivery',refund:0,refundStatus:'Not applicable',tracking:'KPMTRK26017',timeline:[['Order confirmation','12 Dec 2026 · 11:15','Order confirmed'],['Processing','12 Dec 2026 · 12:00','Seller preparing order'],['Shipping','13 Dec 2026 · 08:30','In transit · KPMTRK26017']]},
+{id:'KPM-26016',date:'2026-12-11',customer:'Meena R.',email:'meena@example.test',mobile:'+91 90000 00026',address:'Coimbatore, Tamil Nadu',items:[{name:'Kitchen Storage Set',sku:'KPM-HOM-014',qty:1,price:899}],subtotal:899,shipping:0,discount:50,total:849,status:'Cancelled',transaction:'TXN-KPM-26016-CE44',method:'Card',paymentStatus:'Refund completed',refund:849,refundStatus:'Refund completed',tracking:'—',timeline:[['Order confirmation','11 Dec 2026 · 09:20','Order confirmed'],['Cancelled','11 Dec 2026 · 10:05','Cancelled by customer'],['Refund completed','12 Dec 2026 · 16:45','₹849 returned to original payment method']]},
+{id:'KPM-26015',date:'2026-12-10',customer:'Kavya R.',email:'kavya@example.test',mobile:'+91 90000 00027',address:'Thanjavur, Tamil Nadu',items:[{name:'Coconut Oil Combo',sku:'KPM-NAT-006',qty:1,price:1199}],subtotal:1199,shipping:40,discount:0,total:1239,status:'Refund processing',transaction:'TXN-KPM-26015-FG83',method:'UPI',paymentStatus:'Refund processing',refund:1239,refundStatus:'Refund processing',tracking:'RET-KPM-26015',timeline:[['Order confirmation','10 Dec 2026 · 10:00','Order confirmed'],['Processing','10 Dec 2026 · 11:10','Order packed'],['Shipping','10 Dec 2026 · 15:30','Dispatched'],['Delivered','11 Dec 2026 · 17:00','Delivered'],['Return requested','12 Dec 2026 · 09:00','Customer requested return'],['Refund processing','13 Dec 2026 · 10:30','Return approved; refund initiated']]},
+{id:'KPM-26014',date:'2026-12-09',customer:'Ravi S.',email:'ravi@example.test',mobile:'+91 90000 00028',address:'Tiruchirappalli, Tamil Nadu',items:[{name:'Home Utility Pack',sku:'KPM-HOM-021',qty:1,price:699}],subtotal:699,shipping:0,discount:0,total:699,status:'Refund completed',transaction:'TXN-KPM-26014-HJ17',method:'Wallet',paymentStatus:'Refund completed',refund:699,refundStatus:'Refund completed',tracking:'RET-KPM-26014',timeline:[['Order confirmation','09 Dec 2026 · 08:40','Order confirmed'],['Processing','09 Dec 2026 · 09:15','Order packed'],['Shipping','09 Dec 2026 · 13:10','Dispatched'],['Delivered','10 Dec 2026 · 16:20','Delivered'],['Return requested','11 Dec 2026 · 10:00','Return accepted'],['Refund processing','12 Dec 2026 · 14:00','Refund initiated'],['Refund completed','13 Dec 2026 · 09:30','₹699 refunded successfully']]}
+];
+let selected=null;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>'₹'+Number(v||0).toLocaleString('en-IN');
+function render(){const q=$('orders-search').value.toLowerCase().trim(),status=$('orders-status').value;const rows=orders.filter(o=>(!status||o.status===status)&&(!q||[o.id,o.customer,o.transaction,o.tracking].join(' ').toLowerCase().includes(q)));$('orders-table-body').innerHTML=rows.map(o=>'<tr><td><b>'+esc(o.id)+'</b></td><td>'+esc(o.date)+'</td><td>'+esc(o.customer)+'</td><td>'+money(o.total)+'</td><td><small>'+esc(o.transaction)+'</small></td><td><span class="pill '+(['Cancelled','Refund processing'].includes(o.status)?'pending':'')+'">'+esc(o.status)+'</span></td><td><button type="button" class="btn light" data-order-open="'+esc(o.id)+'">View order</button></td></tr>').join('')||'<tr><td colspan="7">No matching orders.</td></tr>'}
+function invoiceMarkup(o){const itemRows=o.items.map(i=>'<tr><td>'+esc(i.name)+'<br><small>'+esc(i.sku)+'</small></td><td>'+i.qty+'</td><td>'+money(i.price)+'</td><td>'+money(i.qty*i.price)+'</td></tr>').join('');return '<!doctype html><html><head><meta charset="utf-8"><title>Invoice '+esc(o.id)+'</title><style>body{font:14px Arial,sans-serif;color:#20352b;max-width:800px;margin:35px auto;padding:20px}header{display:flex;justify-content:space-between;border-bottom:2px solid #c49a45;padding-bottom:18px}h1{font-size:26px}table{width:100%;border-collapse:collapse;margin-top:25px}td,th{padding:12px;border-bottom:1px solid #ddd;text-align:left}.total{text-align:right;font-size:20px;font-weight:bold;margin-top:20px}.muted{color:#66756c;font-size:12px}@media print{button{display:none}}</style></head><body><header><div><h1>KPM PRIVATE LIMITED</h1><div class="muted">Tax invoice preview · Sample data</div></div><div><b>INVOICE</b><p>'+esc(o.id)+'</p><p>'+esc(o.date)+'</p></div></header><h3>Bill to</h3><p>'+esc(o.customer)+'<br>'+esc(o.email)+'<br>'+esc(o.mobile)+'<br>'+esc(o.address)+'</p><p><b>Transaction ID:</b> '+esc(o.transaction)+'<br><b>Payment method:</b> '+esc(o.method)+'<br><b>Payment status:</b> '+esc(o.paymentStatus)+'</p><table><thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>'+itemRows+'</tbody></table><p>Subtotal: '+money(o.subtotal)+'<br>Shipping: '+money(o.shipping)+'<br>Discount: -'+money(o.discount)+'</p><div class="total">Total: '+money(o.total)+'</div><p class="muted">This is an illustrative invoice preview, not a tax-compliant invoice. Connect KPM billing, GST and invoice-number services before issuing customer invoices.</p></body></html>'}
+function openInvoice(printNow){if(!selected)return;const w=window.open('','_blank');if(!w){toast('Allow pop-ups to view or print the invoice.');return}w.document.open();w.document.write(invoiceMarkup(selected));w.document.close();if(printNow)w.onload=()=>w.print()}
+function open(id){selected=orders.find(o=>o.id===id);if(!selected)return;$('orders-detail-empty').hidden=true;$('orders-detail-content').hidden=false;$('orders-detail-status').textContent=selected.status;const map={'od-id':selected.id,'od-total':money(selected.total),'od-customer':selected.customer,'od-date':selected.date,'od-transaction':selected.transaction,'od-method':selected.method,'od-payment-status':selected.paymentStatus,'od-refund':money(selected.refund)+' · '+selected.refundStatus};Object.entries(map).forEach(([k,v])=>$(k).textContent=v);$('od-timeline').innerHTML=selected.timeline.map((t,i)=>'<div style="display:flex;gap:10px;align-items:flex-start;padding:9px;border:1px solid var(--line);border-radius:8px"><span class="pill">'+(i+1)+'</span><div><b>'+esc(t[0])+'</b><div style="font-size:10px;color:var(--muted)">'+esc(t[1])+'</div><div style="font-size:11px;margin-top:3px">'+esc(t[2])+'</div></div></div>').join('');const exception=['Cancelled','Refund processing','Refund completed'].includes(selected.status);$('od-exception').hidden=!exception;$('od-exception').textContent=selected.status==='Cancelled'?'This order was cancelled. Payment reversal/refund status: '+selected.refundStatus+'.':selected.status==='Refund processing'?'Return accepted. Refund of '+money(selected.refund)+' is processing against transaction '+selected.transaction+'.':'Refund completed: '+money(selected.refund)+' returned. Transaction reference: '+selected.transaction+'.'}
+$('orders-search').addEventListener('input',render);$('orders-status').addEventListener('change',render);$('orders-table-body').addEventListener('click',e=>{const b=e.target.closest('[data-order-open]');if(b)open(b.dataset.orderOpen)});$('od-view-invoice').addEventListener('click',()=>openInvoice(false));$('od-print-invoice').addEventListener('click',()=>openInvoice(true));$('od-download-invoice').addEventListener('click',()=>{if(!selected)return;const blob=new Blob([invoiceMarkup(selected)],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='KPM-Invoice-'+selected.id+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});render();open(orders[0].id);
+})();
+
+/* KPM order monitoring dashboard — illustrative front-end data only */
+(()=>{
+const sampleOrders=[
+{id:'KPM-26013',date:'2026-12-13',customer:'Demo Customer 01',amount:1848,status:'Confirmed',track:'Awaiting packing'},
+{id:'KPM-26012',date:'2026-12-13',customer:'Demo Customer 02',amount:849,status:'Dispatched',track:'TRK-DEMO-12012'},
+{id:'KPM-26011',date:'2026-12-13',customer:'Demo Customer 03',amount:2499,status:'Return requested',track:'Return review pending'},
+{id:'KPM-26010',date:'2026-12-12',customer:'Demo Customer 04',amount:499,status:'Delivered',track:'Delivered · sample'},
+{id:'KPM-26009',date:'2026-12-11',customer:'Demo Customer 05',amount:1299,status:'Refund pending',track:'Return inspected'},
+{id:'KPM-26008',date:'2026-12-10',customer:'Demo Customer 06',amount:699,status:'Processing',track:'Packing in progress'},
+{id:'KPM-26007',date:'2026-12-08',customer:'Demo Customer 07',amount:349,status:'Refunded',track:'Refund completed · sample'},
+{id:'KPM-26006',date:'2026-12-04',customer:'Demo Customer 08',amount:2199,status:'Delivered',track:'Delivered · sample'},
+{id:'KPM-26005',date:'2026-11-21',customer:'Demo Customer 09',amount:999,status:'Cancelled',track:'Cancelled · sample'},
+{id:'KPM-26004',date:'2026-10-15',customer:'Demo Customer 10',amount:1599,status:'Dispatched',track:'TRK-DEMO-12004'},
+{id:'KPM-26003',date:'2026-07-08',customer:'Demo Customer 11',amount:799,status:'Confirmed',track:'Awaiting packing'},
+{id:'KPM-26002',date:'2026-02-16',customer:'Demo Customer 12',amount:3299,status:'Delivered',track:'Delivered · sample'}
+];
+const sampleCases=[
+{id:'RET-013',order:'KPM-26011',date:'2026-12-13',reason:'Damaged item',ret:'Requested',refund:'Not approved'},
+{id:'RET-012',order:'KPM-26009',date:'2026-12-11',reason:'Wrong item',ret:'Inspected',refund:'Pending'},
+{id:'RET-011',order:'KPM-26007',date:'2026-12-08',reason:'Size issue',ret:'Returned',refund:'Refunded'}
+];
+const $=id=>document.getElementById(id),today=new Date('2026-12-13T12:00:00');
+const fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN');
+let visibleOrders=[];
+function rangeFor(mode){
+const y=today.getFullYear(),m=today.getMonth(),d=today.getDate();let from,to=new Date(y,m,d);
+if(mode==='day')from=new Date(y,m,d);
+else if(mode==='week'){const day=(today.getDay()+6)%7;from=new Date(y,m,d-day);}
+else if(mode==='month')from=new Date(y,m,1);
+else if(mode==='year')from=new Date(y,0,1);
+else return {from:$('order-from').value,to:$('order-to').value};
+return {from:from.toISOString().slice(0,10),to:to.toISOString().slice(0,10)};
+}
+function filtered(){
+const r=rangeFor($('order-period').value);
+return sampleOrders.filter(o=>(!r.from||o.date>=r.from)&&(!r.to||o.date<=r.to));
+}
+function renderDashboard(){
+const mode=$('order-period').value,r=rangeFor(mode);
+$('period-label').textContent=mode==='custom'?(r.from||'Start')+' → '+(r.to||'End'):{day:'Today',week:'This week',month:'This month',year:'This year'}[mode];
+visibleOrders=filtered();const orders=visibleOrders,cases=sampleCases.filter(c=>(!r.from||c.date>=r.from)&&(!r.to||c.date<=r.to));
+const count=s=>orders.filter(o=>o.status===s).length,total=orders.reduce((a,o)=>a+o.amount,0);
+$('kpi-orders').textContent=orders.length;$('kpi-gmv').textContent=fmt(total);$('kpi-confirmed').textContent=count('Confirmed');$('kpi-dispatched').textContent=count('Dispatched');$('kpi-delivered').textContent=count('Delivered');$('kpi-returns').textContent=cases.length;$('kpi-refund-pending').textContent=cases.filter(c=>c.refund==='Pending').length+count('Refund pending');$('kpi-refunded').textContent=fmt(orders.filter(o=>o.status==='Refunded').reduce((a,o)=>a+o.amount,0));
+$('return-summary').textContent=cases.length+' return case(s)';$('refund-summary').textContent=cases.filter(c=>c.refund==='Pending').length+count('Refund pending')+' pending';
+const stages=['Placed','Confirmed','Processing','Dispatched','Delivered','Return requested','Returned','Refund pending','Refunded','Cancelled'];
+$('order-stage-list').innerHTML=stages.map(s=>{const n=count(s),pct=orders.length?Math.round(n/orders.length*100):0;return '<div><div style="display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-bottom:5px"><b>'+s+'</b><span>'+n+'</span></div><div style="height:7px;background:#edf0e9;border-radius:8px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#1e563b;border-radius:8px"></div></div></div>';}).join('');
+renderOrderRows();renderCaseRows();
+}
+function renderOrderRows(){
+const q=$('dashboard-order-search').value.toLowerCase(),status=$('dashboard-order-status').value;
+const rows=visibleOrders.filter(o=>(!status||o.status===status)&&(o.id+' '+o.customer).toLowerCase().includes(q));
+$('dashboard-order-rows').innerHTML=rows.map(o=>'<tr><td><b>#'+o.id+'</b></td><td>'+o.date+'</td><td>'+o.customer+'</td><td>'+fmt(o.amount)+'</td><td><span class="pill '+(['Return requested','Refund pending'].includes(o.status)?'pending':['Cancelled'].includes(o.status)?'off':'')+'">'+o.status+'</span></td><td>'+o.track+'</td></tr>').join('');
+$('dashboard-order-empty').hidden=rows.length>0;
+}
+function renderCaseRows(){
+const r=rangeFor($('order-period').value),cases=sampleCases.filter(c=>(!r.from||c.date>=r.from)&&(!r.to||c.date<=r.to));
+$('dashboard-return-rows').innerHTML=cases.map(c=>'<tr><td><b>'+c.id+'</b></td><td>#'+c.order+'</td><td>'+c.date+'</td><td>'+c.reason+'</td><td><span class="pill pending">'+c.ret+'</span></td><td><span class="pill '+(c.refund==='Refunded'?'':'pending')+'">'+c.refund+'</span></td></tr>').join('');
+$('dashboard-return-empty').hidden=cases.length>0;
+}
+$('order-period').addEventListener('change',()=>{const custom=$('order-period').value==='custom';$('order-from').disabled=!custom;$('order-to').disabled=!custom;if(custom){$('order-from').value='2026-12-01';$('order-to').value='2026-12-13';}else{const r=rangeFor($('order-period').value);$('order-from').value=r.from;$('order-to').value=r.to;}renderDashboard();});
+$('apply-order-period').addEventListener('click',()=>{if($('order-period').value==='custom'&&$('order-from').value&&$('order-to').value&&$('order-from').value>$('order-to').value){toast('The start date must be before the end date.');return;}renderDashboard();});
+$('dashboard-order-search').addEventListener('input',renderOrderRows);$('dashboard-order-status').addEventListener('change',renderOrderRows);
+$('export-order-report').addEventListener('click',()=>{const rows=[['Order ID','Order date','Customer','Amount INR','Status','Tracking / return'],...visibleOrders.map(o=>[o.id,o.date,o.customer,o.amount,o.status,o.track])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='kpm-order-report.csv';a.click();URL.revokeObjectURL(a.href);});
+$('order-period').value='day';const initial=rangeFor('day');$('order-from').value=initial.from;$('order-to').value=initial.to;$('order-from').disabled=true;$('order-to').disabled=true;renderDashboard();
+})();
+
+
+/* Reports builder: illustrative data until authenticated KPM APIs are connected */
+(()=>{
+const $=id=>document.getElementById(id);
+const data={
+orders:[
+{id:'KPM-ORD-10482',date:'2026-12-13',customer:'Priya S.',mobile:'+91 90000 00024',product:'Organic Coconut Oil 1L',sku:'KPM-NAT-001',partner:'Green Valley Foods',quantity:2,subtotal:798,discount:50,total:748,payment:'UPI',paymentStatus:'Paid',status:'Confirmed',tracking:'KPMTRK10482',city:'Chennai'},
+{id:'KPM-ORD-10421',date:'2026-12-12',customer:'Arun K.',mobile:'+91 90000 00025',product:'Fresh Coconut Pack',sku:'KPM-FRT-002',partner:'Urban Harvest',quantity:1,subtotal:249,discount:0,total:249,payment:'COD',paymentStatus:'Pending',status:'Dispatched',tracking:'KPMTRK10421',city:'Mannargudi'},
+{id:'KPM-ORD-10388',date:'2026-12-10',customer:'Meena R.',mobile:'+91 90000 00026',product:'Kitchen Storage Set',sku:'KPM-HOM-014',partner:'Pure Home Essentials',quantity:1,subtotal:899,discount:100,total:799,payment:'Card',paymentStatus:'Paid',status:'Cancelled',tracking:'—',city:'Coimbatore'}],
+customers:[
+{id:'KPM1024',name:'Priya S.',email:'priya@example.test',mobile:'+91 90000 00024',created:'2026-11-20',lastLogin:'2026-12-13 09:15',loginIP:'203.0.113.24 · sample',city:'Chennai',orders:4,cancelled:0,status:'Active'},
+{id:'KPM1025',name:'Arun K.',email:'arun@example.test',mobile:'+91 90000 00025',created:'2026-10-12',lastLogin:'2026-12-12 18:30',loginIP:'198.51.100.25 · sample',city:'Mannargudi',orders:2,cancelled:1,status:'Active'},
+{id:'KPM1026',name:'Meena R.',email:'meena@example.test',mobile:'+91 90000 00026',created:'2026-09-08',lastLogin:'2026-12-11 12:05',loginIP:'192.0.2.26 · sample',city:'Coimbatore',orders:6,cancelled:2,status:'Active'}],
+partners:[
+{id:'KPM-PART-001',business:'Green Valley Foods',name:'Sample Partner One',email:'partner1@example.test',mobile:'+91 90000 00001',created:'2026-12-13',kyc:'Pending KYC',products:12,orders:38,sales:28450,city:'Chennai'},
+{id:'KPM-PART-002',business:'Pure Home Essentials',name:'Sample Partner Two',email:'partner2@example.test',mobile:'+91 90000 00002',created:'2026-12-12',kyc:'Under review',products:8,orders:19,sales:16990,city:'Coimbatore'},
+{id:'KPM-PART-003',business:'Urban Harvest',name:'Sample Partner Three',email:'partner3@example.test',mobile:'+91 90000 00003',created:'2026-12-08',kyc:'Verified',products:21,orders:54,sales:42600,city:'Thanjavur'}],
+products:[
+{id:'KPM-NAT-001',name:'Organic Coconut Oil 1L',category:'KPM Naturals',partner:'Green Valley Foods',mrp:499,price:399,stock:120,status:'Published',created:'2026-12-01'},
+{id:'KPM-FRT-002',name:'Fresh Coconut Pack',category:'Fresh Fruits',partner:'Urban Harvest',mrp:299,price:249,stock:65,status:'Published',created:'2026-12-02'},
+{id:'KPM-HOM-014',name:'Kitchen Storage Set',category:'Home & Living',partner:'Pure Home Essentials',mrp:999,price:899,stock:18,status:'Pending approval',created:'2026-12-05'}],
+payments:[
+{id:'PAY-10482',orderId:'KPM-ORD-10482',date:'2026-12-13',customer:'Priya S.',method:'UPI',amount:748,status:'Captured',provider:'Demo gateway',refundAmount:0,refundStatus:'Not requested'},
+{id:'PAY-10421',orderId:'KPM-ORD-10421',date:'2026-12-12',customer:'Arun K.',method:'COD',amount:249,status:'Pending',provider:'Cash on delivery',refundAmount:0,refundStatus:'Not requested'},
+{id:'PAY-10388',orderId:'KPM-ORD-10388',date:'2026-12-10',customer:'Meena R.',method:'Card',amount:799,status:'Refunded',provider:'Demo gateway',refundAmount:799,refundStatus:'Refunded'}],
+cases:[
+{id:'CASE-0091',type:'Complaint',customer:'Arun K.',customerId:'KPM1025',product:'Fresh Coconut Pack',orderId:'KPM-ORD-10421',date:'2026-12-12',remark:'Package arrived damaged',adminRemark:'Under review',status:'Under review'},
+{id:'REV-0182',type:'Product review',customer:'Priya S.',customerId:'KPM1024',product:'Organic Coconut Oil 1L',orderId:'KPM-ORD-10482',date:'2026-12-13',remark:'Good quality',adminRemark:'',status:'Open'},
+{id:'CASE-0092',type:'Complaint',customer:'Meena R.',customerId:'KPM1026',product:'Kitchen Storage Set',orderId:'KPM-ORD-10388',date:'2026-12-10',remark:'Received wrong colour',adminRemark:'Awaiting customer response',status:'Open'}]};
+let filters=[],shown=[];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fields=()=>Object.keys(data[$('report-dataset').value][0]||{});
+function filterUI(){$('report-filters').innerHTML=filters.map((f,i)=>'<div class="toolbar" style="margin:0;align-items:center"><select data-fld="'+i+'">'+fields().map(k=>'<option '+(f.field===k?'selected':'')+'>'+esc(k)+'</option>').join('')+'</select><select data-op="'+i+'"><option value="contains" '+(f.op==='contains'?'selected':'')+'>Contains</option><option value="equals" '+(f.op==='equals'?'selected':'')+'>Equals</option><option value="not" '+(f.op==='not'?'selected':'')+'>Does not equal</option></select><input data-val="'+i+'" value="'+esc(f.value)+'" placeholder="Filter value"><button class="btn danger" data-del="'+i+'" type="button">Remove</button></div>').join('')||'<p style="font-size:10px;color:var(--muted)">No filters added. Search above matches every field.</p>'}
+function fieldUI(){const all=$('report-all-fields').checked;$('report-custom-fields').innerHTML=fields().map(k=>'<label style="display:flex;align-items:center;gap:7px;padding:8px;border:1px solid var(--line);border-radius:7px;font-size:10px"><input type="checkbox" data-col="'+esc(k)+'" '+(all?'checked disabled':'')+'>'+esc(k)+'</label>').join('')}
+function columns(){return $('report-all-fields').checked?fields():Array.from(document.querySelectorAll('[data-col]:checked')).map(x=>x.dataset.col)}
+function apply(){const q=$('report-search').value.toLowerCase().trim(),from=$('report-from').value,to=$('report-to').value;shown=data[$('report-dataset').value].filter(row=>{if(q&&!Object.values(row).some(v=>String(v).toLowerCase().includes(q)))return false;if(from&&row.date&&row.date<from)return false;if(to&&row.date&&row.date>to)return false;return filters.every(f=>{const v=String(row[f.field]??'').toLowerCase(),n=f.value.toLowerCase();return !n||(f.op==='equals'?v===n:f.op==='not'?v!==n:v.includes(n))})});const cols=columns();$('report-field-count').textContent=$('report-all-fields').checked?'All '+cols.length+' fields':cols.length+' selected';$('report-result-count').textContent=shown.length+' record(s) · '+cols.length+' field(s)';$('report-preview-head').innerHTML='<tr>'+cols.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr>';$('report-preview-body').innerHTML=shown.map(row=>'<tr>'+cols.map(k=>'<td>'+esc(row[k])+'</td>').join('')+'</tr>').join('');$('report-empty').hidden=shown.length>0}
+$('report-dataset').addEventListener('change',()=>{filters=[];filterUI();fieldUI();apply()});$('report-all-fields').addEventListener('change',()=>{fieldUI();apply()});$('report-custom-fields').addEventListener('change',apply);$('report-search').addEventListener('input',apply);$('report-apply').addEventListener('click',apply);
+$('report-filters').addEventListener('change',e=>{const i=Number(e.target.dataset.fld??e.target.dataset.op);if(Number.isInteger(i)&&filters[i]){if(e.target.dataset.fld)filters[i].field=e.target.value;if(e.target.dataset.op)filters[i].op=e.target.value;apply()}});
+$('report-filters').addEventListener('input',e=>{const i=Number(e.target.dataset.val);if(Number.isInteger(i)&&filters[i]){filters[i].value=e.target.value;apply()}});
+$('report-filters').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){filters.splice(Number(b.dataset.del),1);filterUI();apply()}});
+$('report-add-filter').addEventListener('click',()=>{filters.push({field:fields()[0],op:'contains',value:''});filterUI()});
+$('report-reset').addEventListener('click',()=>{$('report-search').value='';$('report-from').value='';$('report-to').value='';filters=[];filterUI();apply()});
+function save(name,type,content){const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+$('report-export-csv').addEventListener('click',()=>{const cols=columns();if(!cols.length){toast('Select at least one field.');return}const rows=[cols,...shown.map(r=>cols.map(k=>r[k]??''))];const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');save('kpm-'+$('report-dataset').value+'-report.csv','text/csv;charset=utf-8',csv)});
+$('report-export-json').addEventListener('click',()=>{const cols=columns();if(!cols.length){toast('Select at least one field.');return}save('kpm-'+$('report-dataset').value+'-report.json','application/json',JSON.stringify(shown.map(r=>Object.fromEntries(cols.map(k=>[k,r[k]]))),null,2))});
+filterUI();fieldUI();apply();
+})();
+
+/* Partner profile and KYC review UI — sample records only */
+(()=>{
+const profiles={
+green:{business:'Green Valley Foods',name:'Sample Partner One',email:'partner1@example.test',mobile:'+91 90000 00001',created:'13 Dec 2026',login:'Not available in preview',ip:'203.0.113.10 · sample only',status:'Pending KYC',docs:[['Business registration','business-registration-sample.pdf','Pending'],['Owner identity proof','owner-id-sample.pdf','Pending'],['Business address proof','address-proof-sample.pdf','Pending']]},
+pure:{business:'Pure Home Essentials',name:'Sample Partner Two',email:'partner2@example.test',mobile:'+91 90000 00002',created:'12 Dec 2026',login:'Not available in preview',ip:'203.0.113.20 · sample only',status:'Under review',docs:[['Business registration','registration-sample.pdf','Reviewed'],['Owner identity proof','owner-id-sample.pdf','Pending'],['Address proof','address-sample.pdf','Pending'],['Bank proof','bank-proof-sample.pdf','Pending']]},
+urban:{business:'Urban Harvest',name:'Sample Partner Three',email:'partner3@example.test',mobile:'+91 90000 00003',created:'08 Dec 2026',login:'Not available in preview',ip:'Not available',status:'Verified',docs:[['Business registration','registration-sample.pdf','Approved'],['Owner identity proof','owner-id-sample.pdf','Approved'],['Address proof','address-sample.pdf','Approved']]}
+};
+let current=null;
+const $=id=>document.getElementById(id);
+function openProfile(key){
+const p=profiles[key];if(!p)return;current=key;
+$('partner-profile').style.display='block';$('partner-profile-title').textContent=p.business;
+$('partner-full-name').textContent=p.name;$('partner-business-name').textContent=p.business;$('partner-email').textContent=p.email;$('partner-mobile').textContent=p.mobile;$('partner-created').textContent=p.created;$('partner-last-login').textContent=p.login;$('partner-ip').textContent=p.ip;$('partner-profile-status').textContent=p.status;
+$('partner-kyc-decision').value=p.status;$('partner-kyc-notes').value='';$('partner-document-notes').value='';
+$('partner-document-count').textContent=p.docs.length+' sample files';
+$('partner-doc-rows').innerHTML=p.docs.map((d,i)=>'<tr><td><b>'+d[0]+'</b></td><td>'+d[1]+'</td><td>'+p.created+'</td><td><span class="pill '+(d[2]==='Pending'?'pending':'')+'">'+d[2]+'</span></td><td><button class="btn light" data-doc-review="'+i+'">Review attachment</button></td></tr>').join('');
+$('partner-profile').scrollIntoView({behavior:'smooth',block:'start'});
+}
+document.querySelectorAll('.partner-open').forEach(b=>b.addEventListener('click',()=>openProfile(b.dataset.partner)));
+$('partner-close-profile').addEventListener('click',()=>{$('partner-profile').style.display='none';current=null;});
+$('partner-doc-rows').addEventListener('click',e=>{const btn=e.target.closest('[data-doc-review]');if(!btn||!current)return;const d=profiles[current].docs[Number(btn.dataset.docReview)];toast('Sample attachment: '+d[1]+'. Secure file preview becomes available after private document storage is connected.');});
+$('partner-reset-password').addEventListener('click',()=>{if(!current)return;toast('Password reset is not connected. Production flow must send a time-limited, single-use reset link to the verified email or mobile.');});
+$('partner-save-kyc').addEventListener('click',()=>{if(!current)return;const decision=$('partner-kyc-decision').value,notes=$('partner-kyc-notes').value.trim();if(['Documents required','Rejected'].includes(decision)&&!notes){toast('Add a reason before requesting documents or rejecting.');return;}toast('Preview only: '+decision+' selected. Backend approval and audit recording are not connected.');});
+$('partner-search').addEventListener('input',filterPartnerRows);$('partner-status-filter').addEventListener('change',filterPartnerRows);
+function filterPartnerRows(){const q=$('partner-search').value.toLowerCase(),s=$('partner-status-filter').value;document.querySelectorAll('#partner-list-rows tr').forEach(row=>{row.hidden=!(row.innerText.toLowerCase().includes(q)&&(!s||row.innerText.includes(s)));});}
+})();
+</script><script src="/KPM-design/assets/kpm-support.js?v=8" defer></script><script src="/KPM-design/assets/kpm-login.js?v=3" defer></script><script>
 (function(){
 const $=id=>document.getElementById(id);
 const draftKey='kpm-wa-account-draft-v1';
@@ -560,8 +724,7 @@ function openCase(id){const x=cases.find(y=>y.id===id);if(!x)return;selected=id;
 $('review-save-case').addEventListener('click',()=>{const x=cases.find(y=>y.id===selected);if(!x){$('review-save-feedback').textContent='Select a case first.';return;}x.remark=$('review-admin-remark').value.trim();x.status=$('review-case-status-select').value;try{localStorage.setItem(key,JSON.stringify(cases));$('review-save-feedback').textContent='Saved in this browser.';$('review-detail-status').textContent=x.status;render();}catch{$('review-save-feedback').textContent='Could not save. Browser storage may be full.';}});
 render();if(cases.length)openCase(cases[0].id);
 })();
-</script>
-<script>
+</script><script>
 /* KPM package, courier and invoice-delivery preferences */
 (()=>{
 const $=id=>document.getElementById(id),shipKey='kpm-shipping-pricing-v1',invoiceKey='kpm-invoice-delivery-v1';
@@ -574,152 +737,6 @@ $('ship-reset')?.addEventListener('click',()=>{try{localStorage.removeItem(shipK
 function loadInvoice(){const v=read(invoiceKey,{enabled:true,senderName:'KPM Private Limited',replyTo:''});$('invoice-auto-email').checked=v.enabled!==false;$('invoice-sender-name').value=v.senderName||'KPM Private Limited';$('invoice-reply-to').value=v.replyTo||'';}
 $('invoice-email-save')?.addEventListener('click',()=>{const v={enabled:$('invoice-auto-email').checked,senderName:$('invoice-sender-name').value.trim()||'KPM Private Limited',replyTo:$('invoice-reply-to').value.trim()};if(v.replyTo&&!$('invoice-reply-to').checkValidity()){$('invoice-email-feedback').textContent='Enter a valid reply-to email.';return;}try{localStorage.setItem(invoiceKey,JSON.stringify(v));$('invoice-email-feedback').textContent='Preference saved in this browser. Actual email sending needs the payment webhook and email backend.';}catch{$('invoice-email-feedback').textContent='Could not save preference.';}});
 loadShip();loadInvoice();
-})();
-</body></html>'}
-function openInvoice(printNow){if(!selected)return;const w=window.open('','_blank');if(!w){toast('Allow pop-ups to view or print the invoice.');return}w.document.open();w.document.write(invoiceMarkup(selected));w.document.close();if(printNow)w.onload=()=>w.print()}
-function open(id){selected=orders.find(o=>o.id===id);if(!selected)return;$('orders-detail-empty').hidden=true;$('orders-detail-content').hidden=false;$('orders-detail-status').textContent=selected.status;const map={'od-id':selected.id,'od-total':money(selected.total),'od-customer':selected.customer,'od-date':selected.date,'od-transaction':selected.transaction,'od-method':selected.method,'od-payment-status':selected.paymentStatus,'od-refund':money(selected.refund)+' · '+selected.refundStatus};Object.entries(map).forEach(([k,v])=>$(k).textContent=v);$('od-timeline').innerHTML=selected.timeline.map((t,i)=>'<div style="display:flex;gap:10px;align-items:flex-start;padding:9px;border:1px solid var(--line);border-radius:8px"><span class="pill">'+(i+1)+'</span><div><b>'+esc(t[0])+'</b><div style="font-size:10px;color:var(--muted)">'+esc(t[1])+'</div><div style="font-size:11px;margin-top:3px">'+esc(t[2])+'</div></div></div>').join('');const exception=['Cancelled','Refund processing','Refund completed'].includes(selected.status);$('od-exception').hidden=!exception;$('od-exception').textContent=selected.status==='Cancelled'?'This order was cancelled. Payment reversal/refund status: '+selected.refundStatus+'.':selected.status==='Refund processing'?'Return accepted. Refund of '+money(selected.refund)+' is processing against transaction '+selected.transaction+'.':'Refund completed: '+money(selected.refund)+' returned. Transaction reference: '+selected.transaction+'.'}
-$('orders-search').addEventListener('input',render);$('orders-status').addEventListener('change',render);$('orders-table-body').addEventListener('click',e=>{const b=e.target.closest('[data-order-open]');if(b)open(b.dataset.orderOpen)});$('od-view-invoice').addEventListener('click',()=>openInvoice(false));$('od-print-invoice').addEventListener('click',()=>openInvoice(true));$('od-download-invoice').addEventListener('click',()=>{if(!selected)return;const blob=new Blob([invoiceMarkup(selected)],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='KPM-Invoice-'+selected.id+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});render();open(orders[0].id);
-})();
-
-/* KPM order monitoring dashboard — illustrative front-end data only */
-(()=>{
-const sampleOrders=[
-{id:'KPM-26013',date:'2026-12-13',customer:'Demo Customer 01',amount:1848,status:'Confirmed',track:'Awaiting packing'},
-{id:'KPM-26012',date:'2026-12-13',customer:'Demo Customer 02',amount:849,status:'Dispatched',track:'TRK-DEMO-12012'},
-{id:'KPM-26011',date:'2026-12-13',customer:'Demo Customer 03',amount:2499,status:'Return requested',track:'Return review pending'},
-{id:'KPM-26010',date:'2026-12-12',customer:'Demo Customer 04',amount:499,status:'Delivered',track:'Delivered · sample'},
-{id:'KPM-26009',date:'2026-12-11',customer:'Demo Customer 05',amount:1299,status:'Refund pending',track:'Return inspected'},
-{id:'KPM-26008',date:'2026-12-10',customer:'Demo Customer 06',amount:699,status:'Processing',track:'Packing in progress'},
-{id:'KPM-26007',date:'2026-12-08',customer:'Demo Customer 07',amount:349,status:'Refunded',track:'Refund completed · sample'},
-{id:'KPM-26006',date:'2026-12-04',customer:'Demo Customer 08',amount:2199,status:'Delivered',track:'Delivered · sample'},
-{id:'KPM-26005',date:'2026-11-21',customer:'Demo Customer 09',amount:999,status:'Cancelled',track:'Cancelled · sample'},
-{id:'KPM-26004',date:'2026-10-15',customer:'Demo Customer 10',amount:1599,status:'Dispatched',track:'TRK-DEMO-12004'},
-{id:'KPM-26003',date:'2026-07-08',customer:'Demo Customer 11',amount:799,status:'Confirmed',track:'Awaiting packing'},
-{id:'KPM-26002',date:'2026-02-16',customer:'Demo Customer 12',amount:3299,status:'Delivered',track:'Delivered · sample'}
-];
-const sampleCases=[
-{id:'RET-013',order:'KPM-26011',date:'2026-12-13',reason:'Damaged item',ret:'Requested',refund:'Not approved'},
-{id:'RET-012',order:'KPM-26009',date:'2026-12-11',reason:'Wrong item',ret:'Inspected',refund:'Pending'},
-{id:'RET-011',order:'KPM-26007',date:'2026-12-08',reason:'Size issue',ret:'Returned',refund:'Refunded'}
-];
-const $=id=>document.getElementById(id),today=new Date('2026-12-13T12:00:00');
-const fmt=n=>'₹'+Number(n||0).toLocaleString('en-IN');
-let visibleOrders=[];
-function rangeFor(mode){
-const y=today.getFullYear(),m=today.getMonth(),d=today.getDate();let from,to=new Date(y,m,d);
-if(mode==='day')from=new Date(y,m,d);
-else if(mode==='week'){const day=(today.getDay()+6)%7;from=new Date(y,m,d-day);}
-else if(mode==='month')from=new Date(y,m,1);
-else if(mode==='year')from=new Date(y,0,1);
-else return {from:$('order-from').value,to:$('order-to').value};
-return {from:from.toISOString().slice(0,10),to:to.toISOString().slice(0,10)};
-}
-function filtered(){
-const r=rangeFor($('order-period').value);
-return sampleOrders.filter(o=>(!r.from||o.date>=r.from)&&(!r.to||o.date<=r.to));
-}
-function renderDashboard(){
-const mode=$('order-period').value,r=rangeFor(mode);
-$('period-label').textContent=mode==='custom'?(r.from||'Start')+' → '+(r.to||'End'):{day:'Today',week:'This week',month:'This month',year:'This year'}[mode];
-visibleOrders=filtered();const orders=visibleOrders,cases=sampleCases.filter(c=>(!r.from||c.date>=r.from)&&(!r.to||c.date<=r.to));
-const count=s=>orders.filter(o=>o.status===s).length,total=orders.reduce((a,o)=>a+o.amount,0);
-$('kpi-orders').textContent=orders.length;$('kpi-gmv').textContent=fmt(total);$('kpi-confirmed').textContent=count('Confirmed');$('kpi-dispatched').textContent=count('Dispatched');$('kpi-delivered').textContent=count('Delivered');$('kpi-returns').textContent=cases.length;$('kpi-refund-pending').textContent=cases.filter(c=>c.refund==='Pending').length+count('Refund pending');$('kpi-refunded').textContent=fmt(orders.filter(o=>o.status==='Refunded').reduce((a,o)=>a+o.amount,0));
-$('return-summary').textContent=cases.length+' return case(s)';$('refund-summary').textContent=cases.filter(c=>c.refund==='Pending').length+count('Refund pending')+' pending';
-const stages=['Placed','Confirmed','Processing','Dispatched','Delivered','Return requested','Returned','Refund pending','Refunded','Cancelled'];
-$('order-stage-list').innerHTML=stages.map(s=>{const n=count(s),pct=orders.length?Math.round(n/orders.length*100):0;return '<div><div style="display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-bottom:5px"><b>'+s+'</b><span>'+n+'</span></div><div style="height:7px;background:#edf0e9;border-radius:8px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#1e563b;border-radius:8px"></div></div></div>';}).join('');
-renderOrderRows();renderCaseRows();
-}
-function renderOrderRows(){
-const q=$('dashboard-order-search').value.toLowerCase(),status=$('dashboard-order-status').value;
-const rows=visibleOrders.filter(o=>(!status||o.status===status)&&(o.id+' '+o.customer).toLowerCase().includes(q));
-$('dashboard-order-rows').innerHTML=rows.map(o=>'<tr><td><b>#'+o.id+'</b></td><td>'+o.date+'</td><td>'+o.customer+'</td><td>'+fmt(o.amount)+'</td><td><span class="pill '+(['Return requested','Refund pending'].includes(o.status)?'pending':['Cancelled'].includes(o.status)?'off':'')+'">'+o.status+'</span></td><td>'+o.track+'</td></tr>').join('');
-$('dashboard-order-empty').hidden=rows.length>0;
-}
-function renderCaseRows(){
-const r=rangeFor($('order-period').value),cases=sampleCases.filter(c=>(!r.from||c.date>=r.from)&&(!r.to||c.date<=r.to));
-$('dashboard-return-rows').innerHTML=cases.map(c=>'<tr><td><b>'+c.id+'</b></td><td>#'+c.order+'</td><td>'+c.date+'</td><td>'+c.reason+'</td><td><span class="pill pending">'+c.ret+'</span></td><td><span class="pill '+(c.refund==='Refunded'?'':'pending')+'">'+c.refund+'</span></td></tr>').join('');
-$('dashboard-return-empty').hidden=cases.length>0;
-}
-$('order-period').addEventListener('change',()=>{const custom=$('order-period').value==='custom';$('order-from').disabled=!custom;$('order-to').disabled=!custom;if(custom){$('order-from').value='2026-12-01';$('order-to').value='2026-12-13';}else{const r=rangeFor($('order-period').value);$('order-from').value=r.from;$('order-to').value=r.to;}renderDashboard();});
-$('apply-order-period').addEventListener('click',()=>{if($('order-period').value==='custom'&&$('order-from').value&&$('order-to').value&&$('order-from').value>$('order-to').value){toast('The start date must be before the end date.');return;}renderDashboard();});
-$('dashboard-order-search').addEventListener('input',renderOrderRows);$('dashboard-order-status').addEventListener('change',renderOrderRows);
-$('export-order-report').addEventListener('click',()=>{const rows=[['Order ID','Order date','Customer','Amount INR','Status','Tracking / return'],...visibleOrders.map(o=>[o.id,o.date,o.customer,o.amount,o.status,o.track])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='kpm-order-report.csv';a.click();URL.revokeObjectURL(a.href);});
-$('order-period').value='day';const initial=rangeFor('day');$('order-from').value=initial.from;$('order-to').value=initial.to;$('order-from').disabled=true;$('order-to').disabled=true;renderDashboard();
-})();
-
-
-/* Reports builder: illustrative data until authenticated KPM APIs are connected */
-(()=>{
-const $=id=>document.getElementById(id);
-const data={
-orders:[
-{id:'KPM-ORD-10482',date:'2026-12-13',customer:'Priya S.',mobile:'+91 90000 00024',product:'Organic Coconut Oil 1L',sku:'KPM-NAT-001',partner:'Green Valley Foods',quantity:2,subtotal:798,discount:50,total:748,payment:'UPI',paymentStatus:'Paid',status:'Confirmed',tracking:'KPMTRK10482',city:'Chennai'},
-{id:'KPM-ORD-10421',date:'2026-12-12',customer:'Arun K.',mobile:'+91 90000 00025',product:'Fresh Coconut Pack',sku:'KPM-FRT-002',partner:'Urban Harvest',quantity:1,subtotal:249,discount:0,total:249,payment:'COD',paymentStatus:'Pending',status:'Dispatched',tracking:'KPMTRK10421',city:'Mannargudi'},
-{id:'KPM-ORD-10388',date:'2026-12-10',customer:'Meena R.',mobile:'+91 90000 00026',product:'Kitchen Storage Set',sku:'KPM-HOM-014',partner:'Pure Home Essentials',quantity:1,subtotal:899,discount:100,total:799,payment:'Card',paymentStatus:'Paid',status:'Cancelled',tracking:'—',city:'Coimbatore'}],
-customers:[
-{id:'KPM1024',name:'Priya S.',email:'priya@example.test',mobile:'+91 90000 00024',created:'2026-11-20',lastLogin:'2026-12-13 09:15',loginIP:'203.0.113.24 · sample',city:'Chennai',orders:4,cancelled:0,status:'Active'},
-{id:'KPM1025',name:'Arun K.',email:'arun@example.test',mobile:'+91 90000 00025',created:'2026-10-12',lastLogin:'2026-12-12 18:30',loginIP:'198.51.100.25 · sample',city:'Mannargudi',orders:2,cancelled:1,status:'Active'},
-{id:'KPM1026',name:'Meena R.',email:'meena@example.test',mobile:'+91 90000 00026',created:'2026-09-08',lastLogin:'2026-12-11 12:05',loginIP:'192.0.2.26 · sample',city:'Coimbatore',orders:6,cancelled:2,status:'Active'}],
-partners:[
-{id:'KPM-PART-001',business:'Green Valley Foods',name:'Sample Partner One',email:'partner1@example.test',mobile:'+91 90000 00001',created:'2026-12-13',kyc:'Pending KYC',products:12,orders:38,sales:28450,city:'Chennai'},
-{id:'KPM-PART-002',business:'Pure Home Essentials',name:'Sample Partner Two',email:'partner2@example.test',mobile:'+91 90000 00002',created:'2026-12-12',kyc:'Under review',products:8,orders:19,sales:16990,city:'Coimbatore'},
-{id:'KPM-PART-003',business:'Urban Harvest',name:'Sample Partner Three',email:'partner3@example.test',mobile:'+91 90000 00003',created:'2026-12-08',kyc:'Verified',products:21,orders:54,sales:42600,city:'Thanjavur'}],
-products:[
-{id:'KPM-NAT-001',name:'Organic Coconut Oil 1L',category:'KPM Naturals',partner:'Green Valley Foods',mrp:499,price:399,stock:120,status:'Published',created:'2026-12-01'},
-{id:'KPM-FRT-002',name:'Fresh Coconut Pack',category:'Fresh Fruits',partner:'Urban Harvest',mrp:299,price:249,stock:65,status:'Published',created:'2026-12-02'},
-{id:'KPM-HOM-014',name:'Kitchen Storage Set',category:'Home & Living',partner:'Pure Home Essentials',mrp:999,price:899,stock:18,status:'Pending approval',created:'2026-12-05'}],
-payments:[
-{id:'PAY-10482',orderId:'KPM-ORD-10482',date:'2026-12-13',customer:'Priya S.',method:'UPI',amount:748,status:'Captured',provider:'Demo gateway',refundAmount:0,refundStatus:'Not requested'},
-{id:'PAY-10421',orderId:'KPM-ORD-10421',date:'2026-12-12',customer:'Arun K.',method:'COD',amount:249,status:'Pending',provider:'Cash on delivery',refundAmount:0,refundStatus:'Not requested'},
-{id:'PAY-10388',orderId:'KPM-ORD-10388',date:'2026-12-10',customer:'Meena R.',method:'Card',amount:799,status:'Refunded',provider:'Demo gateway',refundAmount:799,refundStatus:'Refunded'}],
-cases:[
-{id:'CASE-0091',type:'Complaint',customer:'Arun K.',customerId:'KPM1025',product:'Fresh Coconut Pack',orderId:'KPM-ORD-10421',date:'2026-12-12',remark:'Package arrived damaged',adminRemark:'Under review',status:'Under review'},
-{id:'REV-0182',type:'Product review',customer:'Priya S.',customerId:'KPM1024',product:'Organic Coconut Oil 1L',orderId:'KPM-ORD-10482',date:'2026-12-13',remark:'Good quality',adminRemark:'',status:'Open'},
-{id:'CASE-0092',type:'Complaint',customer:'Meena R.',customerId:'KPM1026',product:'Kitchen Storage Set',orderId:'KPM-ORD-10388',date:'2026-12-10',remark:'Received wrong colour',adminRemark:'Awaiting customer response',status:'Open'}]};
-let filters=[],shown=[];
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fields=()=>Object.keys(data[$('report-dataset').value][0]||{});
-function filterUI(){$('report-filters').innerHTML=filters.map((f,i)=>'<div class="toolbar" style="margin:0;align-items:center"><select data-fld="'+i+'">'+fields().map(k=>'<option '+(f.field===k?'selected':'')+'>'+esc(k)+'</option>').join('')+'</select><select data-op="'+i+'"><option value="contains" '+(f.op==='contains'?'selected':'')+'>Contains</option><option value="equals" '+(f.op==='equals'?'selected':'')+'>Equals</option><option value="not" '+(f.op==='not'?'selected':'')+'>Does not equal</option></select><input data-val="'+i+'" value="'+esc(f.value)+'" placeholder="Filter value"><button class="btn danger" data-del="'+i+'" type="button">Remove</button></div>').join('')||'<p style="font-size:10px;color:var(--muted)">No filters added. Search above matches every field.</p>'}
-function fieldUI(){const all=$('report-all-fields').checked;$('report-custom-fields').innerHTML=fields().map(k=>'<label style="display:flex;align-items:center;gap:7px;padding:8px;border:1px solid var(--line);border-radius:7px;font-size:10px"><input type="checkbox" data-col="'+esc(k)+'" '+(all?'checked disabled':'')+'>'+esc(k)+'</label>').join('')}
-function columns(){return $('report-all-fields').checked?fields():Array.from(document.querySelectorAll('[data-col]:checked')).map(x=>x.dataset.col)}
-function apply(){const q=$('report-search').value.toLowerCase().trim(),from=$('report-from').value,to=$('report-to').value;shown=data[$('report-dataset').value].filter(row=>{if(q&&!Object.values(row).some(v=>String(v).toLowerCase().includes(q)))return false;if(from&&row.date&&row.date<from)return false;if(to&&row.date&&row.date>to)return false;return filters.every(f=>{const v=String(row[f.field]??'').toLowerCase(),n=f.value.toLowerCase();return !n||(f.op==='equals'?v===n:f.op==='not'?v!==n:v.includes(n))})});const cols=columns();$('report-field-count').textContent=$('report-all-fields').checked?'All '+cols.length+' fields':cols.length+' selected';$('report-result-count').textContent=shown.length+' record(s) · '+cols.length+' field(s)';$('report-preview-head').innerHTML='<tr>'+cols.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr>';$('report-preview-body').innerHTML=shown.map(row=>'<tr>'+cols.map(k=>'<td>'+esc(row[k])+'</td>').join('')+'</tr>').join('');$('report-empty').hidden=shown.length>0}
-$('report-dataset').addEventListener('change',()=>{filters=[];filterUI();fieldUI();apply()});$('report-all-fields').addEventListener('change',()=>{fieldUI();apply()});$('report-custom-fields').addEventListener('change',apply);$('report-search').addEventListener('input',apply);$('report-apply').addEventListener('click',apply);
-$('report-filters').addEventListener('change',e=>{const i=Number(e.target.dataset.fld??e.target.dataset.op);if(Number.isInteger(i)&&filters[i]){if(e.target.dataset.fld)filters[i].field=e.target.value;if(e.target.dataset.op)filters[i].op=e.target.value;apply()}});
-$('report-filters').addEventListener('input',e=>{const i=Number(e.target.dataset.val);if(Number.isInteger(i)&&filters[i]){filters[i].value=e.target.value;apply()}});
-$('report-filters').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){filters.splice(Number(b.dataset.del),1);filterUI();apply()}});
-$('report-add-filter').addEventListener('click',()=>{filters.push({field:fields()[0],op:'contains',value:''});filterUI()});
-$('report-reset').addEventListener('click',()=>{$('report-search').value='';$('report-from').value='';$('report-to').value='';filters=[];filterUI();apply()});
-function save(name,type,content){const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-$('report-export-csv').addEventListener('click',()=>{const cols=columns();if(!cols.length){toast('Select at least one field.');return}const rows=[cols,...shown.map(r=>cols.map(k=>r[k]??''))];const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');save('kpm-'+$('report-dataset').value+'-report.csv','text/csv;charset=utf-8',csv)});
-$('report-export-json').addEventListener('click',()=>{const cols=columns();if(!cols.length){toast('Select at least one field.');return}save('kpm-'+$('report-dataset').value+'-report.json','application/json',JSON.stringify(shown.map(r=>Object.fromEntries(cols.map(k=>[k,r[k]]))),null,2))});
-filterUI();fieldUI();apply();
-})();
-
-/* Partner profile and KYC review UI — sample records only */
-(()=>{
-const profiles={
-green:{business:'Green Valley Foods',name:'Sample Partner One',email:'partner1@example.test',mobile:'+91 90000 00001',created:'13 Dec 2026',login:'Not available in preview',ip:'203.0.113.10 · sample only',status:'Pending KYC',docs:[['Business registration','business-registration-sample.pdf','Pending'],['Owner identity proof','owner-id-sample.pdf','Pending'],['Business address proof','address-proof-sample.pdf','Pending']]},
-pure:{business:'Pure Home Essentials',name:'Sample Partner Two',email:'partner2@example.test',mobile:'+91 90000 00002',created:'12 Dec 2026',login:'Not available in preview',ip:'203.0.113.20 · sample only',status:'Under review',docs:[['Business registration','registration-sample.pdf','Reviewed'],['Owner identity proof','owner-id-sample.pdf','Pending'],['Address proof','address-sample.pdf','Pending'],['Bank proof','bank-proof-sample.pdf','Pending']]},
-urban:{business:'Urban Harvest',name:'Sample Partner Three',email:'partner3@example.test',mobile:'+91 90000 00003',created:'08 Dec 2026',login:'Not available in preview',ip:'Not available',status:'Verified',docs:[['Business registration','registration-sample.pdf','Approved'],['Owner identity proof','owner-id-sample.pdf','Approved'],['Address proof','address-sample.pdf','Approved']]}
-};
-let current=null;
-const $=id=>document.getElementById(id);
-function openProfile(key){
-const p=profiles[key];if(!p)return;current=key;
-$('partner-profile').style.display='block';$('partner-profile-title').textContent=p.business;
-$('partner-full-name').textContent=p.name;$('partner-business-name').textContent=p.business;$('partner-email').textContent=p.email;$('partner-mobile').textContent=p.mobile;$('partner-created').textContent=p.created;$('partner-last-login').textContent=p.login;$('partner-ip').textContent=p.ip;$('partner-profile-status').textContent=p.status;
-$('partner-kyc-decision').value=p.status;$('partner-kyc-notes').value='';$('partner-document-notes').value='';
-$('partner-document-count').textContent=p.docs.length+' sample files';
-$('partner-doc-rows').innerHTML=p.docs.map((d,i)=>'<tr><td><b>'+d[0]+'</b></td><td>'+d[1]+'</td><td>'+p.created+'</td><td><span class="pill '+(d[2]==='Pending'?'pending':'')+'">'+d[2]+'</span></td><td><button class="btn light" data-doc-review="'+i+'">Review attachment</button></td></tr>').join('');
-$('partner-profile').scrollIntoView({behavior:'smooth',block:'start'});
-}
-document.querySelectorAll('.partner-open').forEach(b=>b.addEventListener('click',()=>openProfile(b.dataset.partner)));
-$('partner-close-profile').addEventListener('click',()=>{$('partner-profile').style.display='none';current=null;});
-$('partner-doc-rows').addEventListener('click',e=>{const btn=e.target.closest('[data-doc-review]');if(!btn||!current)return;const d=profiles[current].docs[Number(btn.dataset.docReview)];toast('Sample attachment: '+d[1]+'. Secure file preview becomes available after private document storage is connected.');});
-$('partner-reset-password').addEventListener('click',()=>{if(!current)return;toast('Password reset is not connected. Production flow must send a time-limited, single-use reset link to the verified email or mobile.');});
-$('partner-save-kyc').addEventListener('click',()=>{if(!current)return;const decision=$('partner-kyc-decision').value,notes=$('partner-kyc-notes').value.trim();if(['Documents required','Rejected'].includes(decision)&&!notes){toast('Add a reason before requesting documents or rejecting.');return;}toast('Preview only: '+decision+' selected. Backend approval and audit recording are not connected.');});
-$('partner-search').addEventListener('input',filterPartnerRows);$('partner-status-filter').addEventListener('change',filterPartnerRows);
-function filterPartnerRows(){const q=$('partner-search').value.toLowerCase(),s=$('partner-status-filter').value;document.querySelectorAll('#partner-list-rows tr').forEach(row=>{row.hidden=!(row.innerText.toLowerCase().includes(q)&&(!s||row.innerText.includes(s)));});}
 })();
 </script>
 </body></html>

@@ -5,6 +5,8 @@ const root = process.cwd();
 const errors = [];
 const htmlFiles = [];
 const jsFiles = [];
+const dynamicAnchors = new Set(["cart", "cart-drawer", "categories"]);
+
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if ([".git", "node_modules", ".wrangler"].includes(entry.name)) continue;
@@ -17,6 +19,7 @@ function walk(dir) {
 walk(root);
 const rel = p => path.relative(root, p).split(path.sep).join("/");
 const pages = new Map();
+
 for (const file of htmlFiles) {
   const html = fs.readFileSync(file, "utf8");
   const ids = new Set();
@@ -26,21 +29,23 @@ for (const file of htmlFiles) {
   }
   pages.set(rel(file), { html, ids });
 }
+
 function resolveLocal(sourceFile, raw) {
   const value = raw.trim().replace(/&amp;/g, "&");
-  if (!value || /^(?:#|[a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) return null;
+  if (!value || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) return null;
   const clean = decodeURIComponent(value.split("#")[0].split("?")[0]);
-  if (!clean) return { target: rel(sourceFile), fragment: value.includes("#") ? decodeURIComponent(value.split("#")[1]) : "" };
+  const fragment = value.includes("#") ? decodeURIComponent(value.split("#")[1]) : "";
+  if (!clean) return { target: rel(sourceFile), fragment };
   if (clean.startsWith("/")) {
     if (!clean.startsWith("/KPM-design/")) {
       errors.push(`Project-site absolute path may break GitHub Pages: ${rel(sourceFile)} -> ${value}`);
       return null;
     }
-    return { target: clean.slice("/KPM-design/".length), fragment: value.includes("#") ? decodeURIComponent(value.split("#")[1]) : "" };
+    return { target: clean.slice("/KPM-design/".length), fragment };
   }
-  const target = path.posix.normalize(path.posix.join(path.posix.dirname(rel(sourceFile)), clean));
-  return { target, fragment: value.includes("#") ? decodeURIComponent(value.split("#")[1]) : "" };
+  return { target: path.posix.normalize(path.posix.join(path.posix.dirname(rel(sourceFile)), clean)), fragment };
 }
+
 for (const file of htmlFiles) {
   const html = fs.readFileSync(file, "utf8");
   for (const match of html.matchAll(/\b(?:href|src)=["']([^"']+)["']/gi)) {
@@ -53,12 +58,13 @@ for (const file of htmlFiles) {
       errors.push(`Missing local asset/page: ${rel(file)} -> ${match[1]} (resolved ${target})`);
       continue;
     }
-    if (resolved.fragment) {
+    if (resolved.fragment && !dynamicAnchors.has(resolved.fragment)) {
       const targetPage = pages.get(target);
       if (targetPage && !targetPage.ids.has(resolved.fragment)) errors.push(`Missing anchor #${resolved.fragment}: ${rel(file)} -> ${target}`);
     }
   }
 }
+
 const publicHtml = pages.get("index.html")?.html || "";
 if (/href=["'][^"']*(?:^|\/)admin(?:\/|["'])/i.test(publicHtml) || /href=["'][^"']*(?:^|\/)partner(?:\/|["'])/i.test(publicHtml)) {
   errors.push("Public storefront must not expose Admin or Business Partner portal links.");

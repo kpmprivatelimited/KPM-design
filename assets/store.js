@@ -140,8 +140,10 @@
     }
     if (empty) {
       empty.hidden = visible > 0;
-      empty.textContent = 'No sample products match “' + query.trim() + '”. Try another search.';
+      empty.textContent = 'No KPM products match “' + query.trim() + '”. Try another search.';
     }
+    const count = document.getElementById('product-count');
+    if (count) count.textContent = visible + (visible === 1 ? ' KPM product' : ' KPM products');
   }
 
   function renderCart() {
@@ -274,11 +276,21 @@
     const query = searchInput.value.trim();
     filterProducts(query);
     document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
-    toast(query ? 'Showing sample matches for “' + query + '”' : 'Showing all sample products');
+    toast(query ? 'Showing matches for “' + query + '”' : 'Showing all KPM products');
   });
 
-  searchInput?.addEventListener('input', () => {
-    if (searchInput.value.trim() === '') filterProducts('');
+  searchInput?.addEventListener('input', () => filterProducts(searchInput.value));
+
+  document.getElementById('product-sort')?.addEventListener('change', event => {
+    const grid = document.querySelector('.product-grid');
+    const mode = event.target.value;
+    const sorted = [...catalogue];
+    if (mode === 'price-low') sorted.sort((a, b) => a.price - b.price);
+    else if (mode === 'price-high') sorted.sort((a, b) => b.price - a.price);
+    else if (mode === 'name') sorted.sort((a, b) => a.title.localeCompare(b.title));
+    else sorted.sort((a, b) => a.sourceIndex - b.sourceIndex);
+    sorted.forEach(item => grid?.append(item.card));
+    filterProducts(searchInput?.value || '');
   });
 
   document.querySelectorAll('.product-filter').forEach(button => {

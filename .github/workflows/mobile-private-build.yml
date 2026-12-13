@@ -1,6 +1,11 @@
 name: KPM Private Mobile Builds
 
 on:
+  push:
+    branches: [premium-homepage]
+    paths:
+      - "mobile-app/**"
+      - ".github/workflows/mobile-private-build.yml"
   workflow_dispatch:
     inputs:
       platform:
@@ -13,10 +18,13 @@ on:
           - all
         default: android
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build ${{ matrix.app_name }} / ${{ matrix.platform }}
-    if: ${{ inputs.platform == 'all' || inputs.platform == matrix.platform }}
+    if: ${{ (github.event_name != 'workflow_dispatch' && matrix.platform == 'android') || inputs.platform == 'all' || inputs.platform == matrix.platform }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -24,12 +32,22 @@ jobs:
         include:
           - app_name: Customer
             app_path: mobile-app
+            platform: android
           - app_name: Business Partner
             app_path: mobile-app/partner-app
+            platform: android
           - app_name: Admin
             app_path: mobile-app/admin-app
-        platform: [android, ios]
-        exclude: []
+            platform: android
+          - app_name: Customer
+            app_path: mobile-app
+            platform: ios
+          - app_name: Business Partner
+            app_path: mobile-app/partner-app
+            platform: ios
+          - app_name: Admin
+            app_path: mobile-app/admin-app
+            platform: ios
     defaults:
       run:
         working-directory: ${{ matrix.app_path }}
@@ -40,6 +58,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20.19.4"
+          cache: npm
+          cache-dependency-path: ${{ matrix.app_path }}/package-lock.json
       - name: Install dependencies
         run: npm install
       - name: Check Expo token
@@ -47,11 +67,10 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
-            echo "Add EXPO_TOKEN in GitHub repository Settings > Secrets and variables > Actions."
+            echo "::error::EXPO_TOKEN is missing. Add it in Settings > Secrets and variables > Actions."
             exit 1
           fi
-      - name: Build private installable app
+      - name: Build installable app
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          npx eas-cli build --platform ${{ matrix.platform }} --profile preview --non-interactive
+        run: npx eas-cli@latest build --platform ${{ matrix.platform }} --profile preview --non-interactive

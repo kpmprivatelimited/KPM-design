@@ -177,3 +177,17 @@ body.cart-open { overflow: hidden; }
 @keyframes kpmPineappleSway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
 @keyframes kpmPineappleFloat{0%,100%{translate:0 0}50%{translate:0 -9px}}
 @media(prefers-reduced-motion:reduce){.hero-photo:before,.hero-photo:after,.promo-art{animation:none}}
+
+/* Premium HD pineapple product photography for the homepage hero.
+   Source: Pickpik — free commercial-use image (see image source page). */
+.hero-photo-pineapple{
+  background:#fff url("https://r6.pickpik.com/path/351/661/314/appetite-apple-calories-catering-71b079ba40ba44ce7534f0956f576b87.jpg") center center/contain no-repeat;
+  border-radius:18px;
+  box-shadow:0 22px 55px #203d2818;
+}
+.hero-photo-pineapple:before,
+.hero-photo-pineapple:after{
+  content:none;
+  display:none;
+  animation:none;
+}

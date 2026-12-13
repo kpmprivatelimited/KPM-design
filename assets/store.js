@@ -111,12 +111,34 @@
     const variant = document.createElement('select'); variant.className = 'detail-select';
     const variants = sourceMatch ? [sourceMatch.unit] : ['Standard option'];
     variants.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value; variant.append(option); });
+    const quantityLabel = document.createElement('label'); quantityLabel.className = 'detail-label'; quantityLabel.textContent = 'Quantity';
+    const quantity = document.createElement('div'); quantity.className = 'detail-quantity';
+    const decrease = document.createElement('button'); decrease.type = 'button'; decrease.textContent = '−'; decrease.setAttribute('aria-label', 'Decrease quantity');
+    const quantityValue = document.createElement('output'); quantityValue.value = '1'; quantityValue.textContent = '1'; quantityValue.setAttribute('aria-live', 'polite');
+    const increase = document.createElement('button'); increase.type = 'button'; increase.textContent = '+'; increase.setAttribute('aria-label', 'Increase quantity');
+    const quantityTotal = document.createElement('p'); quantityTotal.className = 'detail-total';
+    const updateQuantity = value => {
+      quantityValue.value = String(value);
+      quantityValue.textContent = String(value);
+      quantityTotal.textContent = 'Bag addition total · ' + money(item.price * value);
+      decrease.disabled = value <= 1;
+    };
+    let selectedQuantity = 1;
+    decrease.addEventListener('click', () => { selectedQuantity = Math.max(1, selectedQuantity - 1); updateQuantity(selectedQuantity); });
+    increase.addEventListener('click', () => { selectedQuantity = Math.min(99, selectedQuantity + 1); updateQuantity(selectedQuantity); });
+    quantity.append(decrease, quantityValue, increase);
+    updateQuantity(selectedQuantity);
     const delivery = document.createElement('p'); delivery.className = 'detail-delivery'; delivery.textContent = 'Delivery estimate and serviceability will be shown after your delivery PIN code is connected.';
     const add = document.createElement('button'); add.type = 'button'; add.className = 'button detail-add'; add.textContent = 'Add to bag';
-    add.addEventListener('click', () => { const existing = cart.get(item.id); if (existing) existing.qty++; else cart.set(item.id, {...item, qty:1}); overlay.remove(); renderCart(); toast('Added to your preview bag'); });
+    add.addEventListener('click', () => {
+      const existing = cart.get(item.id);
+      if (existing) existing.qty += selectedQuantity;
+      else cart.set(item.id, {...item, qty:selectedQuantity});
+      overlay.remove(); renderCart(); toast(selectedQuantity + (selectedQuantity === 1 ? ' item added to your preview bag' : ' items added to your preview bag'));
+    });
     const reviewTitle = document.createElement('h3'); reviewTitle.textContent = 'Customer reviews';
-    const reviewText = document.createElement('p'); reviewText.textContent = 'Demo rating only. Verified customer reviews will appear when the review module is connected.';
-    body.append(tag,title,price,desc,rating,variantLabel,variant,delivery,add,reviewTitle,reviewText);
+    const reviewText = document.createElement('p'); reviewText.className = 'detail-review-note'; reviewText.textContent = 'Reviews are not available yet. Verified customer reviews will appear when the review module is connected.';
+    body.append(tag,title,price,desc,rating,variantLabel,variant,quantityLabel,quantity,quantityTotal,delivery,add,reviewTitle,reviewText);
     panel.append(close,media,body); overlay.append(panel); document.body.append(overlay); close.focus();
   }
 

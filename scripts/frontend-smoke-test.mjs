@@ -21,9 +21,9 @@ const rel = p => path.relative(root, p).split(path.sep).join("/");
 const pages = new Map();
 
 for (const file of htmlFiles) {
-  const html = fs.readFileSync(file, "utf8");
+  const html = fs.readFileSync(file, "utf8");\n  const markup = html.replace(/<script\\b(?![^>]*\\bsrc=)[\\s\\S]*?<\\/script>/gi, "").replace(/<style\\b[\\s\\S]*?<\\/style>/gi, "");
   const ids = new Set();
-  for (const match of html.matchAll(/\bid=["']([^"']+)["']/gi)) {
+  for (const match of markup.matchAll(/\bid=["']([^"']+)["']/gi)) {
     if (ids.has(match[1])) errors.push(`Duplicate id "${match[1]}" in ${rel(file)}`);
     ids.add(match[1]);
   }
@@ -47,8 +47,8 @@ function resolveLocal(sourceFile, raw) {
 }
 
 for (const file of htmlFiles) {
-  const html = fs.readFileSync(file, "utf8");
-  for (const match of html.matchAll(/\b(?:href|src)=["']([^"']+)["']/gi)) {
+  const html = fs.readFileSync(file, "utf8");\n  const markup = html.replace(/<script\\b(?![^>]*\\bsrc=)[\\s\\S]*?<\\/script>/gi, "").replace(/<style\\b[\\s\\S]*?<\\/style>/gi, "");
+  for (const match of markup.matchAll(/\b(?:href|src)=["']([^"']+)["']/gi)) {
     const resolved = resolveLocal(file, match[1]);
     if (!resolved) continue;
     let target = resolved.target;

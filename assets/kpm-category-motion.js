@@ -1,49 +1,25 @@
 (()=>{"use strict";
-const categories=[
- {icon:"🍍",name:"Fresh fruits",tag:"FRESH & NATURAL",desc:"Fruit picks for everyday goodness",tone:"fruit",href:"/KPM-design/#categories"},
- {icon:"📱",name:"Electronics",tag:"SMARTER LIVING",desc:"Everyday tech and useful gadgets",tone:"tech",href:"/KPM-design/#categories"},
- {icon:"🛒",name:"Groceries",tag:"DAILY ESSENTIALS",desc:"Pantry favourites and home staples",tone:"grocery",href:"/KPM-design/#categories"},
- {icon:"👗",name:"Fashion",tag:"STYLE EDIT",desc:"Looks and essentials for every day",tone:"fashion",href:"/KPM-design/#categories"}
+const slides=[
+{icon:"🥥",name:"KPM Naturals",tag:"ROOTED IN NATURE",desc:"Coconut and thoughtfully selected natural products for everyday living.",href:"#naturals"},
+{icon:"🍊",name:"Fresh Fruits",tag:"FRESH & SEASONAL",desc:"A colourful selection of fresh fruit favourites for every day.",href:"#categories"},
+{icon:"📱",name:"Electronics",tag:"SMARTER EVERYDAY",desc:"Discover useful technology, smart devices and everyday gadgets.",href:"#categories"},
+{icon:"🛒",name:"Groceries",tag:"EVERYDAY ESSENTIALS",desc:"Stock up on pantry favourites and the things your home needs.",href:"#categories"},
+{icon:"👗",name:"Women's Fashion",tag:"THE STYLE EDIT",desc:"Explore clothing and style essentials for every occasion.",href:"#categories"},
+{icon:"👔",name:"Men's Fashion",tag:"MODERN CLASSICS",desc:"Everyday looks, wardrobe staples and smart essentials.",href:"#categories"},
+{icon:"🧒",name:"Kids' Fashion",tag:"LITTLE MOMENTS",desc:"Comfortable, playful styles for growing personalities.",href:"#categories"},
+{icon:"💄",name:"Cosmetics",tag:"BEAUTY & CARE",desc:"Beauty favourites and personal-care essentials.",href:"#categories"}
 ];
-const css=`
-.kpm-motion{position:relative;isolation:isolate;overflow:hidden;margin:22px 0 28px;padding:clamp(19px,3vw,30px);border:1px solid #e7e8de;border-radius:20px;background:linear-gradient(115deg,#fffefa 0%,#f3f5ec 58%,#fbf6e9 100%);color:#20291f}
-.kpm-motion:before,.kpm-motion:after{content:"";position:absolute;border-radius:50%;pointer-events:none;z-index:-1}
-.kpm-motion:before{width:230px;height:230px;right:-90px;top:-125px;background:#dfe9d9;opacity:.65}
-.kpm-motion:after{width:180px;height:180px;left:34%;bottom:-145px;background:#f0e4c9;opacity:.7}
-.kpm-motion-head{display:flex;justify-content:space-between;align-items:end;gap:14px;margin-bottom:17px}
-.kpm-motion-kicker{font:700 9px/1.4 'DM Sans',sans-serif;letter-spacing:2px;color:#98763c;margin:0 0 7px}
-.kpm-motion h2{font:600 clamp(21px,3vw,29px)/1.12 'Playfair Display',serif;margin:0;color:#123f2b}
-.kpm-motion h2 em{font-weight:500;color:#98763c}
-.kpm-motion-note{font:11px 'DM Sans',sans-serif;color:#778075;margin:0 0 2px}
-.kpm-motion-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.kpm-motion-card{position:relative;display:flex;min-height:166px;flex-direction:column;justify-content:space-between;overflow:hidden;padding:15px;border:1px solid #e6e8df;border-radius:15px;background:#fffefa;color:#20291f;text-decoration:none;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
-.kpm-motion-card:hover,.kpm-motion-card:focus-visible{transform:translateY(-5px);border-color:#bd9650;box-shadow:0 13px 30px #193e2814;outline:none}
-.kpm-motion-art{position:absolute;right:13px;top:16px;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-size:48px;background:#edf3e9;animation:kpmFloat 4.2s ease-in-out infinite;filter:drop-shadow(0 8px 7px #243c2418)}
-.kpm-motion-card:nth-child(2) .kpm-motion-art{animation-delay:-1s;background:#edf0f5}
-.kpm-motion-card:nth-child(3) .kpm-motion-art{animation-delay:-2s;background:#f7f0df}
-.kpm-motion-card:nth-child(4) .kpm-motion-art{animation-delay:-3s;background:#f5eaf0}
-.kpm-motion-card:after{content:"";position:absolute;width:115px;height:115px;right:0;top:0;border:1px dashed #bd965055;border-radius:50%;transform:translate(22px,-25px);pointer-events:none}
-.kpm-motion-tag{font:700 8px 'DM Sans',sans-serif;letter-spacing:1.3px;color:#98763c;position:relative;z-index:1}
-.kpm-motion-copy{position:relative;z-index:1;max-width:72%;margin-top:auto}
-.kpm-motion-copy b{display:block;font:600 18px 'Playfair Display',serif;color:#123f2b}
-.kpm-motion-copy small{display:block;margin-top:5px;font:10px/1.4 'DM Sans',sans-serif;color:#778075}
-.kpm-motion-arrow{position:absolute;right:13px;bottom:13px;color:#98763c;font-size:17px}
-@keyframes kpmFloat{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-9px) rotate(4deg)}}
-@media(max-width:760px){.kpm-motion{margin:16px 0 22px;padding:17px;border-radius:16px}.kpm-motion-head{align-items:start;flex-direction:column;gap:6px}.kpm-motion-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.kpm-motion-card{min-height:148px;padding:12px}.kpm-motion-art{width:67px;height:67px;font-size:38px;right:10px;top:12px}.kpm-motion-copy{max-width:78%}.kpm-motion-copy b{font-size:16px}}
-@media(prefers-reduced-motion:reduce){.kpm-motion-art{animation:none}.kpm-motion-card{transition:none}.kpm-motion-card:hover{transform:none}}
-`;
 function init(){if(document.querySelector(".kpm-motion"))return;
-const path=location.pathname;
-let target,heading="Shop every side of life",sub="A little something for every day.";
-if(path.includes("/customer/")){target=document.querySelector(".intro");heading="Discover something good";sub="Explore fresh finds, daily essentials, tech and style."}
-else if(path.includes("/partner/")){target=document.querySelector("#tab-dashboard .head");heading="Explore the KPM marketplace";sub="See the categories customers come to shop."}
-else if(path.includes("/admin/")){target=document.querySelector("#tab-dashboard .pagehead");heading="Marketplace category spotlight";sub="A quick look at the four core shopping departments."}
-else{target=document.querySelector(".hero");heading="A world of good finds";sub="Fresh picks, useful tech, everyday groceries and style."}
-if(!target)return;
-const style=document.createElement("style");style.textContent=css;document.head.appendChild(style);
-const section=document.createElement("section");section.className="kpm-motion";section.setAttribute("aria-label","Shop KPM categories");
-section.innerHTML='<div class="kpm-motion-head"><div><p class="kpm-motion-kicker">THE KPM CATEGORY EDIT</p><h2>'+heading.replace("good finds","<em>good finds</em>")+'</h2></div><p class="kpm-motion-note">'+sub+'</p></div><div class="kpm-motion-grid">'+categories.map(c=>'<a class="kpm-motion-card" href="'+c.href+'"><span class="kpm-motion-tag">'+c.tag+'</span><span class="kpm-motion-art" aria-hidden="true">'+c.icon+'</span><span class="kpm-motion-copy"><b>'+c.name+'</b><small>'+c.desc+'</small></span><span class="kpm-motion-arrow" aria-hidden="true">↗</span></a>').join("")+'</div>';
+const target=document.querySelector(".hero");if(!target)return;
+const style=document.createElement("style");style.textContent="/* Premium animated category showcase */\n.kpm-motion{position:relative;overflow:hidden;margin:22px 0 30px;padding:clamp(20px,3vw,34px);border-radius:4px;background:#123f2b;color:#fff;isolation:isolate}\n.kpm-motion:before,.kpm-motion:after{content:\"\";position:absolute;border-radius:50%;z-index:-1;pointer-events:none}\n.kpm-motion:before{width:360px;height:360px;right:-100px;top:-230px;border:1px solid #d9ad5860;box-shadow:0 0 0 35px #ffffff08,0 0 0 75px #ffffff06}\n.kpm-motion:after{width:260px;height:260px;left:25%;bottom:-230px;background:#d9ad5812}\n.kpm-motion-head{display:flex;justify-content:space-between;align-items:end;gap:15px;margin-bottom:20px}\n.kpm-motion-kicker{font:700 9px 'DM Sans',sans-serif;letter-spacing:2px;color:#e2c27c;margin:0 0 8px}\n.kpm-motion h2{font:500 clamp(25px,3.5vw,39px)/1.1 'Playfair Display',serif;color:#fff;margin:0}\n.kpm-motion h2 em{color:#e2c27c}\n.kpm-motion-note{font:11px 'DM Sans',sans-serif;color:#d0dbce;margin:0}\n.kpm-motion-stage{position:relative;min-height:220px;overflow:hidden;border:1px solid #ffffff25;background:linear-gradient(105deg,#ffffff0c,#ffffff03)}\n.kpm-motion-slide{position:absolute;inset:0;display:grid;grid-template-columns:1.05fr .95fr;align-items:center;padding:clamp(22px,4vw,45px);gap:15px;opacity:0;transform:translateX(34px) scale(.985);transition:opacity .7s ease,transform .8s cubic-bezier(.2,.7,.2,1);pointer-events:none}\n.kpm-motion-slide.is-active{opacity:1;transform:translateX(0) scale(1);pointer-events:auto}\n.kpm-motion-copy{max-width:470px}\n.kpm-motion-tag{font:700 8px 'DM Sans',sans-serif;letter-spacing:2px;color:#e2c27c}\n.kpm-motion-copy h3{font:500 clamp(27px,4vw,43px)/1.04 'Playfair Display',serif;color:#fff;margin:12px 0}\n.kpm-motion-copy p{font:11px/1.7 'DM Sans',sans-serif;color:#d0dbce;max-width:350px;margin:0 0 16px}\n.kpm-motion-link{display:inline-block;padding:10px 15px;background:#e2c27c;color:#123f2b;font:700 9px 'DM Sans',sans-serif;letter-spacing:.04em}\n.kpm-motion-art{justify-self:center;display:grid;place-items:center;width:clamp(135px,21vw,215px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff9e7,#d9ad5830 65%,#ffffff08);border:1px solid #e2c27c66;box-shadow:0 0 0 14px #ffffff08,0 20px 55px #071b1240;font-size:clamp(65px,10vw,105px);animation:kpmShowcaseFloat 4.8s ease-in-out infinite}\n.kpm-motion-slide:nth-child(even) .kpm-motion-art{animation-delay:-2s}\n.kpm-motion-controls{display:flex;align-items:center;justify-content:space-between;margin-top:15px}\n.kpm-motion-dots{display:flex;gap:7px}\n.kpm-motion-dot{width:21px;height:3px;border:0;padding:0;background:#ffffff55;cursor:pointer;transition:width .3s,background .3s}\n.kpm-motion-dot[aria-current=true]{width:39px;background:#e2c27c}\n.kpm-motion-count{font:9px 'DM Sans',sans-serif;letter-spacing:2px;color:#d0dbce}\n@keyframes kpmShowcaseFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-12px) rotate(3deg)}}\n@media(max-width:600px){.kpm-motion{margin:16px 0 23px;padding:19px}.kpm-motion-head{align-items:flex-start;flex-direction:column}.kpm-motion-stage{min-height:300px}.kpm-motion-slide{grid-template-columns:1fr;padding:20px;gap:7px}.kpm-motion-art{position:absolute;right:18px;top:22px;width:105px;font-size:54px;opacity:.88}.kpm-motion-copy{align-self:end;max-width:85%;padding-top:95px}.kpm-motion-copy h3{font-size:29px}.kpm-motion-copy p{max-width:290px}}\n@media(prefers-reduced-motion:reduce){.kpm-motion-slide{transition:none}.kpm-motion-art{animation:none}}\n";document.head.appendChild(style);
+const section=document.createElement("section");section.className="kpm-motion";section.setAttribute("aria-label","KPM animated shopping categories");
+section.innerHTML='<div class="kpm-motion-head"><div><p class="kpm-motion-kicker">THE KPM CATEGORY EDIT</p><h2>Good things, <em>in motion.</em></h2></div><p class="kpm-motion-note">Explore the collections. Find your next favourite.</p></div><div class="kpm-motion-stage" aria-live="polite">'+slides.map((s,i)=>'<article class="kpm-motion-slide '+(i===0?'is-active':'')+'" data-slide="'+i+'"><div class="kpm-motion-copy"><span class="kpm-motion-tag">'+s.tag+'</span><h3>'+s.name+'</h3><p>'+s.desc+'</p><a class="kpm-motion-link" href="'+s.href+'">Explore collection ↗</a></div><div class="kpm-motion-art" aria-hidden="true">'+s.icon+'</div></article>').join("")+'</div><div class="kpm-motion-controls"><div class="kpm-motion-dots">'+slides.map((s,i)=>'<button class="kpm-motion-dot" type="button" data-dot="'+i+'" aria-label="Show '+s.name+'" aria-current="'+(i===0?'true':'false')+'"></button>').join("")+'</div><span class="kpm-motion-count" data-count>01 / 08</span></div>';
 target.insertAdjacentElement("afterend",section);
+const panels=[...section.querySelectorAll("[data-slide]")],dots=[...section.querySelectorAll("[data-dot]")],count=section.querySelector("[data-count]");let active=0,timer;
+function show(n){active=(n+panels.length)%panels.length;panels.forEach((p,i)=>p.classList.toggle("is-active",i===active));dots.forEach((d,i)=>d.setAttribute("aria-current",String(i===active)));count.textContent=String(active+1).padStart(2,"0")+" / "+String(panels.length).padStart(2,"0")}
+function start(){if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;clearInterval(timer);timer=setInterval(()=>show(active+1),4200)}
+dots.forEach(d=>d.addEventListener("click",()=>{show(Number(d.dataset.dot));start()}));
+section.addEventListener("mouseenter",()=>clearInterval(timer));section.addEventListener("mouseleave",start);section.addEventListener("focusin",()=>clearInterval(timer));section.addEventListener("focusout",start);start();
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();

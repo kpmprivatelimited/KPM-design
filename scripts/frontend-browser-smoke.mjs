@@ -45,6 +45,7 @@ try {
     contentType: "application/json",
     body: JSON.stringify([{ Status: "Success", PostOffice: [{ Name: "Chennai GPO", District: "Chennai", State: "Tamil Nadu" }] }])
   }));
+  await page.evaluate(() => sessionStorage.setItem("kpm-checkout-preview", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }])));
   const checkoutResponse = await page.goto(base + "/customer/checkout/", { waitUntil: "domcontentloaded" });
   await page.waitForLoadState("domcontentloaded");
   const pinCount = await page.locator("#delivery-pin").count();

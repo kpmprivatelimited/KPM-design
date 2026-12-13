@@ -6,8 +6,7 @@ const categories=[
 {icon:"👗",name:"Women's Fashion",href:"#products"},
 {icon:"👔",name:"Men's Fashion",href:"#products"},
 {icon:"👟",name:"Kids' Fashion",href:"#products"},
-{icon:"💄",name:"Cosmetics",href:"#products"},
-{icon:"🥥",name:"KPM Naturals",href:"#naturals"}
+{icon:"💄",name:"Cosmetics",href:"#products"}
 ];
 function init(){if(document.querySelector(".kpm-motion"))return;const target=document.querySelector(".hero-commerce");if(!target)return;
 const section=document.createElement("section");section.className="kpm-motion";section.id="categories";section.setAttribute("aria-label","Shop all KPM categories");

@@ -92,3 +92,8 @@ body.cart-open { overflow: hidden; }
 .product-tools select{border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:9px 12px;font:10px var(--sans)}
 .product-details-link{border-bottom:1px solid #d9ad5866;padding-bottom:3px}
 @media(max-width:480px){.product-tools{align-items:flex-start;flex-direction:column}.product-tools label{width:100%;justify-content:space-between}.product-tools select{flex:1}}
+
+/* Subtle premium movement for the KPM hero visual */
+.hero-photo{animation:kpmHeroDrift 14s ease-in-out infinite alternate;transform-origin:center}
+@keyframes kpmHeroDrift{0%{transform:scale(1)}100%{transform:scale(1.045)}}
+@media(prefers-reduced-motion:reduce){.hero-photo{animation:none}}

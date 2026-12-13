@@ -1,4 +1,4 @@
-name: KPM Private Mobile Builds
+name: KPM Android APK Builds
 
 on:
   push:
@@ -7,24 +7,13 @@ on:
       - "mobile-app/**"
       - ".github/workflows/mobile-private-build.yml"
   workflow_dispatch:
-    inputs:
-      platform:
-        description: Platform to build
-        required: true
-        type: choice
-        options:
-          - android
-          - ios
-          - all
-        default: android
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build ${{ matrix.app_name }} / ${{ matrix.platform }}
-    if: ${{ (github.event_name != 'workflow_dispatch' && matrix.platform == 'android') || inputs.platform == 'all' || inputs.platform == matrix.platform }}
+    name: Build ${{ matrix.app_name }} APK
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -32,22 +21,10 @@ jobs:
         include:
           - app_name: Customer
             app_path: mobile-app
-            platform: android
           - app_name: Business Partner
             app_path: mobile-app/partner-app
-            platform: android
           - app_name: Admin
             app_path: mobile-app/admin-app
-            platform: android
-          - app_name: Customer
-            app_path: mobile-app
-            platform: ios
-          - app_name: Business Partner
-            app_path: mobile-app/partner-app
-            platform: ios
-          - app_name: Admin
-            app_path: mobile-app/admin-app
-            platform: ios
     defaults:
       run:
         working-directory: ${{ matrix.app_path }}
@@ -58,11 +35,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20.19.4"
-          cache: npm
-          cache-dependency-path: ${{ matrix.app_path }}/package-lock.json
       - name: Install dependencies
         run: npm install
-      - name: Check Expo token
+      - name: Verify Expo access
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
@@ -70,7 +45,7 @@ jobs:
             echo "::error::EXPO_TOKEN is missing. Add it in Settings > Secrets and variables > Actions."
             exit 1
           fi
-      - name: Build installable app
+      - name: Build Android APK
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx eas-cli@latest build --platform ${{ matrix.platform }} --profile preview --non-interactive
+        run: npx eas-cli@latest build --platform android --profile preview --non-interactive

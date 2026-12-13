@@ -11,7 +11,20 @@
 :root{--green:#123f2b;--green2:#1e563b;--gold:#bd9650;--ivory:#f7f6f0;--ink:#20291f;--muted:#778075;--line:#e6e8df}
 *{box-sizing:border-box}body{margin:0;background:var(--ivory);color:var(--ink);font-family:'DM Sans',sans-serif}.top{background:var(--green);color:#fff;padding:12px 4.5%;display:flex;align-items:center;justify-content:space-between}.brand{font-family:'Playfair Display',serif;font-size:25px;color:inherit;text-decoration:none;letter-spacing:1px}.brand small{display:block;font:9px 'DM Sans';letter-spacing:2px}.top a.back{color:#f4e7c7;text-decoration:none;font-size:13px}.wrap{max-width:1220px;margin:35px auto;padding:0 22px}.intro{display:flex;justify-content:space-between;align-items:end;gap:15px;margin-bottom:25px}.eyebrow{font-size:10px;letter-spacing:2px;font-weight:700;color:#9b7a3d}.intro h1{font:36px 'Playfair Display',serif;margin:7px 0}.intro p{color:var(--muted);margin:0;font-size:14px}.demo{border:1px solid #e5d5ad;color:#80632e;background:#fbf5e8;border-radius:30px;padding:8px 13px;font-size:10px;font-weight:700;letter-spacing:1px;white-space:nowrap}.layout{display:grid;grid-template-columns:245px 1fr;gap:22px}.side,.panel,.stat{background:#fff;border:1px solid var(--line);border-radius:14px}.side{padding:18px;height:max-content}.user{display:flex;align-items:center;gap:11px;padding:5px 4px 18px;border-bottom:1px solid var(--line)}.avatar{width:42px;height:42px;border-radius:50%;background:#e9efe6;color:var(--green);display:grid;place-items:center;font:20px 'Playfair Display'}.user b{display:block;font-size:13px}.user small{color:var(--muted);font-size:11px}.menu{display:grid;gap:5px;margin-top:14px}.menu button{border:0;background:transparent;text-align:left;padding:12px;border-radius:8px;color:#536052;font:600 13px 'DM Sans';cursor:pointer}.menu button.active,.menu button:hover{background:#edf3eb;color:var(--green)}.menu button span{display:inline-block;width:25px;color:var(--gold)}.main{min-width:0}.welcome{background:var(--green);color:#fff;border-radius:15px;padding:25px 27px;display:flex;justify-content:space-between;align-items:center;gap:20px;position:relative;overflow:hidden}.welcome:after{content:'✳';position:absolute;right:25%;font-size:115px;color:#ffffff0c}.welcome h2{font:25px 'Playfair Display';margin:0 0 6px}.welcome p{font-size:12px;color:#d8e4d9;margin:0}.welcome .member{font-size:10px;letter-spacing:1px;color:#f2dca9;position:relative;z-index:1}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:15px 0}.stat{padding:16px}.stat small{color:var(--muted);font-size:11px}.stat strong{display:block;font:24px 'Playfair Display';margin:7px 0 2px;color:var(--green)}.stat em{font-style:normal;color:#8a9487;font-size:10px}.panel{padding:20px;margin-bottom:14px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}.panel h3{font:19px 'Playfair Display';margin:0}.text-btn{border:0;background:none;color:var(--green2);font:700 11px 'DM Sans';cursor:pointer}.order{display:grid;grid-template-columns:1.2fr 1fr .8fr auto;gap:12px;align-items:center;padding:13px 0;border-top:1px solid var(--line);font-size:12px}.order b{display:block;font-size:12px}.order small{color:var(--muted);font-size:10px}.pill{background:#edf4e9;color:#35633f;padding:6px 9px;border-radius:20px;font-size:10px;font-weight:700;white-space:nowrap}.pill.gold{background:#fbf3e3;color:#86662d}.track{border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 10px;color:var(--green);font-weight:700;font-size:10px;cursor:pointer}.hidden{display:none!important}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.detail{padding:14px;background:#fafaf7;border:1px solid var(--line);border-radius:9px}.detail small{display:block;color:var(--muted);font-size:10px;margin-bottom:5px}.detail b{font-size:13px}.reward{background:#f8f2e5;border:1px solid #eadbb9;border-radius:12px;padding:20px;display:flex;justify-content:space-between;align-items:center}.reward strong{font:30px 'Playfair Display';color:#795c2a}.reward p{font-size:12px;color:#75694f;margin:4px 0}.action{display:inline-block;background:var(--green);color:#fff;text-decoration:none;border:0;border-radius:7px;padding:11px 15px;font:700 11px 'DM Sans';cursor:pointer}.empty{padding:28px;text-align:center;color:var(--muted);font-size:13px}.foot{text-align:center;color:#879083;font-size:10px;padding:20px}
 @media(max-width:760px){.wrap{margin:22px auto;padding:0 14px}.intro{align-items:start;flex-direction:column}.intro h1{font-size:30px}.layout{grid-template-columns:1fr}.side{padding:10px}.user{padding:4px 7px 10px}.menu{display:flex;overflow:auto;margin-top:8px}.menu button{white-space:nowrap;padding:10px}.menu button span{width:auto;margin-right:5px}.stats{gap:7px}.stat{padding:12px}.stat strong{font-size:20px}.welcome{padding:20px}.order{grid-template-columns:1fr 1fr;gap:8px}.order>:nth-child(3){text-align:left}.order>:last-child{justify-self:start}.detail-grid{grid-template-columns:1fr}.demo{font-size:9px}}
-</style>
+<style>
+.account-form{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.account-form h3{margin-bottom:15px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.form-grid label{display:grid;gap:6px;font-size:11px;font-weight:700;color:#536052}
+.form-grid input,.form-grid select{width:100%;min-width:0;padding:11px;border:1px solid #dfe3d9;border-radius:7px;background:#fff;color:var(--ink);font:12px 'DM Sans'}
+.form-grid input:focus,.form-grid select:focus{outline:2px solid #1e563b33;border-color:var(--green2)}
+.form-grid .wide{grid-column:1/-1}
+.form-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:15px}
+.form-note{font-size:10px;line-height:1.6;color:#879083;margin:12px 0 0}
+.address-card p{font-size:12px;color:var(--muted);line-height:1.7}
+.address-card .text-btn{padding:0}
+@media(max-width:520px){.form-grid{grid-template-columns:1fr}.form-grid .wide{grid-column:auto}}
+</style></style>
 </head>
 <body>
 <header class="top"><a class="brand" href="../">KPM<small>PRIVATE LIMITED</small></a><div style="display:flex;gap:16px;align-items:center"><a class="back" href="login/">Sign in / Create account</a><a class="back" href="../">← Back to marketplace</a></div></header>
@@ -37,9 +50,42 @@
 <div class="order"><div><b>#KPM-23972</b><small>08 Dec 2026 · 1 item</small></div><div><b>₹499.00</b><small>Paid · UPI</small></div><div><span class="pill gold">In transit</span></div><button class="track" data-go="tracking">Track</button></div>
 <div class="order"><div><b>#KPM-23891</b><small>02 Dec 2026 · 3 items</small></div><div><b>₹1,249.00</b><small>Paid · Card</small></div><div><span class="pill">Delivered</span></div><button class="track" data-go="tracking">View</button></div></div></section>
 <section id="tab-tracking" class="tab hidden"><div class="panel"><h3>Track your order</h3><p style="font-size:12px;color:#778075">Enter an order number to view its sample delivery progress.</p><form id="track-form" style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0"><input id="order-id" value="KPM-23972" aria-label="Order number" style="flex:1;min-width:180px;padding:12px;border:1px solid #dfe3d9;border-radius:7px;font:13px 'DM Sans'"><button class="action">Track order</button></form><div id="tracking-result" class="detail"><b>Order KPM-23972 · In transit</b><p style="font-size:12px;color:#778075;margin-bottom:0">Order confirmed → Packed → Shipped → Out for delivery → Delivered</p></div></div></section>
-<section id="tab-addresses" class="tab hidden"><div class="panel"><div class="panel-head"><h3>Saved addresses</h3><span class="pill gold">Sample data</span></div><div class="detail-grid"><div class="detail"><small>HOME · DEFAULT</small><b>Guest Customer</b><p style="font-size:12px;color:#778075">Chennai, Tamil Nadu<br>India · PIN 600001</p></div><div class="detail"><small>WORK</small><b>Guest Customer</b><p style="font-size:12px;color:#778075">Chennai, Tamil Nadu<br>India · PIN 600018</p></div></div><p style="font-size:11px;color:#879083">Address editing will be connected after secure customer accounts are implemented.</p></div></section>
+<section id="tab-addresses" class="tab hidden">
+<div class="panel"><div class="panel-head"><h3>Saved addresses</h3><span class="pill gold">Local preview only</span></div>
+<div id="address-list" class="detail-grid">
+<div class="detail address-card"><small>HOME · DEFAULT</small><b>Guest Customer</b><p>Chennai, Tamil Nadu<br>India · PIN 600001</p><button class="text-btn address-edit" type="button">Edit address</button></div>
+<div class="detail address-card"><small>WORK</small><b>Guest Customer</b><p>Chennai, Tamil Nadu<br>India · PIN 600018</p><button class="text-btn address-edit" type="button">Edit address</button></div>
+</div>
+<form id="address-form" class="account-form hidden">
+<h3 id="address-form-title">Edit address</h3>
+<div class="form-grid">
+<label>Address label<input name="label" required maxlength="24" placeholder="Home, Work"></label>
+<label>Full name<input name="name" required maxlength="80" placeholder="Recipient name"></label>
+<label class="wide">Address line<input name="line" required maxlength="160" placeholder="House number, street, area"></label>
+<label>City<input name="city" required maxlength="60" placeholder="City"></label>
+<label>State<input name="state" required maxlength="60" placeholder="State"></label>
+<label>PIN code<input name="pin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit PIN"></label>
+<label>Phone number<input name="phone" required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile"></label>
+</div>
+<div class="form-actions"><button class="action" type="submit">Save in this preview</button><button class="text-btn" id="address-cancel" type="button">Cancel</button></div>
+<p class="form-note">Demo only: changes stay in this page session and are not saved to a KPM account or server.</p>
+</form>
+<button class="action" id="add-address" type="button" style="margin-top:16px">+ Add new address</button>
+</div></section>
 <section id="tab-rewards" class="tab hidden"><div class="panel"><h3>KPM rewards</h3><div class="reward" style="margin:16px 0"><div><strong>250 points</strong><p>Sample points balance · not redeemable</p></div><span style="font-size:35px">✳</span></div><p style="font-size:12px;color:#778075">Earn points on eligible purchases. Redemption rules, expiry and transaction history will be shown here once the loyalty service is connected.</p></div></section>
-<section id="tab-profile" class="tab hidden"><div class="panel"><h3>My profile</h3><div class="detail-grid" style="margin-top:16px"><div class="detail"><small>FULL NAME</small><b>Guest customer</b></div><div class="detail"><small>EMAIL</small><b>Not connected</b></div><div class="detail"><small>MOBILE</small><b>Not connected</b></div><div class="detail"><small>ACCOUNT STATUS</small><b>Preview only</b></div></div><p style="font-size:11px;color:#879083">Profile editing and OTP verification will be enabled with the customer authentication backend.</p></div></section>
+<section id="tab-profile" class="tab hidden"><div class="panel"><div class="panel-head"><h3>My profile</h3><span class="pill gold">Preview profile</span></div>
+<form id="profile-form" class="account-form">
+<div class="form-grid">
+<label>Full name<input id="profile-name" name="name" required maxlength="80" placeholder="Enter your full name" value="Guest customer"></label>
+<label>Email address<input id="profile-email" name="email" type="email" maxlength="120" placeholder="you@example.com"></label>
+<label>Mobile number<input id="profile-mobile" name="mobile" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile number"></label>
+<label>Preferred language<select name="language"><option>English</option><option>Tamil</option><option>Hindi</option></select></label>
+</div>
+<div class="form-actions"><button class="action" type="submit">Save profile preview</button><span id="profile-save-status" class="form-note" role="status"></span></div>
+</form>
+<div class="detail-grid" style="margin-top:18px"><div class="detail"><small>ACCOUNT STATUS</small><b>Preview only</b></div><div class="detail"><small>VERIFICATION</small><b>Not verified</b></div></div>
+<p class="form-note">No account is signed in. Profile changes are temporary page-preview data; secure account storage and mobile verification require backend integration.</p>
+</div></section>
 <section id="tab-support" class="tab hidden"><div class="panel"><h3>How can we help?</h3><p style="font-size:13px;color:#778075">Our customer care space will help with orders, returns, payments and delivery enquiries.</p><div class="detail-grid"><div class="detail"><small>ORDERS & DELIVERY</small><b>Order status and tracking</b></div><div class="detail"><small>RETURNS & REFUNDS</small><b>Return request assistance</b></div><div class="detail"><small>PAYMENTS</small><b>Payment and refund queries</b></div><div class="detail"><small>WHATSAPP SUPPORT</small><b>Opt-in messaging integration</b></div></div><p style="margin-top:16px"><a class="action" href="../contact/">Visit KPM support</a></p></div></section>
 </div></div><div class="foot">KPM Private Limited · Customer portal preview · No real customer data or transactions are connected.</div>
 </main>
@@ -50,4 +96,63 @@ buttons.forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.go)));
 document.getElementById('track-form').addEventListener('submit',e=>{e.preventDefault();const id=document.getElementById('order-id').value.trim();document.getElementById('tracking-result').innerHTML='<b>Sample tracking lookup: '+id.replace(/[<>&"]/g,'')+'</b><p style="font-size:12px;color:#778075;margin-bottom:0">This is demonstration data. Live courier updates will appear after the order and delivery integrations are connected.</p>';});
 </script>
-<script src="../assets/kpm-support.js?v=7" defer></script><script src="../assets/kpm-login.js?v=3" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script></body></html>
+<script>
+(()=>{
+const addressList=document.getElementById('address-list');
+const addressForm=document.getElementById('address-form');
+const addAddress=document.getElementById('add-address');
+const cancelAddress=document.getElementById('address-cancel');
+let editingCard=null;
+function openAddressForm(card){
+ editingCard=card;
+ addressForm.reset();
+ document.getElementById('address-form-title').textContent=card?'Edit address':'Add an address';
+ if(card){
+  const p=card.querySelector('p').innerText.split('\n');
+  addressForm.elements.label.value=card.querySelector('small').textContent.split(' · ')[0];
+  addressForm.elements.name.value=card.querySelector('b').textContent;
+  addressForm.elements.line.value=p[0]||'';
+  const cityState=(p[1]||'').split(', ');
+  addressForm.elements.city.value=cityState[0]||'';
+  addressForm.elements.state.value=cityState[1]||'';
+  addressForm.elements.pin.value=((p[2]||'').match(/[0-9]{6}/)||[''])[0];
+  addressForm.elements.phone.value=card.dataset.phone||'';
+ }
+ addressForm.classList.remove('hidden');
+ addressForm.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+addAddress.addEventListener('click',()=>openAddressForm(null));
+cancelAddress.addEventListener('click',()=>addressForm.classList.add('hidden'));
+addressList.addEventListener('click',event=>{
+ const button=event.target.closest('.address-edit');
+ if(button)openAddressForm(button.closest('.address-card'));
+});
+addressForm.addEventListener('submit',event=>{
+ event.preventDefault();
+ const data=new FormData(addressForm);
+ const label=String(data.get('label')).trim().toUpperCase();
+ const name=String(data.get('name')).trim();
+ const line=String(data.get('line')).trim();
+ const city=String(data.get('city')).trim();
+ const state=String(data.get('state')).trim();
+ const pin=String(data.get('pin')).trim();
+ const phone=String(data.get('phone')).trim();
+ let card=editingCard;
+ if(!card){card=document.createElement('div');card.className='detail address-card';addressList.append(card)}
+ const small=document.createElement('small');small.textContent=label;
+ const strong=document.createElement('b');strong.textContent=name;
+ const p=document.createElement('p');p.append(document.createTextNode(line),document.createElement('br'),document.createTextNode(city+', '+state),document.createElement('br'),document.createTextNode('India · PIN '+pin));
+ const edit=document.createElement('button');edit.type='button';edit.className='text-btn address-edit';edit.textContent='Edit address';
+ card.replaceChildren(small,strong,p,edit);card.dataset.phone=phone;
+ addressForm.classList.add('hidden');editingCard=null;
+});
+document.getElementById('profile-form').addEventListener('submit',event=>{
+ event.preventDefault();
+ const status=document.getElementById('profile-save-status');
+ status.textContent='Profile preview updated for this page session only.';
+ const name=document.getElementById('profile-name').value.trim();
+ document.querySelector('.user b').textContent=name||'Guest customer';
+ document.querySelector('.avatar').textContent=(name||'G').charAt(0).toUpperCase();
+});
+})();
+</script>\n<script src="../assets/kpm-support.js?v=7" defer></script><script src="../assets/kpm-login.js?v=3" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script></body></html>

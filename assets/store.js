@@ -31,58 +31,12 @@
     const priceText = card.querySelector('.product-body strong')?.textContent || '';
     const price = Number(priceText.replace(/[^0-9.]/g, '')) || 0;
     const seller = card.querySelector('.product-body > small')?.textContent.trim() || 'KPM Marketplace';
-    const sourceIndex = Number(card.dataset.sourceIndex);
-    return { id: 'kpm-' + index, title, price, seller, sourceIndex, card };
+    return { id: 'kpm-' + index, title, price, seller, card };
   }
 
   const catalogue = products.map(productInfo);
-  function applySourceImages() {
-    const source = window.KPM_SOURCE_IMAGES;
-    if (!source?.products?.length) return;
-    if (source.logo) document.querySelectorAll('.brand').forEach(brand => {
-      const logo = document.createElement('img');
-      logo.src = source.logo;
-      logo.alt = 'KPM Private Limited';
-      logo.loading = 'eager';
-      brand.replaceChildren(logo);
-    });
-    const hero = document.querySelector('.hero-photo');
-    if (hero) hero.style.backgroundImage = 'linear-gradient(0deg,#183c2630,transparent 45%),url("' + source.products[0].img + '")';
-    const storyImage = document.querySelector('.story-image');
-    if (storyImage) storyImage.style.backgroundImage = 'url("' + source.products[0].img + '")';
-    const naturalCategory = document.querySelector('.cat-natural');
-    if (naturalCategory) naturalCategory.style.backgroundImage = 'linear-gradient(0deg,#123f2bcc,transparent 78%),url("' + source.products[0].img + '")';
-    const naturalsArt = document.querySelector('.naturals-art');
-    if (naturalsArt) {
-      naturalsArt.textContent = '';
-      const img = document.createElement('img');
-      img.src = source.products[6].img;
-      img.alt = 'KPM coconut oil product';
-      img.loading = 'lazy';
-      naturalsArt.append(img);
-      const label = document.createElement('span');
-      label.textContent = 'ROOTED IN NATURE';
-      naturalsArt.append(label);
-    }
-    const cards = [...document.querySelectorAll('.product')];
-    cards.forEach((card, index) => {
-      const sourceIndex = Number(card.dataset.sourceIndex);
-      if (!Number.isInteger(sourceIndex) || !source.products[sourceIndex]) return;
-      const art = cards[index].querySelector('.product-art');
-      if (!art) return;
-      art.textContent = '';
-      const img = document.createElement('img');
-      img.src = source.products[sourceIndex].img;
-      img.alt = source.products[sourceIndex].name;
-      img.loading = 'lazy';
-      art.append(img);
-    });
-  }
-
   function showProductDetails(item) {
-    const source = window.KPM_SOURCE_IMAGES?.products || [];
-    const sourceMatch = Number.isInteger(item.sourceIndex) ? source[item.sourceIndex] : null;
-    const description = sourceMatch ? (sourceMatch.name + ' from the KPM source catalogue, listed as ' + sourceMatch.unit + '. Please confirm current availability with KPM before ordering.') : 'Product information will be confirmed by the marketplace seller.';
+    const description = 'Product information and availability will be confirmed by the marketplace seller.';
     const overlay = document.createElement('div');
     overlay.className = 'detail-overlay';
     overlay.addEventListener('click', event => { if (event.target === overlay) overlay.remove(); });
@@ -96,11 +50,7 @@
     close.setAttribute('aria-label', 'Close product details');
     close.addEventListener('click', () => overlay.remove());
     const media = document.createElement('div'); media.className = 'detail-media';
-    if (sourceMatch?.img) {
-      const img = document.createElement('img'); img.src = sourceMatch.img; img.alt = sourceMatch.name; media.append(img);
-    } else {
-      media.textContent = item.title.toLowerCase().includes('honey') ? '🍯' : '✳';
-    }
+    media.textContent = '✳';
     const body = document.createElement('div'); body.className = 'detail-content';
     const tag = document.createElement('p'); tag.className = 'eyebrow'; tag.textContent = item.seller;
     const title = document.createElement('h2'); title.id = 'detail-title'; title.textContent = item.title;
@@ -211,16 +161,7 @@
         row.className = 'cart-item';
         const thumb = document.createElement('div');
         thumb.className = 'cart-thumb';
-        const cartSource = window.KPM_SOURCE_IMAGES?.products?.[item.sourceIndex];
-        if (cartSource?.img) {
-          const image = document.createElement('img');
-          image.src = cartSource.img;
-          image.alt = '';
-          image.loading = 'lazy';
-          thumb.append(image);
-        } else {
-          thumb.textContent = '✳';
-        }
+        thumb.textContent = '✳';
         const details = document.createElement('div');
         details.className = 'cart-item-details';
         const name = document.createElement('b');
@@ -331,8 +272,6 @@
     });
   });
 
-  applySourceImages();
-
   searchForm?.addEventListener('submit', event => {
     event.preventDefault();
     const query = searchInput.value.trim();
@@ -350,7 +289,7 @@
     if (mode === 'price-low') sorted.sort((a, b) => a.price - b.price);
     else if (mode === 'price-high') sorted.sort((a, b) => b.price - a.price);
     else if (mode === 'name') sorted.sort((a, b) => a.title.localeCompare(b.title));
-    else sorted.sort((a, b) => a.sourceIndex - b.sourceIndex);
+    else sorted.sort((a, b) => a.title.localeCompare(b.title));
     sorted.forEach(item => grid?.append(item.card));
     filterProducts(searchInput?.value || '');
   });

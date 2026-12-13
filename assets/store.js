@@ -118,6 +118,13 @@
     const term = query.trim().toLocaleLowerCase();
     let visible = 0;
     catalogue.forEach(item => {
+    const detailsButton = document.createElement('button');
+    detailsButton.type = 'button';
+    detailsButton.className = 'product-details-link';
+    detailsButton.textContent = 'View details ↗';
+    detailsButton.addEventListener('click', () => showProductDetails(item));
+    item.card.querySelector('.product-body')?.append(detailsButton);
+
       const text = (item.title + ' ' + item.seller).toLocaleLowerCase();
       const matches = (!term || text.includes(term)) && (activeCategory === 'all' || item.card.dataset.category === activeCategory);
       item.card.hidden = !matches;

@@ -231,6 +231,14 @@
 <div class="panel-head"><h2>Customer inbox</h2><span class="pill">Customers</span></div>
 <input id="support-customer-search" placeholder="Search name, mobile or customer ID" style="width:100%;margin-bottom:10px">
 <select id="support-channel-filter" style="width:100%;margin-bottom:12px"><option value="">All channels</option><option>Website chat</option><option>WhatsApp</option><option>Phone call</option></select>
+<div class="panel" style="padding:12px;margin-bottom:12px;background:#f8faf5">
+<div class="panel-head"><h2 style="font:15px 'DM Sans';margin:0">Chat assignment</h2><span class="pill" id="support-assignment-state">Manual</span></div>
+<label for="support-agent-select" style="display:block;font-size:10px;font-weight:700;margin:8px 0 5px">Assign selected conversation to</label>
+<select id="support-agent-select" style="width:100%;padding:10px;border:1px solid #dfe3d9;border-radius:7px;background:white"><option value="">Unassigned</option><option value="Support Agent 1">Support Agent 1</option><option value="Support Agent 2">Support Agent 2</option><option value="Senior Support">Senior Support</option></select>
+<div style="display:flex;align-items:center;gap:8px;margin-top:12px"><input id="support-auto-assign" type="checkbox" style="width:16px;height:16px"><label for="support-auto-assign" style="font-size:11px;font-weight:700">Enable automatic chat assignment</label></div>
+<p style="font-size:10px;color:var(--muted);line-height:1.5;margin:8px 0 0">Auto-assign uses round-robin across available demo agents for new incoming chats. Manual assignment remains available.</p>
+<div id="support-assigned-label" style="font-size:10px;color:var(--g);font-weight:700;margin-top:8px">Current assignment: Unassigned</div>
+</div>
 <div id="support-customer-list" style="display:grid;gap:8px">
 <button type="button" class="support-customer active" data-customer="c1"><span><b>Priya S.</b><small>Customer #KPM1024 · +91 90000 00024</small><small>Website chat · Order delivery delay</small></span><i>Open</i></button>
 <button type="button" class="support-customer" data-customer="c2"><span><b>Arun K.</b><small>Customer #KPM1025 · +91 90000 00025</small><small>WhatsApp · Return and refund</small></span><i>Open</i></button>
@@ -396,19 +404,30 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
 })();
 </script><script>
 (function(){
+const assignmentKey='kpm-support-chat-assignments-v1';
+const agentNames=['Support Agent 1','Support Agent 2','Senior Support'];
+let assignments={c1:'Support Agent 1',c2:'Support Agent 2',c3:''},autoAssign=false,roundRobin=0;
+try{const saved=JSON.parse(localStorage.getItem(assignmentKey)||'{}');if(saved.assignments)assignments={...assignments,...saved.assignments};autoAssign=!!saved.autoAssign;roundRobin=Number(saved.roundRobin)||0;}catch(e){}
+function saveAssignments(){try{localStorage.setItem(assignmentKey,JSON.stringify({assignments,autoAssign,roundRobin}));}catch(e){}}
+function autoAssignConversation(id){if(!autoAssign||assignments[id])return;assignments[id]=agentNames[roundRobin%agentNames.length];roundRobin++;saveAssignments();}
+function renderAssignment(){const select=document.getElementById('support-agent-select'),toggle=document.getElementById('support-auto-assign'),state=document.getElementById('support-assignment-state'),label=document.getElementById('support-assigned-label');if(!select)return;select.value=assignments[current]||'';toggle.checked=autoAssign;state.textContent=autoAssign?'Auto assign ON':'Manual';label.textContent='Current assignment: '+(assignments[current]||'Unassigned');}
 const customers={
 c1:{name:'Priya S.',id:'KPM1024',phone:'+91 90000 00024',channel:'Website chat',status:'Waiting for agent',orders:'04',last:'Today',email:'Not available in demo',subject:'Order delivery delay'},
 c2:{name:'Arun K.',id:'KPM1025',phone:'+91 90000 00025',channel:'WhatsApp',status:'AI handling',orders:'07',last:'Yesterday',email:'Not available in demo',subject:'Return and refund'},
 c3:{name:'Meena R.',id:'KPM1026',phone:'+91 90000 00026',channel:'Phone call',status:'Resolved',orders:'02',last:'11 Dec',email:'Not available in demo',subject:'Product enquiry'}
 };
 let current='c1';
+autoAssignConversation(current);
 function setSupportView(view){['chat','calls','profile'].forEach(v=>{const el=document.getElementById('support-view-'+v);if(el)el.hidden=v!==view});document.querySelectorAll('[data-support-view]').forEach(b=>{b.classList.toggle('btn',b.dataset.supportView===view);b.classList.toggle('btn light',b.dataset.supportView!==view)})}
-function openCustomer(id){const c=customers[id];if(!c)return;current=id;document.querySelectorAll('.support-customer').forEach(b=>b.classList.toggle('active',b.dataset.customer===id));document.getElementById('support-detail-name').textContent=c.name;document.getElementById('support-detail-id').textContent='Customer #'+c.id;document.getElementById('support-detail-phone').textContent=c.phone;document.getElementById('support-detail-orders').textContent=c.orders;document.getElementById('support-detail-last').textContent=c.last;document.getElementById('support-detail-status').textContent=c.status;document.getElementById('support-profile-id').textContent=c.id;document.getElementById('support-profile-name').textContent=c.name;document.getElementById('support-profile-phone').textContent=c.phone;document.getElementById('support-profile-email').textContent=c.email;document.getElementById('support-profile-channel').textContent=c.channel;document.querySelector('#support-view-chat .pill').textContent=c.channel;document.querySelector('#support-view-chat .panel-head h2').textContent=c.subject+' · Conversation';setSupportView('chat')}
+function openCustomer(id){const c=customers[id];if(!c)return;current=id;autoAssignConversation(id);document.querySelectorAll('.support-customer').forEach(b=>b.classList.toggle('active',b.dataset.customer===id));document.getElementById('support-detail-name').textContent=c.name;document.getElementById('support-detail-id').textContent='Customer #'+c.id;document.getElementById('support-detail-phone').textContent=c.phone;document.getElementById('support-detail-orders').textContent=c.orders;document.getElementById('support-detail-last').textContent=c.last;document.getElementById('support-detail-status').textContent=c.status;document.getElementById('support-profile-id').textContent=c.id;document.getElementById('support-profile-name').textContent=c.name;document.getElementById('support-profile-phone').textContent=c.phone;document.getElementById('support-profile-email').textContent=c.email;document.getElementById('support-profile-channel').textContent=c.channel;document.querySelector('#support-view-chat .pill').textContent=c.channel;document.querySelector('#support-view-chat .panel-head h2').textContent=c.subject+' · Conversation';setSupportView('chat')}
 document.querySelectorAll('.support-customer').forEach(b=>b.addEventListener('click',()=>openCustomer(b.dataset.customer)));
 document.querySelectorAll('[data-support-view]').forEach(b=>b.addEventListener('click',()=>setSupportView(b.dataset.supportView)));
 document.getElementById('support-customer-search')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.support-customer').forEach(b=>b.hidden=!b.innerText.toLowerCase().includes(q))});
 document.getElementById('support-channel-filter')?.addEventListener('change',e=>{document.querySelectorAll('.support-customer').forEach(b=>b.hidden=!!e.target.value&&!b.innerText.includes(e.target.value))});
 document.getElementById('support-send-reply')?.addEventListener('click',()=>toast('Reply not sent. Connect the authenticated messaging backend first.'));
+document.getElementById('support-agent-select')?.addEventListener('change',e=>{assignments[current]=e.target.value;saveAssignments();renderAssignment();toast(assignments[current]?'Chat assigned to '+assignments[current]+'.':'Chat marked unassigned.');});
+document.getElementById('support-auto-assign')?.addEventListener('change',e=>{autoAssign=e.target.checked;if(autoAssign)autoAssignConversation(current);saveAssignments();renderAssignment();toast(autoAssign?'Automatic assignment enabled for new incoming chats.':'Automatic assignment disabled.');});
+renderAssignment();
 setSupportView('chat');
 })();
 </script><script>

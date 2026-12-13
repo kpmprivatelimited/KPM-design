@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "KPM Partner",
+    "slug": "kpm-business-partner",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "kpmpartner",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.kpm.partner"
+    },
+    "android": {
+      "package": "com.kpm.partner",
+      "adaptiveIcon": {
+        "backgroundColor": "#123D2D"
+      }
+    },
+    "splash": {
+      "backgroundColor": "#123D2D"
+    }
+  }
+}

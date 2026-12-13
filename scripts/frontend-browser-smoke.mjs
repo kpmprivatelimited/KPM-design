@@ -45,7 +45,14 @@ try {
     contentType: "application/json",
     body: JSON.stringify([{ Status: "Success", PostOffice: [{ Name: "Chennai GPO", District: "Chennai", State: "Tamil Nadu" }] }])
   }));
-  await page.goto(base + "/customer/checkout/", { waitUntil: "domcontentloaded" });
+  const checkoutResponse = await page.goto(base + "/customer/checkout/", { waitUntil: "domcontentloaded" });
+  await page.waitForLoadState("domcontentloaded");
+  const pinCount = await page.locator("#delivery-pin").count();
+  if (!checkoutResponse || checkoutResponse.status() >= 400 || pinCount !== 1) {
+    const diagnostic = await page.locator("body").innerText().catch(() => "body unavailable");
+    throw new Error("Checkout PIN field missing. URL=" + page.url() + "; title=" + await page.title() + "; status=" + checkoutResponse?.status() + "; matching fields=" + pinCount + "; body=" + diagnostic.slice(0, 1200));
+  }
+  await page.locator("#delivery-pin").waitFor({ state: "visible", timeout: 5000 });
   await page.locator("#delivery-pin").fill("600001");
   await page.getByText("PIN code found", { exact: false }).waitFor({ state: "visible", timeout: 5000 });
   if (await page.locator("#delivery-state").inputValue() !== "Tamil Nadu") throw new Error("PIN lookup did not populate State.");

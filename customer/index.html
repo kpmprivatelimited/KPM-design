@@ -24,7 +24,20 @@
 .address-card p{font-size:12px;color:var(--muted);line-height:1.7}
 .address-card .text-btn{padding:0}
 @media(max-width:520px){.form-grid{grid-template-columns:1fr}.form-grid .wide{grid-column:auto}}
-</style></style>
+.order-detail{margin-top:16px;border:1px solid #e7e4d8;background:#fbfaf6;border-radius:10px;padding:17px}
+.order-detail h4{font:17px 'Playfair Display';margin:0 0 12px}
+.order-detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.order-detail-grid div{font-size:12px;color:var(--muted);line-height:1.6}
+.order-detail-grid b{display:block;color:var(--ink)}
+.timeline{display:grid;gap:0;margin:18px 0}
+.timeline-step{display:grid;grid-template-columns:20px 1fr;gap:10px;min-height:48px;font-size:12px;color:var(--muted)}
+.timeline-step .dot{width:12px;height:12px;border-radius:50%;border:2px solid #cbd2c6;margin:2px 0 0 2px;position:relative}
+.timeline-step:not(:last-child) .dot:after{content:'';position:absolute;top:10px;left:3px;height:34px;border-left:2px solid #dfe5dc}
+.timeline-step.done{color:var(--green)}
+.timeline-step.done .dot{background:var(--green2);border-color:var(--green2)}
+.timeline-step b{display:block;color:inherit;margin-bottom:2px}
+@media(max-width:520px){.order-detail-grid{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
 <header class="top"><a class="brand" href="../">KPM<small>PRIVATE LIMITED</small></a><div style="display:flex;gap:16px;align-items:center"><a class="back" href="login/">Sign in / Create account</a><a class="back" href="../">← Back to marketplace</a></div></header>
@@ -45,11 +58,14 @@
 </div>
 <div class="panel"><div class="panel-head"><h3>Your KPM rewards</h3><button class="text-btn" data-go="rewards">View rewards →</button></div><div class="reward"><div><strong>250 pts</strong><p>Illustrative points balance</p></div><span style="font-size:34px">✳</span></div></div>
 </section>
-<section id="tab-orders" class="tab hidden"><div class="panel"><div class="panel-head"><h3>My orders</h3><span class="pill gold">Demo history</span></div>
-<div class="order"><div><b>#KPM-24018</b><small>12 Dec 2026 · 2 items</small></div><div><b>₹848.00</b><small>Paid · UPI</small></div><div><span class="pill">Delivered</span></div><button class="track" data-go="tracking">View</button></div>
-<div class="order"><div><b>#KPM-23972</b><small>08 Dec 2026 · 1 item</small></div><div><b>₹499.00</b><small>Paid · UPI</small></div><div><span class="pill gold">In transit</span></div><button class="track" data-go="tracking">Track</button></div>
-<div class="order"><div><b>#KPM-23891</b><small>02 Dec 2026 · 3 items</small></div><div><b>₹1,249.00</b><small>Paid · Card</small></div><div><span class="pill">Delivered</span></div><button class="track" data-go="tracking">View</button></div></div></section>
-<section id="tab-tracking" class="tab hidden"><div class="panel"><h3>Track your order</h3><p style="font-size:12px;color:#778075">Enter an order number to view its sample delivery progress.</p><form id="track-form" style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0"><input id="order-id" value="KPM-23972" aria-label="Order number" style="flex:1;min-width:180px;padding:12px;border:1px solid #dfe3d9;border-radius:7px;font:13px 'DM Sans'"><button class="action">Track order</button></form><div id="tracking-result" class="detail"><b>Order KPM-23972 · In transit</b><p style="font-size:12px;color:#778075;margin-bottom:0">Order confirmed → Packed → Shipped → Out for delivery → Delivered</p></div></div></section>
+<section id="tab-orders" class="tab hidden"><div class="panel"><div class="panel-head"><h3>My orders</h3><span class="pill gold">Illustrative demo history</span></div>
+<div class="order"><div><b>#KPM-24018</b><small>12 Dec 2026 · 2 items</small></div><div><b>₹848.00</b><small>Paid · UPI</small></div><div><span class="pill">Delivered</span></div><button class="track order-detail-open" data-order-id="KPM-24018" type="button">Details</button></div>
+<div class="order"><div><b>#KPM-23972</b><small>08 Dec 2026 · 1 item</small></div><div><b>₹499.00</b><small>Paid · UPI</small></div><div><span class="pill gold">In transit</span></div><button class="track order-track-open" data-order-id="KPM-23972" type="button">Track</button></div>
+<div class="order"><div><b>#KPM-23891</b><small>02 Dec 2026 · 3 items</small></div><div><b>₹1,249.00</b><small>Paid · Card</small></div><div><span class="pill">Delivered</span></div><button class="track order-detail-open" data-order-id="KPM-23891" type="button">Details</button></div>
+<div id="order-detail-view" class="order-detail hidden" aria-live="polite"></div>
+<p class="form-note">These sample orders are interface demonstrations, not actual purchases or payment records.</p>
+</div></section>
+<section id="tab-tracking" class="tab hidden"><div class="panel"><div class="panel-head"><h3>Track your order</h3><span class="pill gold">Demo tracking</span></div><p style="font-size:12px;color:#778075">Enter one of the sample order IDs from your order history.</p><form id="track-form" style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0"><input id="order-id" value="KPM-23972" aria-label="Order number" style="flex:1;min-width:180px;padding:12px;border:1px solid #dfe3d9;border-radius:7px;font:13px 'DM Sans'"><button class="action">Track order</button></form><div id="tracking-result" class="order-detail" aria-live="polite"><b>Enter an order number to see its sample progress.</b></div></div></section>
 <section id="tab-addresses" class="tab hidden">
 <div class="panel"><div class="panel-head"><h3>Saved addresses</h3><span class="pill gold">Local preview only</span></div>
 <div id="address-list" class="detail-grid">
@@ -94,7 +110,32 @@ const tabs=[...document.querySelectorAll('.tab')], buttons=[...document.querySel
 function showTab(name){tabs.forEach(x=>x.classList.toggle('hidden',x.id!=='tab-'+name));buttons.forEach(x=>x.classList.toggle('active',x.dataset.tab===name));}
 buttons.forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.go)));
-document.getElementById('track-form').addEventListener('submit',e=>{e.preventDefault();const id=document.getElementById('order-id').value.trim();document.getElementById('tracking-result').innerHTML='<b>Sample tracking lookup: '+id.replace(/[<>&"]/g,'')+'</b><p style="font-size:12px;color:#778075;margin-bottom:0">This is demonstration data. Live courier updates will appear after the order and delivery integrations are connected.</p>';});
+const demoOrders={
+'KPM-24018':{date:'12 Dec 2026',total:'₹848.00',items:'2 items',payment:'UPI · Demo payment record',status:'Delivered',stage:4,products:'Fresh Coconut × 2 · Coconut Oil × 1'},
+'KPM-23972':{date:'08 Dec 2026',total:'₹499.00',items:'1 item',payment:'UPI · Demo payment record',status:'In transit',stage:2,products:'Premium Copra × 1'},
+'KPM-23891':{date:'02 Dec 2026',total:'₹1,249.00',items:'3 items',payment:'Card · Demo payment record',status:'Delivered',stage:4,products:'Coconut Oil × 1 · Copra × 2'}
+};
+const stages=['Order placed','Confirmed','Packed','Shipped','Delivered'];
+function showTracking(id){
+ const result=document.getElementById('tracking-result'),order=demoOrders[id];
+ result.replaceChildren();
+ if(!order){const msg=document.createElement('b');msg.textContent='No matching sample order found.';result.append(msg);const note=document.createElement('p');note.textContent='Check the order ID and try KPM-24018, KPM-23972 or KPM-23891. Live order lookup is not connected.';result.append(note);return}
+ const heading=document.createElement('h4');heading.textContent=id+' · '+order.status;result.append(heading);
+ const info=document.createElement('p');info.textContent=order.date+' · '+order.total+' · '+order.items;result.append(info);
+ const timeline=document.createElement('div');timeline.className='timeline';
+ stages.forEach((stage,index)=>{const row=document.createElement('div');row.className='timeline-step'+(index<=order.stage?' done':'');const dot=document.createElement('span');dot.className='dot';const label=document.createElement('div');const b=document.createElement('b');b.textContent=stage;label.append(b);if(index===order.stage){const current=document.createElement('span');current.textContent='Current sample status';label.append(current)}row.append(dot,label);timeline.append(row)});
+ result.append(timeline);
+ const note=document.createElement('p');note.className='form-note';note.textContent='Illustrative tracking only. No courier, shipment or live order service is connected.';result.append(note);
+}
+document.getElementById('track-form').addEventListener('submit',e=>{e.preventDefault();showTracking(document.getElementById('order-id').value.trim().toUpperCase())});
+document.querySelectorAll('.order-track-open').forEach(b=>b.addEventListener('click',()=>{document.getElementById('order-id').value=b.dataset.orderId;showTab('tracking');showTracking(b.dataset.orderId)}));
+document.querySelectorAll('.order-detail-open').forEach(b=>b.addEventListener('click',()=>{
+ const order=demoOrders[b.dataset.orderId],view=document.getElementById('order-detail-view');view.replaceChildren();
+ const h=document.createElement('h4');h.textContent=b.dataset.orderId+' · Order details';view.append(h);
+ const grid=document.createElement('div');grid.className='order-detail-grid';
+ [['Order date',order.date],['Order total',order.total],['Items',order.items],['Order status',order.status],['Payment',order.payment],['Products',order.products]].forEach(([label,value])=>{const cell=document.createElement('div'),strong=document.createElement('b');cell.textContent=label;strong.textContent=value;cell.append(strong);grid.append(cell)});
+ view.append(grid);view.classList.remove('hidden');view.scrollIntoView({behavior:'smooth',block:'nearest'});
+}));
 </script>
 <script>
 (()=>{

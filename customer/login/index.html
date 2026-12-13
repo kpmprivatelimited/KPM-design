@@ -17,7 +17,7 @@
 <section class="story"><div class="eyebrow">WELCOME TO KPM</div><h1>Your KPM account.<br>One simple place.</h1><p>Sign in to follow your orders, manage your addresses and enjoy your KPM customer benefits.</p><div class="perks"><div class="perk"><span>▤</span> Keep your orders and delivery updates together</div><div class="perk"><span>⌖</span> Save addresses for a smoother checkout</div><div class="perk"><span>✳</span> Follow your KPM rewards activity</div></div></section>
 <section class="card">
 <span class="demo">FRONTEND PREVIEW · OTP NOT CONNECTED</span>
-<div class="tabs"><button id="signin-tab" class="active" type="button">Sign in</button><button id="signup-tab" type="button">Create account</button></div>
+<div class="tabs"><button id="signin-tab" class="active" type="button" aria-pressed="true">Sign in</button><button id="signup-tab" type="button" aria-pressed="false">Create account</button></div>
 <div id="entry">
 <h2 id="form-title">Welcome back</h2><p class="sub" id="form-sub">Enter your mobile number and we'll help you access your account.</p>
 <div id="name-field" class="field hidden"><label for="full-name">Full name</label><input id="full-name" autocomplete="name" placeholder="Enter your full name"></div>
@@ -32,9 +32,43 @@
 <footer class="foot">© KPM Private Limited · Secure customer access will be enabled with backend integration.</footer>
 <script>
 let mode='signin';const signin=document.getElementById('signin-tab'),signup=document.getElementById('signup-tab'),entry=document.getElementById('entry'),verify=document.getElementById('verify');
-function setMode(next){mode=next;signin.classList.toggle('active',mode==='signin');signup.classList.toggle('active',mode==='signup');document.getElementById('form-title').textContent=mode==='signin'?'Welcome back':'Create your KPM account';document.getElementById('form-sub').textContent=mode==='signin'?'Enter your mobile number and we’ll help you access your account.':'A few details to get your KPM customer account started.';document.getElementById('name-field').classList.toggle('hidden',mode==='signin');document.getElementById('continue-btn').textContent=mode==='signin'?'Continue with OTP':'Create account with OTP';document.getElementById('entry-status').classList.remove('show')}
+function setMode(next){mode=next;signin.classList.toggle('active',mode==='signin');signup.classList.toggle('active',mode==='signup');signin.setAttribute('aria-pressed',String(mode==='signin'));signup.setAttribute('aria-pressed',String(mode==='signup'));document.getElementById('form-title').textContent=mode==='signin'?'Welcome back':'Create your KPM account';document.getElementById('form-sub').textContent=mode==='signin'?'Enter your mobile number and we’ll help you access your account.':'A few details to get your KPM customer account started.';document.getElementById('name-field').classList.toggle('hidden',mode==='signin');document.getElementById('continue-btn').textContent=mode==='signin'?'Continue with OTP':'Create account with OTP';document.getElementById('entry-status').classList.remove('show')}
 signin.addEventListener('click',()=>setMode('signin'));signup.addEventListener('click',()=>setMode('signup'));
 document.getElementById('continue-btn').addEventListener('click',()=>{const mobile=document.getElementById('mobile').value.trim();const name=document.getElementById('full-name').value.trim();const status=document.getElementById('entry-status');if(!/^[6-9]\d{9}$/.test(mobile)){status.textContent='Please enter a valid 10-digit Indian mobile number.';status.classList.add('show');return}if(mode==='signup'&&!name){status.textContent='Please enter your full name to continue.';status.classList.add('show');return}entry.classList.add('hidden');verify.classList.remove('hidden');document.querySelector('.otp input').focus()});
-const digits=[...document.querySelectorAll('.otp input')];digits.forEach((el,i)=>el.addEventListener('input',()=>{el.value=el.value.replace(/\D/g,'').slice(0,1);if(el.value&&digits[i+1])digits[i+1].focus()}));document.getElementById('verify-btn').addEventListener('click',()=>{const s=document.getElementById('verify-status');s.textContent='Demo screen only. OTP delivery and verification are not connected yet, so no login or registration has taken place.';s.classList.add('show')});document.getElementById('back-btn').addEventListener('click',()=>{verify.classList.add('hidden');entry.classList.remove('hidden')});
+const digits=[...document.querySelectorAll('.otp input')];
+digits.forEach((el,i)=>{
+  el.inputMode='numeric';
+  el.autocomplete=i===0?'one-time-code':'off';
+  el.addEventListener('input',()=>{
+    el.value=el.value.replace(/\D/g,'').slice(-1);
+    if(el.value&&digits[i+1])digits[i+1].focus();
+  });
+  el.addEventListener('keydown',event=>{
+    if(event.key==='Backspace'&&!el.value&&digits[i-1])digits[i-1].focus();
+    if(event.key==='ArrowLeft'&&digits[i-1]){event.preventDefault();digits[i-1].focus()}
+    if(event.key==='ArrowRight'&&digits[i+1]){event.preventDefault();digits[i+1].focus()}
+  });
+  el.addEventListener('paste',event=>{
+    const pasted=(event.clipboardData||window.clipboardData).getData('text').replace(/\D/g,'').slice(0,6);
+    if(!pasted)return;
+    event.preventDefault();
+    pasted.split('').forEach((digit,index)=>{if(digits[index])digits[index].value=digit});
+    digits[Math.min(pasted.length,5)].focus();
+  });
+});
+document.getElementById('verify-btn').addEventListener('click',()=>{
+  const s=document.getElementById('verify-status');
+  const code=digits.map(input=>input.value).join('');
+  s.textContent=code.length===6
+    ?'Preview only: this code has not been checked. OTP delivery and verification are not connected, so no login or registration has taken place.'
+    :'Please enter all 6 digits to continue in this preview.';
+  s.classList.add('show');
+});
+document.getElementById('back-btn').addEventListener('click',()=>{
+  verify.classList.add('hidden');entry.classList.remove('hidden');
+  digits.forEach(input=>input.value='');
+  document.getElementById('verify-status').classList.remove('show');
+  document.getElementById('mobile').focus();
+});
 </script>
 </body></html>

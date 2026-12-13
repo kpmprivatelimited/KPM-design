@@ -560,20 +560,6 @@ function openCase(id){const x=cases.find(y=>y.id===id);if(!x)return;selected=id;
 $('review-save-case').addEventListener('click',()=>{const x=cases.find(y=>y.id===selected);if(!x){$('review-save-feedback').textContent='Select a case first.';return;}x.remark=$('review-admin-remark').value.trim();x.status=$('review-case-status-select').value;try{localStorage.setItem(key,JSON.stringify(cases));$('review-save-feedback').textContent='Saved in this browser.';$('review-detail-status').textContent=x.status;render();}catch{$('review-save-feedback').textContent='Could not save. Browser storage may be full.';}});
 render();if(cases.length)openCase(cases[0].id);
 })();
-</script><script>
-/* KPM package, courier and invoice-delivery preferences */
-(()=>{
-const $=id=>document.getElementById(id),shipKey='kpm-shipping-pricing-v1',invoiceKey='kpm-invoice-delivery-v1';
-const defaults={packagePrice:0,baseCharge:50,perKg:0,freeThreshold:0,defaultWeight:.5,courierName:''};
-function read(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')||fallback}catch{return fallback}}
-function toastMsg(m){if(typeof toast==='function')toast(m);else alert(m)}
-function loadShip(){const v={...defaults,...read(shipKey,{})};[['ship-package-price','packagePrice'],['ship-base-charge','baseCharge'],['ship-per-kg','perKg'],['ship-free-threshold','freeThreshold'],['ship-default-weight','defaultWeight'],['ship-courier-name','courierName']].forEach(([id,k])=>{if($(id))$(id).value=v[k]});}
-$('ship-save')?.addEventListener('click',()=>{const v={packagePrice:+$('ship-package-price').value,baseCharge:+$('ship-base-charge').value,perKg:+$('ship-per-kg').value,freeThreshold:+$('ship-free-threshold').value,defaultWeight:+$('ship-default-weight').value,courierName:$('ship-courier-name').value.trim()};if(Object.values(v).some(x=>typeof x==='number'&&(!Number.isFinite(x)||x<0))){$('ship-feedback').textContent='Enter valid non-negative prices and weight.';return;}try{localStorage.setItem(shipKey,JSON.stringify(v));$('ship-feedback').textContent='Saved in this browser. Checkout will use these estimates on this device.';}catch{$('ship-feedback').textContent='Could not save browser settings.';}});
-$('ship-reset')?.addEventListener('click',()=>{try{localStorage.removeItem(shipKey)}catch{}loadShip();$('ship-feedback').textContent='Default values restored.';});
-function loadInvoice(){const v=read(invoiceKey,{enabled:true,senderName:'KPM Private Limited',replyTo:''});$('invoice-auto-email').checked=v.enabled!==false;$('invoice-sender-name').value=v.senderName||'KPM Private Limited';$('invoice-reply-to').value=v.replyTo||'';}
-$('invoice-email-save')?.addEventListener('click',()=>{const v={enabled:$('invoice-auto-email').checked,senderName:$('invoice-sender-name').value.trim()||'KPM Private Limited',replyTo:$('invoice-reply-to').value.trim()};if(v.replyTo&&!$('invoice-reply-to').checkValidity()){$('invoice-email-feedback').textContent='Enter a valid reply-to email.';return;}try{localStorage.setItem(invoiceKey,JSON.stringify(v));$('invoice-email-feedback').textContent='Preference saved in this browser. Actual email sending needs the payment webhook and email backend.';}catch{$('invoice-email-feedback').textContent='Could not save preference.';}});
-loadShip();loadInvoice();
-})();
 </script>
 <script>
 /* KPM package, courier and invoice-delivery preferences */

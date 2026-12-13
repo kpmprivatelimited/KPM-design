@@ -1,0 +1,56 @@
+name: KPM Private Mobile Builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        required: true
+        type: choice
+        options:
+          - android
+          - ios
+          - all
+        default: android
+
+jobs:
+  build:
+    name: Build ${{ matrix.app_name }} / ${{ matrix.platform }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app_name: Customer
+            app_path: mobile-app
+          - app_name: Business Partner
+            app_path: mobile-app/partner-app
+          - app_name: Admin
+            app_path: mobile-app/admin-app
+        platform: [android, ios]
+        exclude: []
+    defaults:
+      run:
+        working-directory: ${{ matrix.app_path }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.4"
+      - name: Install dependencies
+        run: npm install
+      - name: Check Expo token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "Add EXPO_TOKEN in GitHub repository Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - name: Build private installable app
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx eas-cli build --platform ${{ matrix.platform }} --profile preview --non-interactive

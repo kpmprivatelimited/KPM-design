@@ -38,6 +38,13 @@
   function applySourceImages() {
     const source = window.KPM_SOURCE_IMAGES;
     if (!source?.products?.length) return;
+    if (source.logo) document.querySelectorAll('.brand').forEach(brand => {
+      const logo = document.createElement('img');
+      logo.src = source.logo;
+      logo.alt = 'KPM Private Limited';
+      logo.loading = 'eager';
+      brand.replaceChildren(logo);
+    });
     const hero = document.querySelector('.hero-photo');
     if (hero) hero.style.backgroundImage = 'linear-gradient(0deg,#183c2630,transparent 45%),url("' + source.products[0].img + '")';
     const storyImage = document.querySelector('.story-image');

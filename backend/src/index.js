@@ -42,14 +42,14 @@ async function listPublicProducts(url, env, headers) {
   const offset = (page - 1) * limit;
   const conditions = [
     "p.status = 'published'",
-    "v.is_active = 1",
+    "(p.category_id IS NULL OR c.is_active = 1)",
     "(p.ownership_type = 'kpm' OR (p.ownership_type = 'partner' AND pp.approval_status = 'approved'))"
   ];
   const bindings = [];
 
   if (query) {
     conditions.push("(p.name LIKE ? OR COALESCE(p.description, '') LIKE ? OR COALESCE(c.name, '') LIKE ?)");
-    const search = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+    const search = `%${query}%`;
     bindings.push(search, search, search);
   }
 
@@ -59,6 +59,15 @@ async function listPublicProducts(url, env, headers) {
   }
 
   const sql = `
+    WITH selected_products AS (
+      SELECT p.id
+      FROM products p
+      LEFT JOIN categories c ON c.id = p.category_id
+      LEFT JOIN partner_profiles pp ON pp.id = p.partner_id
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY p.created_at DESC, p.name ASC
+      LIMIT ? OFFSET ?
+    )
     SELECT
       p.id AS product_id,
       p.name AS product_name,
@@ -73,14 +82,12 @@ async function listPublicProducts(url, env, headers) {
       v.price_minor,
       v.currency,
       COALESCE(i.quantity, 0) AS stock_quantity
-    FROM products p
-    INNER JOIN product_variants v ON v.product_id = p.id
+    FROM selected_products selected
+    INNER JOIN products p ON p.id = selected.id
+    INNER JOIN product_variants v ON v.product_id = p.id AND v.is_active = 1
     LEFT JOIN inventory i ON i.variant_id = v.id
     LEFT JOIN categories c ON c.id = p.category_id
-    LEFT JOIN partner_profiles pp ON pp.id = p.partner_id
-    WHERE ${conditions.join(" AND ")}
     ORDER BY p.created_at DESC, p.name ASC, v.id ASC
-    LIMIT ? OFFSET ?
   `;
 
   try {

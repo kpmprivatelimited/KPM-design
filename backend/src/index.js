@@ -67,6 +67,7 @@ async function listPublicCategories(env, headers) {
         )
       WHERE c.is_active = 1
       GROUP BY c.id, c.name, c.parent_id, c.sort_order
+      HAVING COUNT(DISTINCT p.id) > 0
       ORDER BY c.sort_order ASC, c.name COLLATE NOCASE ASC
     `).all();
 

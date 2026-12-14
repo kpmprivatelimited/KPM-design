@@ -43,7 +43,7 @@ async function listPublicProducts(url, env, headers) {
   const conditions = [
     "p.status = 'published'",
     "(p.category_id IS NULL OR c.is_active = 1)",
-    "(p.ownership_type = 'kpm' OR (p.ownership_type = 'partner' AND pp.approval_status = 'approved'))"
+    "((p.ownership_type = 'kpm' AND p.partner_id IS NULL) OR (p.ownership_type = 'partner' AND pp.approval_status = 'approved'))"
   ];
   const bindings = [];
 

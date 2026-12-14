@@ -80,6 +80,7 @@ test("public catalogue groups multiple variants under one product", async () => 
   assert.match(DB.calls.sql, /p.status = 'published'/);
   assert.match(DB.calls.sql, /pp.approval_status = 'approved'/);
   assert.match(DB.calls.sql, /p.partner_id IS NULL/);
+  assert.match(DB.calls.sql, /EXISTS \(SELECT 1 FROM product_variants active_variant/);
 });
 
 test("catalogue search, category and pagination use bound parameters", async () => {
@@ -98,6 +99,17 @@ test("catalogue search, category and pagination use bound parameters", async () 
     10
   ]);
   assert.deepEqual(body.pagination, { page: 2, limit: 10, returned: 0 });
+});
+
+test("invalid pagination values fall back to safe defaults", async () => {
+  const DB = makeDb([]);
+  const request = new Request("https://api.example.test/api/products?page=1.5&limit=0");
+  const response = await worker.fetch(request, { DB });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(DB.calls.bindings, [24, 0]);
+  assert.deepEqual(body.pagination, { page: 1, limit: 24, returned: 0 });
 });
 
 test("catalogue endpoint reports missing database clearly", async () => {

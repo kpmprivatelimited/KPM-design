@@ -328,6 +328,48 @@
     });
   });
 
+
+  // Automatic category marketing slideshow; pauses while the visitor interacts.
+  const storySlider = document.querySelector('[data-story-slider]');
+  if (storySlider) {
+    const slides = [...storySlider.querySelectorAll('[data-story-slide]')];
+    const dots = [...storySlider.querySelectorAll('[data-story-dot]')];
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let currentSlide = 0;
+    let slideTimer;
+    const showStorySlide = index => {
+      currentSlide = (index + slides.length) % slides.length;
+      slides.forEach((slide, i) => {
+        const active = i === currentSlide;
+        slide.hidden = !active;
+        slide.classList.toggle('is-active', active);
+        slide.setAttribute('aria-hidden', String(!active));
+        dots[i]?.classList.toggle('is-active', active);
+        dots[i]?.setAttribute('aria-pressed', String(active));
+      });
+    };
+    const stopStoryTimer = () => window.clearInterval(slideTimer);
+    const startStoryTimer = () => {
+      stopStoryTimer();
+      if (!reduceMotion) slideTimer = window.setInterval(() => showStorySlide(currentSlide + 1), 4200);
+    };
+    dots.forEach(dot => dot.addEventListener('click', () => {
+      showStorySlide(Number(dot.dataset.storyDot));
+      startStoryTimer();
+    }));
+    storySlider.addEventListener('mouseenter', stopStoryTimer);
+    storySlider.addEventListener('mouseleave', startStoryTimer);
+    storySlider.addEventListener('focusin', stopStoryTimer);
+    storySlider.addEventListener('focusout', event => {
+      if (!storySlider.contains(event.relatedTarget)) startStoryTimer();
+    });
+    storySlider.querySelectorAll('.story-slide-cta').forEach(button => button.addEventListener('click', () => {
+      const categoryButton = document.querySelector('.category-button[data-category="' + button.dataset.storyCategory + '"]');
+      categoryButton?.click();
+    }));
+    startStoryTimer();
+  }
+
   cartLink?.addEventListener('click', event => {
     event.preventDefault();
     renderCart();

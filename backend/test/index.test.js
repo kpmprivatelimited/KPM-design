@@ -85,3 +85,44 @@ test("protected API routes remain disabled", async () => {
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error, "API_NOT_CONFIGURED");
 });
+
+
+test("public catalogue SQL stays aligned with the checked-in D1 schema", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const initial = await readFile(new URL("../migrations/0001_initial.sql", import.meta.url), "utf8");
+  const categories = await readFile(new URL("../migrations/0002_marketplace_categories.sql", import.meta.url), "utf8");
+  const workerSource = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+
+  for (const [table, columns] of Object.entries({
+    categories: ["id", "name", "parent_id", "is_active"],
+    products: ["id", "partner_id", "category_id", "name", "description", "status", "ownership_type", "delivery_mode", "created_at"],
+    product_variants: ["id", "product_id", "sku", "attributes_json", "price_minor", "currency", "is_active"],
+    inventory: ["variant_id", "quantity"],
+    partner_profiles: ["id", "approval_status"]
+  })) {
+    const tableSql = initial.match(new RegExp("CREATE TABLE IF NOT EXISTS " + table + "\\(([\\s\\S]*?)\\);", "i"));
+    assert.ok(tableSql, "Missing table in initial migration: " + table);
+    for (const column of columns) {
+      assert.match(tableSql[1], new RegExp("\\b" + column + "\\b"), "Missing " + table + "." + column);
+    }
+  }
+
+  assert.match(categories, /ALTER TABLE categories ADD COLUMN sort_order INTEGER/);
+  assert.match(workerSource, /c\\.sort_order/);
+  assert.match(workerSource, /v\\.price_minor/);
+  assert.match(workerSource, /pp\\.approval_status = 'approved'/);
+});
+
+test("public API sends credentialed CORS headers only to the configured storefront", async () => {
+  const env = { ALLOWED_ORIGIN: "https://kpm.example" };
+  const allowed = await worker.fetch(new Request("https://api.kpm.example/api/health", {
+    headers: { Origin: "https://kpm.example" }
+  }), env);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), "https://kpm.example");
+  assert.equal(allowed.headers.get("access-control-allow-credentials"), "true");
+
+  const denied = await worker.fetch(new Request("https://api.kpm.example/api/health", {
+    headers: { Origin: "https://attacker.example" }
+  }), env);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
+});

@@ -302,20 +302,6 @@
     filterProducts(searchInput?.value || '');
   });
 
-  document.querySelectorAll('.category-button').forEach(button => {
-    button.addEventListener('click', () => {
-      activeCategory = button.dataset.category || 'all';
-      document.querySelectorAll('.product-filter').forEach(option => {
-        const selected = option.dataset.category === activeCategory;
-        option.classList.toggle('is-active', selected);
-        option.setAttribute('aria-pressed', String(selected));
-      });
-      filterProducts(searchInput?.value || '');
-      document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
-      const label = button.textContent.trim();
-      toast('Showing ' + label + ' products');
-    });
-  });
 
   document.querySelectorAll('.product-filter').forEach(button => {
     button.addEventListener('click', () => {
@@ -326,6 +312,19 @@
         option.setAttribute('aria-pressed', String(selected));
       });
       filterProducts(searchInput?.value || '');
+    });
+  });
+
+  document.querySelectorAll('.category-button').forEach(button => {
+    button.addEventListener('click', () => {
+      activeCategory = button.dataset.category || 'all';
+      document.querySelectorAll('.product-filter').forEach(option => {
+        const selected = option.dataset.category === activeCategory;
+        option.classList.toggle('is-active', selected);
+        option.setAttribute('aria-pressed', String(selected));
+      });
+      filterProducts(searchInput?.value || '');
+      document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
     });
   });
 

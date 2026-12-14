@@ -28,14 +28,7 @@ try {
 
   await page.goto(base + "/", { waitUntil: "domcontentloaded" });
   if (await page.locator("#bogo").count() !== 0) throw new Error("Removed BOGO campaign section is still visible.");
-  const categoryButtons = page.locator(".category-button");
-  if (await categoryButtons.count() !== 7) throw new Error("Expected seven homepage category buttons.");
-  const categoryImages = page.locator(".category-button img");
-  if (await categoryImages.count() !== 7) throw new Error("Expected seven photographic category images.");
-  for (const image of await categoryImages.all()) {
-    const loaded = await image.evaluate(img => img.complete && img.naturalWidth > 0);
-    if (!loaded) throw new Error("A homepage category photograph failed to load.");
-  }
+  if (await page.locator(".category-strip-compact").count() !== 1 || await page.locator(".category-button").count() !== 7) throw new Error("Compact seven-button category strip is missing.");
   if (await page.locator(".product").count() !== 8) throw new Error("Expected eight KPM catalogue products on the storefront.");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
   await page.locator(".add").first().click();

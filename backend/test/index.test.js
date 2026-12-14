@@ -11,12 +11,12 @@ test("GET /api/categories returns ordered active categories and visible product 
     DB: {
       prepare(sql) {
         assert.match(sql, /WHERE c\.is_active = 1/);
+        assert.match(sql, /HAVING COUNT\(DISTINCT p\.id\) > 0/);
         assert.match(sql, /pp\.approval_status = 'approved'/);
         return {
           async all() {
             return { results: [
-              { id: "fashion", name: "Fashion & Clothing", parentId: null, sortOrder: 10, productCount: 4 },
-              { id: "naturals", name: "KPM Naturals", parentId: null, sortOrder: 200, productCount: 0 }
+              { id: "fashion", name: "Fashion & Clothing", parentId: null, sortOrder: 10, productCount: 4 }
             ] };
           }
         };

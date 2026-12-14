@@ -9,6 +9,3 @@ binding = "DB"
 database_name = "kpm-design-db"
 database_id = "8b20a38c-d121-46df-a126-06be153d647d"
 migrations_dir = "migrations"
-[[r2_buckets]]
-binding = "PRIVATE_UPLOADS"
-bucket_name = "kpm-marketplace-private-preview"

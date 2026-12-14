@@ -6,7 +6,7 @@ Cloudflare Worker API for the KPM marketplace preview.
 
 - Node.js 20 or newer
 - npm
-- A Cloudflare account for local D1/Worker integration and deployment
+- A Cloudflare account on the Free plan for Worker/D1 integration and deployment
 
 ## Install
 
@@ -24,7 +24,7 @@ The tests use Node's built-in test runner and mock the D1 binding. They do not r
 
 ## Run the Worker locally
 
-Before running Wrangler, configure a real D1 database ID in `wrangler.toml` and apply the SQL migrations to a local or preview database.
+The preview D1 database is already configured in `wrangler.toml`. Apply migrations to a local database for local development, or use the configured preview database for remote testing.
 
 ```bash
 npm run dev
@@ -32,7 +32,7 @@ npm run dev
 
 ## Deploy
 
-Deployment is intentionally not enabled by this change. Before deploying, replace the D1 placeholder ID, create the configured R2 bucket, set the exact storefront origin in Worker configuration, and add secrets through Wrangler/Cloudflare. Never commit credentials.
+Deployment is intentionally not enabled by this change. This project is configured to use Cloudflare Workers Free and the existing D1 database only. No R2 bucket or paid add-on is required for the current API. Before deploying, set the exact storefront origin in Worker configuration and add only required credentials as Worker secrets. Never commit credentials. Check Cloudflare's current Free-plan quotas before production use; do not upgrade or enable paid services.
 
 ```bash
 npm run deploy

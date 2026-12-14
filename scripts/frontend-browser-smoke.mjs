@@ -40,6 +40,23 @@ try {
   await page.goto(base + "/admin/#whatsapp", { waitUntil: "domcontentloaded" });
   await page.locator("#tab-whatsapp.active").waitFor({ state: "attached" });
 
+  // Exercise the existing partner/admin navigation, not just their page loads.
+  await page.goto(base + "/partner/", { waitUntil: "domcontentloaded" });
+  await page.locator('button[data-tab="onboarding"]').click();
+  await page.locator("#tab-onboarding.active").waitFor({ state: "attached" });
+  await page.locator('button[data-tab="products"]').click();
+  await page.locator("#tab-products.active").waitFor({ state: "attached" });
+  if (!(await page.locator("#tab-products").innerText()).includes("Add product")) {
+    throw new Error("Partner product workspace is not reachable.");
+  }
+
+  await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
+  await page.locator('button[data-tab="products"]').click();
+  await page.locator("#tab-products.active").waitFor({ state: "attached" });
+  if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {
+    throw new Error("Admin products and categories workspace is not reachable.");
+  }
+
   await page.route("https://api.postalpincode.in/pincode/600001", route => route.fulfill({
     status: 200,
     contentType: "application/json",

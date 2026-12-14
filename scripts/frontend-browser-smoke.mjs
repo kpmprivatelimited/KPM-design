@@ -28,7 +28,7 @@ try {
 
   await page.goto(base + "/", { waitUntil: "domcontentloaded" });
   if (await page.locator("#bogo").count() !== 0) throw new Error("Removed BOGO campaign section is still visible.");
-  if (await page.locator(".category-strip, .category-button").count() !== 0) throw new Error("Homepage category buttons should be removed.");
+  if (await page.locator(".category-strip-compact").count() !== 1 || await page.locator(".category-button").count() !== 7) throw new Error("Compact seven-button category strip is missing.");
   if (await page.locator(".product").count() !== 8) throw new Error("Expected eight KPM catalogue products on the storefront.");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
   await page.locator(".add").first().click();

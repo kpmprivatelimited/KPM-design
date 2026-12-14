@@ -1,9 +1,9 @@
 name: KPM frontend checks
 on:
   push:
-    branches: [premium-homepage]
+    branches: [main, repair-frontend-checks]
   pull_request:
-    branches: [premium-homepage]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

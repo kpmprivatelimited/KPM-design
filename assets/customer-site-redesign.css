@@ -81,3 +81,24 @@ body:has(.stage) .story{display:block;background:transparent;border-radius:0;mar
     border-radius:12px;
   }
 }
+
+
+/* Keep all category buttons in one horizontal, left-to-right scrolling row */
+.category-strip-compact .category-buttons{
+  display:flex;
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  overflow-y:hidden;
+  gap:12px;
+  padding:2px 2px 10px;
+  white-space:nowrap;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+  scroll-snap-type:x mandatory;
+}
+.category-strip-compact .category-button{
+  flex:0 0 auto;
+  scroll-snap-align:start;
+}
+.category-strip-compact .category-buttons::-webkit-scrollbar{height:6px}
+.category-strip-compact .category-buttons::-webkit-scrollbar-thumb{background:#b9cdb8;border-radius:10px}

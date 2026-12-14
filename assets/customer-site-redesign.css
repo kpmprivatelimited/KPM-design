@@ -52,3 +52,32 @@ body:has(.stage) .story{display:block;background:transparent;border-radius:0;mar
 @media(max-width:520px){.category-strip-compact .category-buttons{flex-wrap:nowrap;overflow-x:auto;gap:10px}.category-strip-compact .category-button{flex:0 0 auto;min-height:58px;padding:6px 13px 6px 7px}.category-strip-compact .category-visual{width:44px;height:44px;flex-basis:44px}}
 .category-strip-compact .category-button:hover,.category-strip-compact .category-button:focus-visible{transform:translateY(-1px)}
 @media(max-width:650px){.category-strip-compact{padding:9px 10px}.category-strip-compact .category-buttons{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;padding:1px 1px 5px}.category-strip-compact .category-button{flex:0 0 auto;scroll-snap-align:start;min-height:34px;font-size:9px}.category-strip-compact .category-visual{width:23px;height:23px;flex-basis:23px}}
+
+
+/* Final category image size override: prioritize clear, readable photos */
+.category-strip-compact .category-button{
+  min-height:86px;
+  gap:14px;
+  padding:8px 18px 8px 10px;
+  font-size:13px;
+}
+.category-strip-compact .category-visual{
+  width:72px;
+  height:72px;
+  flex:0 0 72px;
+  border-radius:14px;
+}
+@media(max-width:650px){
+  .category-strip-compact .category-button{
+    min-height:78px;
+    gap:10px;
+    padding:7px 14px 7px 8px;
+    font-size:12px;
+  }
+  .category-strip-compact .category-visual{
+    width:64px;
+    height:64px;
+    flex-basis:64px;
+    border-radius:12px;
+  }
+}

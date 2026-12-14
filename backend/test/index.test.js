@@ -108,9 +108,9 @@ test("public catalogue SQL stays aligned with the checked-in D1 schema", async (
   }
 
   assert.match(categories, /ALTER TABLE categories ADD COLUMN sort_order INTEGER/);
-  assert.match(workerSource, /c\\.sort_order/);
-  assert.match(workerSource, /v\\.price_minor/);
-  assert.match(workerSource, /pp\\.approval_status = 'approved'/);
+  assert.ok(workerSource.includes('c.sort_order'));
+  assert.ok(workerSource.includes('v.price_minor'));
+  assert.ok(workerSource.includes("pp.approval_status = 'approved'"));
 });
 
 test("public API sends credentialed CORS headers only to the configured storefront", async () => {

@@ -20,7 +20,7 @@ function cors(request, env) {
 }
 
 function parsePositiveInt(value, fallback, maximum) {
-  const parsed = Number.parseInt(value ?? "", 10);
+  const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < 1) return fallback;
   return Math.min(parsed, maximum);
 }
@@ -43,6 +43,7 @@ async function listPublicProducts(url, env, headers) {
   const conditions = [
     "p.status = 'published'",
     "(p.category_id IS NULL OR c.is_active = 1)",
+    "EXISTS (SELECT 1 FROM product_variants active_variant WHERE active_variant.product_id = p.id AND active_variant.is_active = 1)",
     "((p.ownership_type = 'kpm' AND p.partner_id IS NULL) OR (p.ownership_type = 'partner' AND pp.approval_status = 'approved'))"
   ];
   const bindings = [];

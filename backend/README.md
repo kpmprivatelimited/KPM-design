@@ -4,11 +4,13 @@ This Worker currently exposes read-only public catalogue endpoints. Protected wr
 
 ## Preview setup
 
-1. Use the existing D1 database configured in `wrangler.toml`.
+1. Confirm the D1 `database_id` in `wrangler.toml` is the intended preview database. The checked-in value is a placeholder and must be replaced before any deployment or migration.
 2. Review migrations before applying them.
-3. Apply pending migrations to the intended preview database with `npx wrangler d1 migrations apply kpm-design-db --remote`.
+3. Apply pending migrations to the preview database named `kpm-marketplace-preview` with `npx wrangler d1 migrations apply kpm-marketplace-preview --remote`.
 4. Set `ALLOWED_ORIGIN` to the exact storefront origin before deploying the Worker.
 5. Deploy only to a preview environment until authentication and protected routes are complete.
+
+This preview configuration uses Workers and D1 only; no R2 bucket is required for the current read-only catalogue API.
 
 Do not apply migrations to production or deploy without an explicit release review.
 

@@ -46,7 +46,9 @@ body:has(.stage) .story{display:block;background:transparent;border-radius:0;mar
 .category-strip-compact{margin:12px 0 8px;padding:10px 14px;border-radius:14px}
 .category-strip-compact .category-strip-head{margin-bottom:8px}
 .category-strip-compact .category-buttons{display:flex;flex-wrap:wrap;gap:7px}
-.category-strip-compact .category-button{flex:0 1 auto;min-height:38px;min-width:0;flex-direction:row;justify-content:flex-start;gap:7px;padding:5px 10px 5px 6px;border-radius:999px;font-size:10px;white-space:nowrap}
-.category-strip-compact .category-visual{width:26px;height:26px;flex:0 0 26px;border-radius:50%}
+.category-strip-compact .category-button{flex:0 1 auto;min-height:62px;min-width:0;flex-direction:row;justify-content:flex-start;gap:11px;padding:7px 15px 7px 8px;border-radius:999px;font-size:11px;white-space:nowrap}
+.category-strip-compact .category-visual{width:48px;height:48px;flex:0 0 48px;border-radius:50%}
+.category-strip-compact .category-visual img{object-position:center;image-rendering:auto}
+@media(max-width:520px){.category-strip-compact .category-buttons{flex-wrap:nowrap;overflow-x:auto;gap:10px}.category-strip-compact .category-button{flex:0 0 auto;min-height:58px;padding:6px 13px 6px 7px}.category-strip-compact .category-visual{width:44px;height:44px;flex-basis:44px}}
 .category-strip-compact .category-button:hover,.category-strip-compact .category-button:focus-visible{transform:translateY(-1px)}
 @media(max-width:650px){.category-strip-compact{padding:9px 10px}.category-strip-compact .category-buttons{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;padding:1px 1px 5px}.category-strip-compact .category-button{flex:0 0 auto;scroll-snap-align:start;min-height:34px;font-size:9px}.category-strip-compact .category-visual{width:23px;height:23px;flex-basis:23px}}

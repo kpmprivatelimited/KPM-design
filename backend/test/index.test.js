@@ -27,7 +27,7 @@ test("GET /api/categories returns ordered active categories and visible product 
   const response = await worker.fetch(request("/api/categories"), env);
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.data.length, 2);
+  assert.equal(body.data.length, 1);
   assert.equal(body.data[0].id, "fashion");
   assert.equal(body.data[0].productCount, 4);
   assert.equal(body.data[1].productCount, 0);

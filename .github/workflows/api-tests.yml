@@ -1,0 +1,29 @@
+name: KPM API tests
+
+on:
+  push:
+    branches:
+      - audit-fixes
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  test-api:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install API dependencies
+        working-directory: backend
+        run: npm install
+
+      - name: Run API tests
+        working-directory: backend
+        run: npm test

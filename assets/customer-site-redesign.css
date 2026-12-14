@@ -102,3 +102,27 @@ body:has(.stage) .story{display:block;background:transparent;border-radius:0;mar
 }
 .category-strip-compact .category-buttons::-webkit-scrollbar{height:6px}
 .category-strip-compact .category-buttons::-webkit-scrollbar-thumb{background:#b9cdb8;border-radius:10px}
+
+
+/* Category marketing slideshow inside the Our Approach image panel */
+.story{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
+.story-slider{position:relative;min-height:390px;overflow:hidden;background:#173d30}
+.story-slides,.story-slide{position:absolute;inset:0}
+.story-slide{display:block;isolation:isolate;animation:storySlideIn .55s ease both}
+.story-slide[hidden]{display:none}
+.story-slide:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(9,35,26,.88),rgba(9,35,26,.02) 78%)}
+.story-slide>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.story-slide-copy{position:absolute;z-index:1;left:clamp(22px,4vw,48px);right:22px;bottom:76px;color:#fff}
+.story-slide-copy>span{font-size:9px;font-weight:800;letter-spacing:.2em;color:#f4c39d}
+.story-slide-copy h3{margin:10px 0 6px;font-size:clamp(30px,3.4vw,44px);line-height:1.05;letter-spacing:-.04em;color:#fff}
+.story-slide-copy p{max-width:320px;margin:0 0 17px;color:#f4f5ef;font-size:12px;line-height:1.6}
+.story-slide-cta{border:1px solid #ffffffb8;border-radius:30px;background:#ffffffed;color:#173d30;padding:11px 17px;font-size:10px;font-weight:800;cursor:pointer}
+.story-slide-cta:hover{background:#fff;transform:translateY(-1px)}
+.story-slider-controls{position:absolute;z-index:2;left:clamp(22px,4vw,48px);right:22px;bottom:22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.story-slider-controls>span{font-size:7px;letter-spacing:.16em;color:#fff;opacity:.9}
+.story-slider-dots{display:flex;gap:7px;align-items:center}
+.story-slider-dots button{width:7px;height:7px;padding:0;border:1px solid #fff;border-radius:50%;background:transparent;cursor:pointer}
+.story-slider-dots button.is-active{width:22px;border-radius:8px;background:#fff}
+@keyframes storySlideIn{from{opacity:.35}to{opacity:1}}
+@media(max-width:650px){.story{grid-template-columns:1fr}.story-slider{min-height:300px}.story-slide-copy{bottom:68px}.story-slide-copy h3{font-size:34px}.story-slider-controls{bottom:17px}.story-slider-controls>span{font-size:6px}}
+@media(prefers-reduced-motion:reduce){.story-slide{animation:none}}

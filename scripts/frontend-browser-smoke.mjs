@@ -27,18 +27,35 @@ try {
   }
 
   await page.goto(base + "/", { waitUntil: "domcontentloaded" });
-  await page.locator(".kpm-motion").waitFor({ state: "visible" });
   if (!(await page.locator("#bogo").innerText()).includes("BUY ONE")) throw new Error("BOGO campaign section missing.");
-  if (await page.locator(".kpm-motion-slide").count() !== 9) throw new Error("Expected nine animated category/offer slides.");
+  if (await page.locator(".product").count() !== 8) throw new Error("Expected eight KPM catalogue products on the storefront.");
+  if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
   await page.locator(".add").first().click();
   if ((await page.locator("#cart-count").innerText()).trim() !== "1") throw new Error("Add-to-bag did not update cart count.");
   await page.locator(".cart-drawer").waitFor({ state: "visible" });
+  if (!(await page.locator(".cart-drawer").innerText()).includes("Fresh Coconut")) throw new Error("Added product is missing from the cart drawer.");
   await page.locator(".cart-continue").click();
-  await page.locator('[data-dot="1"]').click();
-  if (!(await page.locator("[data-count]").innerText()).startsWith("02")) throw new Error("Category slide controls did not change the active slide.");
+  await page.locator(".cart-drawer").waitFor({ state: "detached" });
 
   await page.goto(base + "/admin/#whatsapp", { waitUntil: "domcontentloaded" });
   await page.locator("#tab-whatsapp.active").waitFor({ state: "attached" });
+
+  // Exercise the existing partner/admin navigation, not just their page loads.
+  await page.goto(base + "/partner/", { waitUntil: "domcontentloaded" });
+  await page.locator('button[data-tab="onboarding"]').click();
+  await page.locator("#tab-onboarding.active").waitFor({ state: "attached" });
+  await page.locator('button[data-tab="products"]').click();
+  await page.locator("#tab-products.active").waitFor({ state: "attached" });
+  if (!(await page.locator("#tab-products").innerText()).includes("Add product")) {
+    throw new Error("Partner product workspace is not reachable.");
+  }
+
+  await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
+  await page.locator('button[data-tab="products"]').click();
+  await page.locator("#tab-products.active").waitFor({ state: "attached" });
+  if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {
+    throw new Error("Admin products and categories workspace is not reachable.");
+  }
 
   await page.route("https://api.postalpincode.in/pincode/600001", route => route.fulfill({
     status: 200,
@@ -66,7 +83,7 @@ try {
     await page.goto(base + route, { waitUntil: "domcontentloaded" });
     if (errors.length) throw new Error("Mobile browser JavaScript error on " + route + ": " + errors.join(" | "));
   }
-  console.log("Browser smoke tests passed: " + routes.length + " routes, homepage cart/motion, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");
+  console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");
 } finally {
   await browser.close();
 }

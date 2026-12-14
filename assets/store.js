@@ -112,10 +112,18 @@
     }
     if (empty) {
       empty.hidden = visible > 0;
-      empty.textContent = 'No KPM products match “' + query.trim() + '”. Try another search.';
+      if (activeCategory !== 'all' && !term) {
+        const selected = document.querySelector('.product-filter[data-category="' + activeCategory + '"]');
+        const categoryName = selected?.textContent.trim() || activeCategory;
+        empty.textContent = 'No published products are available in ' + categoryName + ' yet. Check back as KPM and its partners add listings.';
+      } else {
+        empty.textContent = term
+          ? 'No marketplace products match “' + query.trim() + '”. Try another search.'
+          : 'No products are available in this view yet.';
+      }
     }
     const count = document.getElementById('product-count');
-    if (count) count.textContent = visible + (visible === 1 ? ' KPM product' : ' KPM products');
+    if (count) count.textContent = visible + (visible === 1 ? ' product' : ' products');
   }
 
   function renderCart() {

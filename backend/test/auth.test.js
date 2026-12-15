@@ -176,3 +176,28 @@ cases("OTP endpoints reject incorrect JSON media types",async()=>{
   assert.equal(s.sent.length,0);
  }finally{s.close();}
 });
+
+cases("Brevo failures record only safe categories and expire diagnostics",async()=>{
+ const s=setup();try{
+  Object.assign(s.env,{OTP_PROVIDER:"brevo",BREVO_API_KEY:"test-only-not-an-api-key",BREVO_FROM_EMAIL:"sender@example.test"});
+  globalThis.fetch=async()=>Response.json({code:"unauthorized",message:"Access denied for resource transactional email; sensitive recipient customer@example.test"}, {status:403});
+  const r=await s.call("/api/auth/otp/request",{channel:"email",destination:"customer@example.test"});
+  assert.equal(r.status,503);
+  assert.deepEqual(await r.json(),{error:"DELIVERY_UNAVAILABLE",message:"Could not send a code. Try again later."});
+  const log=s.db.prepare("SELECT action,entity_type,entity_id,actor_user_id,metadata_json FROM audit_logs").get();
+  assert.equal(log.action,"otp_delivery_failure");
+  assert.equal(log.entity_type,"auth_delivery");
+  assert.equal(log.entity_id,null);
+  assert.equal(log.actor_user_id,null);
+  assert.deepEqual(JSON.parse(log.metadata_json),{provider:"brevo",httpStatus:403,category:"permission_denied"});
+  assert.equal(s.db.prepare("SELECT status FROM auth_challenges").get().status,"failed");
+  globalThis.fetch=async()=>{throw new TypeError("fetch failed, private details")};
+  const r2=await s.call("/api/auth/otp/request",{channel:"email",destination:"other@example.test"});
+  assert.equal(r2.status,503);
+  const logs=s.db.prepare("SELECT metadata_json FROM audit_logs").all().map(x=>JSON.parse(x.metadata_json));
+  assert.ok(logs.some(x=>x.httpStatus===0&&x.category==="connection_error"));
+  s.db.prepare("UPDATE audit_logs SET created_at='2000-01-01 00:00:00'").run();
+  await worker.scheduled(null,s.env);
+  assert.equal(s.db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='otp_delivery_failure'").get().n,0);
+ }finally{s.close();}
+});

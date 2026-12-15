@@ -1,5 +1,5 @@
 import { handleCommerce } from "./commerce.js";
-import { handleAuth, purgeExpiredAuth } from "./auth.js";
+import { handleAuth, purgeExpiredAuth, purgeExpiredStaff } from "./auth.js";
 
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
@@ -187,7 +187,7 @@ async function listPublicProducts(url, env, headers) {
 }
 
 export default {
-  async scheduled(_controller, env) { await purgeExpiredAuth(env); },
+  async scheduled(_controller, env) { await purgeExpiredAuth(env); await purgeExpiredStaff(env); },
   async fetch(request, env) {
     const headers = cors(request, env);
 

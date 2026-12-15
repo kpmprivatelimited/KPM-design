@@ -1,3 +1,4 @@
+import { handlePreviewUI, previewUIEnabled } from "./preview-ui.js";
 import { handleServices, purgeServices } from "./services.js";
 import { handleCommerce } from "./commerce.js";
 import { handleAuth, purgeExpiredAuth, purgeExpiredStaff } from "./auth.js";
@@ -194,11 +195,13 @@ export default {
     const headers = cors(request, env);
 
     const url = new URL(request.url);
+    const previewAsset = handlePreviewUI(request, env, url);
+    if (previewAsset) return previewAsset;
     const protectedRoute = url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/commerce/") || url.pathname.startsWith("/api/services/");
     const origin = request.headers.get("Origin");
     // Native/CLI bearer clients have no Origin. Browser requests to protected
     // routes must come from the configured storefront, even for simple requests.
-    if (protectedRoute && origin && origin !== env.ALLOWED_ORIGIN) {
+    if (protectedRoute && origin && origin !== env.ALLOWED_ORIGIN && !(previewUIEnabled(env, url) && origin === env.PREVIEW_UI_ORIGIN)) {
       return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, headers);
     }
 

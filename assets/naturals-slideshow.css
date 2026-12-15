@@ -1,0 +1,21 @@
+/* Dedicated, responsive KPM Naturals image carousel. */
+#naturals.naturals-hd-section{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);align-items:center;gap:clamp(24px,4vw,52px);min-height:0;padding:clamp(26px,5vw,60px);border-radius:22px;background:linear-gradient(90deg,rgba(9,35,25,.94),rgba(9,35,25,.79)),url("naturals-fresh-coconut.webp") center/cover no-repeat;background-color:#123f2b;color:white}
+#naturals.naturals-hd-section h2{color:#fff}
+#naturals.naturals-hd-section h2 em{color:#e9d49b}
+#naturals.naturals-hd-section .eyebrow{color:#e9d49b}
+#naturals.naturals-hd-section p:not(.eyebrow){color:#edf4eb}
+.naturals-slider{min-width:0;position:relative;background:#103d2c;border-radius:18px;overflow:hidden;box-shadow:0 18px 36px #061c1170}
+.naturals-slider-stage{position:relative;aspect-ratio:3/2;background:#e8e9de}
+.naturals-slide{position:relative;width:100%;height:100%;margin:0;animation:naturalsReveal .65s ease both}
+.naturals-slide img{display:block;width:100%;height:100%;object-fit:cover}
+.naturals-slide figcaption{position:absolute;left:0;right:0;bottom:0;padding:24px 18px 13px;background:linear-gradient(transparent,#072c20e8);color:#fff;font:700 clamp(16px,2vw,22px)/1.25 var(--sans)}
+.naturals-slider-controls{display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:9px 12px;background:#123f2b;font:600 13px var(--sans);color:#fff}
+.naturals-slider-controls button{border:1px solid #e8f2df60;background:#ffffff13;color:#fff;min-width:40px;min-height:40px;border-radius:8px;font:600 16px var(--sans);cursor:pointer}
+.naturals-slider-controls button:hover,.naturals-slider-controls button:focus-visible{background:#ffffff30;outline:2px solid #f4e3a8;outline-offset:2px}
+.naturals-slider-controls .naturals-pause{font-size:11px;padding:0 12px;margin-left:auto}
+.naturals-slider-count{min-width:40px;text-align:center}
+.naturals-slider [hidden]{display:none!important}
+@keyframes naturalsReveal{from{opacity:.35}to{opacity:1}}
+@media(max-width:760px){#naturals.naturals-hd-section{grid-template-columns:1fr;padding:24px;gap:22px;border-radius:16px}.naturals-slider{width:100%;border-radius:12px}}
+@media(max-width:360px){#naturals.naturals-hd-section{padding:16px}.naturals-slider-controls{gap:6px;padding:7px}.naturals-slider-controls button{min-width:36px}.naturals-slider-controls .naturals-pause{padding:0 8px}}
+@media(prefers-reduced-motion:reduce){.naturals-slide{animation:none}}

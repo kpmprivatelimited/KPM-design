@@ -11,11 +11,12 @@
   const menuButton = document.getElementById('mobile-menu');
   const nav = document.getElementById('primary-nav');
   const cart = new Map();
+  const MAX_QTY = 100;
   let toastTimer;
   let activeCategory = 'all';
 
   const money = value => new Intl.NumberFormat('en-IN', {
-    style: 'currency', currency: 'INR', maximumFractionDigits: 0
+    style: 'currency', currency: 'INR', maximumFractionDigits: 2
   }).format(value);
 
   function toast(message) {
@@ -29,12 +30,25 @@
   function productInfo(card, index) {
     const title = card.querySelector('h3')?.textContent.trim() || 'Marketplace product';
     const priceText = card.querySelector('.product-body strong')?.textContent || '';
-    const price = Number(priceText.replace(/[^0-9.]/g, '')) || 0;
+    const match = /^₹\s*([0-9,]+(?:\.[0-9]{1,2})?)$/.exec(priceText.trim());
+    const value = match ? Number(match[1].replace(/,/g, '')) : NaN;
+    const price = Number.isFinite(value) && value >= 0 ? value : null;
     const seller = card.querySelector('.product-body > small')?.textContent.trim() || 'KPM Marketplace';
-    return { id: 'kpm-' + index, title, price, seller, card };
+    return { id: 'kpm-' + (card.dataset.sourceIndex || index), title, price, seller, card };
   }
 
   const catalogue = products.map(productInfo);
+  function addToCart(item, quantity) {
+    if (item.price === null) return;
+    const existing = cart.get(item.id);
+    if ((existing?.qty || 0) + quantity > MAX_QTY) {
+      toast('Maximum ' + MAX_QTY + ' units per product in the preview bag.');
+      return false;
+    }
+    if (existing) existing.qty += quantity;
+    else cart.set(item.id, {...item, qty: quantity});
+    return true;
+  }
   function showProductDetails(item) {
     const description = 'Product information and availability will be confirmed by the marketplace seller.';
     const overlay = document.createElement('div');
@@ -54,7 +68,7 @@
     const body = document.createElement('div'); body.className = 'detail-content';
     const tag = document.createElement('p'); tag.className = 'eyebrow'; tag.textContent = item.seller;
     const title = document.createElement('h2'); title.id = 'detail-title'; title.textContent = item.title;
-    const price = document.createElement('strong'); price.className = 'detail-price'; price.textContent = money(item.price);
+    const price = document.createElement('strong'); price.className = 'detail-price'; price.textContent = item.price === null ? 'Price on request' : money(item.price);
     const desc = document.createElement('p'); desc.className = 'detail-description'; desc.textContent = description;
     const rating = document.createElement('p'); rating.className = 'rating'; rating.textContent = item.card.querySelector('.rating')?.textContent || 'Customer rating not available';
     const variantLabel = document.createElement('label'); variantLabel.className = 'detail-label'; variantLabel.textContent = 'Pack / option';
@@ -70,20 +84,20 @@
     const updateQuantity = value => {
       quantityValue.value = String(value);
       quantityValue.textContent = String(value);
-      quantityTotal.textContent = 'Bag addition total · ' + money(item.price * value);
+      quantityTotal.textContent = item.price === null ? 'Contact KPM for a confirmed price.' : 'Bag addition total · ' + money(item.price * value);
+      increase.disabled = value >= MAX_QTY;
       decrease.disabled = value <= 1;
     };
     let selectedQuantity = 1;
     decrease.addEventListener('click', () => { selectedQuantity = Math.max(1, selectedQuantity - 1); updateQuantity(selectedQuantity); });
-    increase.addEventListener('click', () => { selectedQuantity = Math.min(99, selectedQuantity + 1); updateQuantity(selectedQuantity); });
+    increase.addEventListener('click', () => { selectedQuantity = Math.min(MAX_QTY, selectedQuantity + 1); updateQuantity(selectedQuantity); });
     quantity.append(decrease, quantityValue, increase);
     updateQuantity(selectedQuantity);
     const delivery = document.createElement('p'); delivery.className = 'detail-delivery'; delivery.textContent = 'Delivery estimate and serviceability will be shown after your delivery PIN code is connected.';
-    const add = document.createElement('button'); add.type = 'button'; add.className = 'button detail-add'; add.textContent = 'Add to bag';
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'button detail-add'; add.textContent = item.price === null ? 'Price on request' : 'Add to bag';
+    add.disabled = item.price === null;
     add.addEventListener('click', () => {
-      const existing = cart.get(item.id);
-      if (existing) existing.qty += selectedQuantity;
-      else cart.set(item.id, {...item, qty:selectedQuantity});
+      if (!addToCart(item, selectedQuantity)) return;
       overlay.remove(); renderCart(); toast(selectedQuantity + (selectedQuantity === 1 ? ' item added to your preview bag' : ' items added to your preview bag'));
     });
     const reviewTitle = document.createElement('h3'); reviewTitle.textContent = 'Customer reviews';
@@ -196,6 +210,7 @@
         plus.type = 'button';
         plus.textContent = '+';
         plus.setAttribute('aria-label', 'Increase quantity');
+        plus.disabled = item.qty >= MAX_QTY;
         plus.addEventListener('click', () => changeQty(item.id, 1));
         controls.append(minus, qty, plus);
         const remove = document.createElement('button');
@@ -258,7 +273,7 @@
   function changeQty(id, delta) {
     const item = cart.get(id);
     if (!item) return;
-    item.qty += delta;
+    item.qty = Math.min(MAX_QTY, item.qty + delta);
     if (item.qty <= 0) cart.delete(id);
     renderCart();
   }
@@ -271,10 +286,12 @@
     detailsButton.addEventListener('click', () => showProductDetails(item));
     item.card.querySelector('.product-body')?.append(detailsButton);
     const button = item.card.querySelector('.add');
+    if (button && item.price === null) {
+      button.disabled = true;
+      button.textContent = 'Price on request';
+    }
     button?.addEventListener('click', () => {
-      const existing = cart.get(item.id);
-      if (existing) existing.qty++;
-      else cart.set(item.id, { ...item, qty: 1 });
+      if (!addToCart(item, 1)) return;
       renderCart();
       toast('Added to your preview bag');
     });
@@ -294,10 +311,11 @@
     const grid = document.querySelector('.product-grid');
     const mode = event.target.value;
     const sorted = [...catalogue];
-    if (mode === 'price-low') sorted.sort((a, b) => a.price - b.price);
-    else if (mode === 'price-high') sorted.sort((a, b) => b.price - a.price);
-    else if (mode === 'name') sorted.sort((a, b) => a.title.localeCompare(b.title));
-    else sorted.sort((a, b) => a.title.localeCompare(b.title));
+    if (mode === 'price-low' || mode === 'price-high') {
+      sorted.sort((a, b) => a.price === null ? (b.price === null ? 0 : 1)
+        : b.price === null ? -1 : (mode === 'price-low' ? a.price - b.price : b.price - a.price));
+    } else if (mode === 'name') sorted.sort((a, b) => a.title.localeCompare(b.title));
+    // Featured restores the original catalogue order.
     sorted.forEach(item => grid?.append(item.card));
     filterProducts(searchInput?.value || '');
   });
@@ -389,7 +407,7 @@
   }));
 
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && cartRoot.firstChild) closeCart();
+    if (event.key === 'Escape' && cartRoot?.firstChild) closeCart();
     if (event.key === 'Escape') document.querySelector('.detail-overlay')?.remove();
   });
 })();

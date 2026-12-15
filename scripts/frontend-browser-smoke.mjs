@@ -102,6 +102,42 @@ try {
   await page.reload({waitUntil:"domcontentloaded"});
   if(!await page.locator("#empty-state").isVisible())throw new Error("Invalid bag values were accepted.");
   await page.evaluate(()=>sessionStorage.setItem("kpm-checkout-preview",JSON.stringify([{title:"Fresh Coconut",price:30,qty:1}])));
+  // Secure workspace service tabs use a fake API; no actual OTP, payment, or call is initiated.
+  const sentMessages=[];
+  await page.route("https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/**",async route=>{
+    const url=new URL(route.request().url()),path=url.pathname,method=route.request().method(),body=route.request().postDataJSON?.()||{};
+    let data={data:[]};
+    if(path==="/api/auth/otp/request")data={challengeId:"test-challenge",expiresInSeconds:300};
+    else if(path==="/api/auth/otp/verify")data={token:"1".repeat(64),user:{role:"customer"},expiresInSeconds:3600};
+    else if(path==="/api/services/status")data={manualUpi:true,support:true,offers:true,reviews:true};
+    else if(path==="/api/services/payments")data={merchantUpi:"example@bank",merchantName:"KPM Test",data:[{orderId:"test-order",orderStatus:"accepted",amountMinor:500}]};
+    else if(path==="/api/services/offers")data={data:[{title:"Test discount",discountPercent:10,productId:"p1",endsAt:"2027-01-01T00:00:00Z"}]};
+    else if(path==="/api/services/support/threads")data={data:[{id:"test-thread",customerId:"test-customer"}]};
+    else if(path.endsWith("/messages")&&method==="POST"){sentMessages.push(body);data={id:"test-msg"};}
+    else if(path.endsWith("/messages"))data={data:sentMessages.map((x,i)=>({seq:i+1,id:"test-msg",text:x.text,senderRole:"customer",attachmentName:x.attachment?.name}))};
+    else if(path.endsWith("/calls"))data={call:null};
+    await route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"authorization,content-type","access-control-allow-methods":"GET,POST,PATCH,OPTIONS"},body:JSON.stringify(data)});
+  });
+  await page.goto(base+"/commerce/?role=customer",{waitUntil:"domcontentloaded"});
+  await page.locator("#email").fill("example@example.test");
+  await page.locator("#email-form button").click();
+  await page.locator("#code").fill("123456");
+  await page.locator("#verify-form button[type=submit]").click();
+  await page.getByRole("button",{name:"Payments",exact:true}).click();
+  await page.getByText("UPI ID: example@bank").waitFor();
+  const upiLink=await page.getByRole("link",{name:"Open UPI payment app"}).getAttribute("href");
+  if(!upiLink.includes("am=5.00"))throw new Error("UPI amount does not match server order.");
+  await page.getByRole("button",{name:"Offers",exact:true}).click();
+  await page.getByText("Test discount").waitFor();
+  await page.getByRole("button",{name:"Support",exact:true}).click();
+  await page.getByRole("textbox",{name:"Support message"}).fill("Test support message");
+  await page.getByRole("button",{name:"Send message"}).click();
+  await page.getByText("Test support message",{exact:true}).waitFor();
+  if(sentMessages.length!==1)throw new Error("Support send did not call the backend.");
+  await page.locator("#logout").click();
+  await page.locator("#login").waitFor({state:"visible"});
+  if(await page.locator("#services").innerText())throw new Error("Private service content remained after logout.");
+
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {
     await page.goto(base + route, { waitUntil: "domcontentloaded" });

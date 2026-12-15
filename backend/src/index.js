@@ -1,3 +1,4 @@
+import { handleServices, purgeServices } from "./services.js";
 import { handleCommerce } from "./commerce.js";
 import { handleAuth, purgeExpiredAuth, purgeExpiredStaff } from "./auth.js";
 
@@ -188,12 +189,12 @@ async function listPublicProducts(url, env, headers) {
 }
 
 export default {
-  async scheduled(_controller, env) { await purgeExpiredAuth(env); await purgeExpiredStaff(env); },
+  async scheduled(_controller, env) { await purgeExpiredAuth(env); await purgeExpiredStaff(env); if(env.SERVICES_ENABLED==="true") await purgeServices(env); },
   async fetch(request, env) {
     const headers = cors(request, env);
 
     const url = new URL(request.url);
-    const protectedRoute = url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/commerce/");
+    const protectedRoute = url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/commerce/") || url.pathname.startsWith("/api/services/");
     const origin = request.headers.get("Origin");
     // Native/CLI bearer clients have no Origin. Browser requests to protected
     // routes must come from the configured storefront, even for simple requests.
@@ -224,6 +225,10 @@ export default {
 
     if (url.pathname.startsWith("/api/auth/")) {
       return handleAuth(request, env, headers);
+    }
+
+    if (url.pathname.startsWith("/api/services/")) {
+      return handleServices(request, env, headers);
     }
 
     if (url.pathname.startsWith("/api/commerce/")) {

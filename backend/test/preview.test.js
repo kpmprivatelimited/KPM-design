@@ -16,6 +16,7 @@ test("preview UI renders on only the expressly configured preview hostname",asyn
   assert.match(response.headers.get("content-security-policy"),/frame-ancestors 'none'/);
   assert.equal(response.headers.get("x-content-type-options"),"nosniff");
   assert.match(response.headers.get("permissions-policy"),/microphone=\(self\)/);
+  for(const role of ["admin","customer","partner"]){const r=await worker.fetch(new Request(origin+"/preview/"+role+"/"),env);assert.equal(r.status,200);assert.match(await r.text(),/id="portal-menu"/);}
   for(const file of ["live-commerce.js","kpm-services.js"]){
     const r=await worker.fetch(new Request(origin+"/preview/assets/"+file),env);
     assert.equal(r.status,200);

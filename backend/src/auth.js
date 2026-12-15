@@ -15,8 +15,12 @@ const badCode = headers => response({error:"INVALID_CODE",message:"The code is i
 const unauthorized = headers => response({error:"UNAUTHORIZED",message:"A valid customer session is required."},401,headers);
 
 function configuration(env) {
- if (env.AUTH_ENABLED !== "true" || !env.DB || typeof env.OTP_PEPPER !== "string" || env.OTP_PEPPER.length < 32 ||
-     typeof env.OTP_DELIVERY_TOKEN !== "string" || env.OTP_DELIVERY_TOKEN.length < 16 || !env.OTP_DELIVERY_URL) return null;
+ if (env.AUTH_ENABLED !== "true" || !env.DB || typeof env.OTP_PEPPER !== "string" || env.OTP_PEPPER.length < 32) return null;
+ if(env.OTP_PROVIDER==="brevo"){
+  if(typeof env.BREVO_API_KEY!=="string" || env.BREVO_API_KEY.length<16 || !normalize("email",env.BREVO_FROM_EMAIL)) return null;
+  return {provider:"brevo",secret:env.OTP_PEPPER,apiKey:env.BREVO_API_KEY,from:normalize("email",env.BREVO_FROM_EMAIL)};
+ }
+ if(typeof env.OTP_DELIVERY_TOKEN!=="string" || env.OTP_DELIVERY_TOKEN.length<16 || !env.OTP_DELIVERY_URL) return null;
  try {
   const url = new URL(env.OTP_DELIVERY_URL);
   if (url.protocol !== "https:" || url.username || url.password || url.hash) return null;
@@ -65,6 +69,13 @@ function bearer(request) {
 async function deliver(cfg,channel,destination,code) {
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
  try {
+  if(cfg.provider==="brevo"){
+   const reply=await fetch("https://api.brevo.com/v3/smtp/email",{method:"POST",redirect:"error",signal:ctrl.signal,
+    headers:{"content-type":"application/json","accept":"application/json","api-key":cfg.apiKey},
+    body:JSON.stringify({sender:{name:"KPM Private Limited",email:cfg.from},to:[{email:destination}],
+     subject:"Your KPM verification code",textContent:"Your KPM sign-in code is "+code+". It expires in 5 minutes. Never share this code. If you did not request it, ignore this email."})});
+   return reply.status===201;
+  }
   const reply=await fetch(cfg.url,{method:"POST",redirect:"error",signal:ctrl.signal,
    headers:{"content-type":"application/json","authorization":"Bearer "+cfg.deliveryToken},
    body:JSON.stringify({channel,destination,code,expiresInSeconds:OTP_LIFETIME})});
@@ -75,6 +86,7 @@ async function start(request,env,cfg,headers) {
  const data=await body(request);
  const channel=data?.channel,destination=normalize(channel,data?.destination);
  if(!destination || (channel!=="email"&&channel!=="sms"))return response({error:"INVALID_CONTACT",message:"Enter a valid email address or international mobile number."},400,headers);
+ if(cfg.provider==="brevo" && channel!=="email")return response({error:"CHANNEL_UNAVAILABLE",message:"Mobile OTP is not available. Use email instead."},503,headers);
  // No client-specified role is accepted. This route is customer-only.
  if (data.role!==undefined && data.role!=="customer")return response({error:"ROLE_NOT_ALLOWED"},403,headers);
  const time=nowSeconds(),id=crypto.randomUUID(),secret=await hmacKey(cfg.secret),code=otp();
@@ -88,6 +100,14 @@ async function start(request,env,cfg,headers) {
  AND (SELECT count(*) FROM auth_challenges WHERE ip_key=? AND created_at>?)<20
  RETURNING id`).bind(id,channel,destination,identity,ip,mac,time,time+OTP_LIFETIME,identity,time-RATE_WINDOW,ip,time-RATE_WINDOW).first();
  if(!row)return response({error:"TRY_LATER",message:"Too many requests. Try again later."},429,headers);
+ if(cfg.provider==="brevo"){
+  // Reserve a quota slot atomically before attempting delivery. Failed requests also count.
+  const quota=await env.DB.prepare("INSERT INTO auth_email_quota(id,created_at) SELECT ?,? WHERE (SELECT count(*) FROM auth_email_quota WHERE created_at>?)<250 RETURNING id").bind(id,time,time-86400).first();
+  if(!quota){
+   await env.DB.prepare("UPDATE auth_challenges SET status='failed' WHERE id=?").bind(id).run();
+   return response({error:"TRY_LATER",message:"Daily email limit reached. Try again later."},429,headers);
+  }
+ }
  const delivered=await deliver(cfg,channel,destination,code);
  const sent=await env.DB.prepare("UPDATE auth_challenges SET status=? WHERE id=? AND status='pending' AND expires_at>? RETURNING id")
   .bind(delivered?"sent":"failed",id,nowSeconds()).first();
@@ -159,6 +179,7 @@ export async function purgeExpiredAuth(env) {
  const time=nowSeconds();
  await env.DB.batch([
   env.DB.prepare("DELETE FROM auth_challenges WHERE created_at<=?").bind(time-RATE_WINDOW),
-  env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at<=? OR (revoked_at IS NOT NULL AND revoked_at<=?)").bind(time,time-86400)
+  env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at<=? OR (revoked_at IS NOT NULL AND revoked_at<=?)").bind(time,time-86400),
+  env.DB.prepare("DELETE FROM auth_email_quota WHERE created_at<=?").bind(time-86400)
  ]);
 }

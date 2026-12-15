@@ -9,7 +9,7 @@ const cases = DatabaseSync ? test : test.skip;
 
 function setup(){
  const db=new DatabaseSync(":memory:");
- for(const name of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql"]){
+ for(const name of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql"]){
   db.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
  }
  const env={AUTH_ENABLED:"true",OTP_PEPPER:"local-test-only-secret-abcdefghijklmnopqrstuvwxyz",OTP_DELIVERY_TOKEN:"local-test-only-token",OTP_DELIVERY_URL:"https://otp.test.invalid/send",DB:{
@@ -102,5 +102,32 @@ cases("valid SMS code creates a customer; switching role or suspending revokes a
   await worker.scheduled(null,s.env);
   assert.equal(s.db.prepare("SELECT count(*) AS n FROM auth_challenges").get().n,0);
   assert.equal(s.db.prepare("SELECT count(*) AS n FROM auth_sessions").get().n,0);
+ }finally{s.close();}
+});
+cases("Brevo uses email only, authenticates requests, and enforces a daily cap",async()=>{
+ const s=setup();try{
+  Object.assign(s.env,{OTP_PROVIDER:"brevo",BREVO_API_KEY:"test-only-not-an-api-key",BREVO_FROM_EMAIL:"sender@example.test"});
+  globalThis.fetch=async(url,options)=>{
+   assert.equal(url,"https://api.brevo.com/v3/smtp/email");
+   assert.equal(options.redirect,"error");
+   assert.equal(options.headers["api-key"],s.env.BREVO_API_KEY);
+   const payload=JSON.parse(options.body);
+   assert.equal(payload.sender.email,"sender@example.test");
+   assert.equal(payload.to[0].email,"customer@example.test");
+   assert.match(payload.textContent,/\d{6}/);
+   s.sent.push(payload);
+   return new Response(null,{status:201});
+  };
+  assert.equal((await s.call("/api/auth/otp/request",{channel:"sms",destination:"+919876543210"})).status,503);
+  const id=await s.start("email","customer@example.test");
+  const code=s.sent[0].textContent.match(/\d{6}/)[0];
+  assert.equal((await s.call("/api/auth/otp/verify",{challengeId:id,code})).status,200);
+  const now=Math.floor(Date.now()/1000);
+  for(let i=0;i<249;i++)s.db.prepare("INSERT INTO auth_email_quota VALUES(?,?)").run("quota"+i,now);
+  assert.equal((await s.call("/api/auth/otp/request",{channel:"email",destination:"other@example.test"})).status,429);
+  assert.equal(s.sent.length,1);
+  s.db.prepare("UPDATE auth_email_quota SET created_at=0").run();
+  await worker.scheduled(null,s.env);
+  assert.equal(s.db.prepare("SELECT count(*) AS n FROM auth_email_quota").get().n,0);
  }finally{s.close();}
 });

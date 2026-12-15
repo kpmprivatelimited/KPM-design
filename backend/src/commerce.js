@@ -21,6 +21,7 @@ async function actor(req,env){
  AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='customer')
  AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code<>'customer')`).bind(digest,time).first();
  if(user)return user;
+ if(env.STAFF_AUTH_ENABLED!=="true")return null;
  return db.prepare(`SELECT u.id,s.role,pp.id partner_id FROM commerce_staff_sessions s JOIN users u ON u.id=s.user_id
  LEFT JOIN partner_profiles pp ON pp.user_id=u.id AND pp.approval_status='approved'
  WHERE s.token_hash=? AND s.expires_at>? AND s.revoked_at IS NULL AND s.mfa_verified_at>? AND s.mfa_verified_at<=? AND u.status='active'

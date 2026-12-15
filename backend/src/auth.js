@@ -82,34 +82,36 @@ async function deliver(cfg,channel,destination,code) {
   return reply.ok;
  } catch{return false;} finally {clearTimeout(timer);}
 }
-async function start(request,env,cfg,headers) {
+async function start(request,env,cfg,headers,staff=false) {
+ const table=staff?"staff_challenges":"auth_challenges";
  const data=await body(request);
  const channel=data?.channel,destination=normalize(channel,data?.destination);
  if(!destination || (channel!=="email"&&channel!=="sms"))return response({error:"INVALID_CONTACT",message:"Enter a valid email address or international mobile number."},400,headers);
  if(cfg.provider==="brevo" && channel!=="email")return response({error:"CHANNEL_UNAVAILABLE",message:"Mobile OTP is not available. Use email instead."},503,headers);
  // No client-specified role is accepted. This route is customer-only.
  if (data.role!==undefined && data.role!=="customer")return response({error:"ROLE_NOT_ALLOWED"},403,headers);
+ if(staff){if(channel!=="email")return response({error:"CHANNEL_UNAVAILABLE"},400,headers);if(!await staffUser(env,destination))return response({challengeId:crypto.randomUUID(),expiresInSeconds:OTP_LIFETIME},202,headers);}
  const time=nowSeconds(),id=crypto.randomUUID(),secret=await hmacKey(cfg.secret),code=otp();
  const identity=await hmac(secret,"identity:"+channel+":"+destination);
  // Workers supplies this request metadata; the shared unknown bucket is restrictive.
  const ip=await hmac(secret,"ip:"+(request.headers.get("CF-Connecting-IP")||"unknown"));
  const mac=await hmac(secret,otpMessage(id,code));
- const row=await env.DB.prepare(`INSERT INTO auth_challenges(id,channel,destination,identity_key,ip_key,otp_mac,created_at,expires_at,status)
+ const row=await env.DB.prepare(`INSERT INTO ${table}(id,channel,destination,identity_key,ip_key,otp_mac,created_at,expires_at,status)
  SELECT ?,?,?,?,?,?,?,?,'pending'
- WHERE (SELECT count(*) FROM auth_challenges WHERE identity_key=? AND created_at>?)<3
- AND (SELECT count(*) FROM auth_challenges WHERE ip_key=? AND created_at>?)<20
+ WHERE (SELECT count(*) FROM ${table} WHERE identity_key=? AND created_at>?)<3
+ AND (SELECT count(*) FROM ${table} WHERE ip_key=? AND created_at>?)<20
  RETURNING id`).bind(id,channel,destination,identity,ip,mac,time,time+OTP_LIFETIME,identity,time-RATE_WINDOW,ip,time-RATE_WINDOW).first();
  if(!row)return response({error:"TRY_LATER",message:"Too many requests. Try again later."},429,headers);
  if(cfg.provider==="brevo"){
   // Reserve a quota slot atomically before attempting delivery. Failed requests also count.
   const quota=await env.DB.prepare("INSERT INTO auth_email_quota(id,created_at) SELECT ?,? WHERE (SELECT count(*) FROM auth_email_quota WHERE created_at>?)<250 RETURNING id").bind(id,time,time-86400).first();
   if(!quota){
-   await env.DB.prepare("UPDATE auth_challenges SET status='failed' WHERE id=?").bind(id).run();
+   await env.DB.prepare(`UPDATE ${table} SET status='failed' WHERE id=?`).bind(id).run();
    return response({error:"TRY_LATER",message:"Daily email limit reached. Try again later."},429,headers);
   }
  }
  const delivered=await deliver(cfg,channel,destination,code);
- const sent=await env.DB.prepare("UPDATE auth_challenges SET status=? WHERE id=? AND status='pending' AND expires_at>? RETURNING id")
+ const sent=await env.DB.prepare(`UPDATE ${table} SET status=? WHERE id=? AND status='pending' AND expires_at>? RETURNING id`)
   .bind(delivered?"sent":"failed",id,nowSeconds()).first();
  if(!delivered||!sent)return response({error:"DELIVERY_UNAVAILABLE",message:"Could not send a code. Try again later."},503,headers);
  return response({challengeId:id,expiresInSeconds:OTP_LIFETIME},202,headers);
@@ -163,10 +165,11 @@ export async function handleAuth(request,env,headers) {
  const path=new URL(request.url).pathname;
  const handlers={"POST /api/auth/otp/request":start,"POST /api/auth/otp/verify":verify,"GET /api/auth/me":me,"POST /api/auth/logout":logout};
  const handler=handlers[request.method+" "+path];
- if(!handler)return response({error:"NOT_FOUND"},404,headers);
+ if(!handler && !path.startsWith("/api/auth/staff/"))return response({error:"NOT_FOUND"},404,headers);
  const cfg=configuration(env);
  if(!cfg)return unavailable(headers);
  try {
+  if(path.startsWith("/api/auth/staff/"))return await staffAuth(request,env,cfg,headers,path);
   if(handler===start||handler===verify)return await handler(request,env,cfg,headers);
   return await handler(request,env,headers);
  } catch {return response({error:"AUTH_UNAVAILABLE",message:"Authentication is temporarily unavailable."},503,headers);}
@@ -182,4 +185,58 @@ export async function purgeExpiredAuth(env) {
   env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at<=? OR (revoked_at IS NOT NULL AND revoked_at<=?)").bind(time,time-86400),
   env.DB.prepare("DELETE FROM auth_email_quota WHERE created_at<=?").bind(time-86400)
  ]);
+}
+
+async function staffUser(env,email) {
+ return env.DB.prepare(`SELECT u.id,r.code role,c.seed_cipher,c.invite_hash,c.invite_expires_at,c.last_step
+ FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id JOIN staff_credentials c ON c.user_id=u.id
+ WHERE u.email=? AND u.status='active' AND r.code IN ('admin','partner')
+ AND NOT EXISTS(SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.id=ur2.role_id WHERE ur2.user_id=u.id AND r2.code<>r.code)
+ AND (r.code='admin' OR EXISTS(SELECT 1 FROM partner_profiles pp WHERE pp.user_id=u.id AND pp.approval_status='approved'))`).bind(email).first();
+}
+const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function base32(bytes){let out="",bits=0,value=0;for(const b of bytes){value=(value<<8)|b;bits+=8;while(bits>=5){out+=alphabet[(value>>>(bits-=5))&31];}}if(bits)out+=alphabet[(value<<(5-bits))&31];return out;}
+async function seedKey(secret){return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",encoder.encode("kpm-staff-seed-v1:"+secret)),"AES-GCM",false,["encrypt","decrypt"]);}
+async function seal(seed,cfg,id){const iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:encoder.encode(id)},await seedKey(cfg.secret),seed);return hex(iv)+":"+hex(new Uint8Array(cipher));}
+async function openSeed(value,cfg,id){const [iv,cipher]=value.split(":");return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:unhex(iv),additionalData:encoder.encode(id)},await seedKey(cfg.secret),unhex(cipher)));}
+export async function totp(seed,step){const num=new ArrayBuffer(8);new DataView(num).setBigUint64(0,BigInt(step));const key=await crypto.subtle.importKey("raw",seed,{name:"HMAC",hash:"SHA-1"},false,["sign"]);const bytes=new Uint8Array(await crypto.subtle.sign("HMAC",key,num));const o=bytes[bytes.length-1]&15;return String((new DataView(bytes.buffer).getUint32(o)&0x7fffffff)%1000000).padStart(6,"0");}
+async function staffAuth(request,env,cfg,headers,path){
+ if(env.STAFF_AUTH_ENABLED!=="true")return unavailable(headers);
+ if(request.method==="POST"&&path==="/api/auth/staff/request")return start(request,env,cfg,headers,true);
+ if(request.method==="POST"&&path==="/api/auth/staff/logout"){
+  const token=bearer(request);if(!token)return unauthorized(headers);
+  await env.DB.prepare("UPDATE commerce_staff_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(nowSeconds(),await sha256(token)).run();
+  return response({ok:true},200,headers);
+ }
+ if(request.method!=="POST"||!["/api/auth/staff/enroll","/api/auth/staff/verify"].includes(path))return response({error:"NOT_FOUND"},404,headers);
+ const b=await body(request),id=b?.challengeId,code=b?.code,enroll=path.endsWith("/enroll");
+ if(typeof id!=="string"||!/^[0-9a-f-]{36}$/.test(id)||typeof code!=="string"||!/^\d{6}$/.test(code))return badCode(headers);
+ const row=await env.DB.prepare("UPDATE staff_challenges SET attempts=attempts+1 WHERE id=? AND status='sent' AND expires_at>? AND attempts<5 RETURNING destination,otp_mac").bind(id,nowSeconds()).first();
+ if(!row||!await crypto.subtle.verify("HMAC",await hmacKey(cfg.secret),unhex(row.otp_mac),encoder.encode(otpMessage(id,code))))return badCode(headers);
+ const user=await staffUser(env,row.destination);
+ if(!user)return badCode(headers);
+ if(enroll){
+  if(user.seed_cipher||typeof b.invite!=="string"||!(/^[0-9a-f]{64}$/).test(b.invite)||user.invite_expires_at<=nowSeconds()||await sha256(b.invite)!==user.invite_hash)return badCode(headers);
+  const seed=crypto.getRandomValues(new Uint8Array(20)),cipher=await seal(seed,cfg,user.id);
+  const consumed=await env.DB.prepare("UPDATE staff_challenges SET status='consumed' WHERE id=? AND status='sent' AND expires_at>? RETURNING id").bind(id,nowSeconds()).first();
+  if(!consumed)return badCode(headers);
+  const changed=await env.DB.prepare("UPDATE staff_credentials SET seed_cipher=?,invite_hash=NULL,invite_expires_at=NULL WHERE user_id=? AND seed_cipher IS NULL AND invite_hash=? AND invite_expires_at>? RETURNING user_id").bind(cipher,user.id,user.invite_hash,nowSeconds()).first();
+  if(!changed)return badCode(headers);
+  return response({authenticatorSecret:base32(seed),message:"Add to your authenticator, then request a new email code to sign in."},200,headers);
+ }
+ if(!user.seed_cipher||typeof b.authenticatorCode!=="string"||!/^\d{6}$/.test(b.authenticatorCode))return badCode(headers);
+ const step=Math.floor(nowSeconds()/30),seed=await openSeed(user.seed_cipher,cfg,user.id);let matched=-1;
+ for(const n of [step-1,step,step+1])if(await totp(seed,n)===b.authenticatorCode&&n>user.last_step)matched=n;
+ if(matched<0)return badCode(headers);
+ const consumed=await env.DB.prepare("UPDATE staff_challenges SET status='consumed' WHERE id=? AND status='sent' AND expires_at>? RETURNING id").bind(id,nowSeconds()).first();
+ if(!consumed)return badCode(headers);
+ const used=await env.DB.prepare("UPDATE staff_credentials SET last_step=? WHERE user_id=? AND last_step<? AND seed_cipher=? RETURNING user_id").bind(matched,user.id,matched,user.seed_cipher).first();
+ if(!used)return badCode(headers);
+ const token=randomHex(32),time=nowSeconds(),lifetime=3600;
+ await env.DB.prepare("INSERT INTO commerce_staff_sessions(token_hash,user_id,role,mfa_verified_at,expires_at) VALUES(?,?,?,?,?)").bind(await sha256(token),user.id,user.role,time,time+lifetime).run();
+ return response({token,user:{id:user.id,role:user.role},expiresInSeconds:lifetime},200,headers);
+}
+export async function purgeExpiredStaff(env){
+ if(!env.DB||env.STAFF_AUTH_ENABLED!=="true")return;
+ const time=nowSeconds();await env.DB.batch([env.DB.prepare("DELETE FROM staff_challenges WHERE created_at<=?").bind(time-900),env.DB.prepare("DELETE FROM commerce_staff_sessions WHERE expires_at<=? OR revoked_at IS NOT NULL").bind(time)]);
 }

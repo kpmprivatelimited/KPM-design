@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker from "../src/index.js";
+import {totp} from "../src/auth.js";
 
 let DatabaseSync;
 try { ({DatabaseSync}=await import("node:sqlite")); } catch {}
@@ -9,7 +10,7 @@ const cases = DatabaseSync ? test : test.skip;
 
 function setup(){
  const db=new DatabaseSync(":memory:");
- for(const name of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql"]){
+ for(const name of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql"]){
   db.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
  }
  const env={AUTH_ENABLED:"true",OTP_PEPPER:"local-test-only-secret-abcdefghijklmnopqrstuvwxyz",OTP_DELIVERY_TOKEN:"local-test-only-token",OTP_DELIVERY_URL:"https://otp.test.invalid/send",DB:{
@@ -129,5 +130,27 @@ cases("Brevo uses email only, authenticates requests, and enforces a daily cap",
   s.db.prepare("UPDATE auth_email_quota SET created_at=0").run();
   await worker.scheduled(null,s.env);
   assert.equal(s.db.prepare("SELECT count(*) AS n FROM auth_email_quota").get().n,0);
+ }finally{s.close();}
+});
+cases("staff invitation, email verification, authenticator enrollment, role and replay checks",async()=>{
+ const s=setup();try{
+ s.env.STAFF_AUTH_ENABLED="true";
+ const invite="a".repeat(64),digest=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(invite))).toString("hex");
+ s.db.prepare("INSERT INTO users(id,email,password_hash,status) VALUES('a','admin@example.test','staff-otp-only','active')").run();
+ s.db.prepare("INSERT INTO user_roles(user_id,role_id) SELECT 'a',id FROM roles WHERE code='admin'").run();
+ s.db.prepare("INSERT INTO staff_credentials(user_id,invite_hash,invite_expires_at) VALUES('a',?,?)").run(digest,Math.floor(Date.now()/1000)+600);
+ const request=async()=>{const r=await s.call("/api/auth/staff/request",{channel:"email",destination:"admin@example.test"});assert.equal(r.status,202);return {...await r.json(),code:s.sent.at(-1).code};};
+ let c=await request();assert.equal((await s.call("/api/auth/otp/verify",{challengeId:c.challengeId,code:c.code})).status,401);
+ assert.equal((await s.call("/api/auth/staff/enroll",{challengeId:c.challengeId,code:c.code,invite:"b".repeat(64)})).status,401);
+ const enrollment=await s.call("/api/auth/staff/enroll",{challengeId:c.challengeId,code:c.code,invite});assert.equal(enrollment.status,200);
+ const secret=(await enrollment.json()).authenticatorSecret;assert.match(secret,/^[A-Z2-7]{32}$/);
+ const abc="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,acc=0;const arr=[];for(const char of secret){acc=(acc<<5)|abc.indexOf(char);bits+=5;if(bits>=8){arr.push((acc>>>(bits-=8))&255);}}
+ c=await request();const authenticatorCode=await totp(new Uint8Array(arr),Math.floor(Date.now()/30000));
+ const login=await s.call("/api/auth/staff/verify",{challengeId:c.challengeId,code:c.code,authenticatorCode});assert.equal(login.status,200);const session=await login.json();assert.equal(session.user.role,"admin");
+ assert.equal((await s.call("/api/auth/me",undefined,session.token)).status,401);
+ c=await request();assert.equal((await s.call("/api/auth/staff/verify",{challengeId:c.challengeId,code:c.code,authenticatorCode})).status,401);
+ s.env.COMMERCE_ENABLED="true";assert.equal((await s.call("/api/commerce/inventory",undefined,session.token)).status,200);
+ assert.equal((await s.call("/api/auth/staff/logout",{},session.token)).status,200);
+ assert.equal((await s.call("/api/commerce/inventory",undefined,session.token)).status,401);
  }finally{s.close();}
 });

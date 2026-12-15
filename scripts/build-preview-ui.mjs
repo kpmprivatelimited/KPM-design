@@ -17,7 +17,7 @@ export function previewAssets() {
   );
   if (html === source || !client.includes("const origin=location.origin;")) throw new Error("Preview source transformation failed.");
   return {
-    "/preview/commerce/": { type: "text/html; charset=utf-8", body: html },
+    ...Object.fromEntries(["commerce","admin","customer","partner"].map(role=>["/preview/"+role+"/",{type:"text/html; charset=utf-8",body:html}])) ,
     "/preview/assets/live-commerce.js": { type: "text/javascript; charset=utf-8", body: client },
     "/preview/assets/kpm-services.js": { type: "text/javascript; charset=utf-8", body: read("assets/kpm-services.js") }
   };

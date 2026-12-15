@@ -3,6 +3,7 @@ main = "src/index.js"
 compatibility_date = "2026-12-13"
 [vars]
 ENVIRONMENT = "preview"
+AUTH_ENABLED = "false"
 ALLOWED_ORIGIN = "https://kpmprivatelimited.github.io"
 # This resource is isolated preview only. Store credentials as Worker secrets.
 [[d1_databases]]
@@ -10,3 +11,6 @@ binding = "DB"
 database_name = "kpm-marketplace-preview"
 database_id = "c0ef47d8-55bd-4356-81c9-8a1211341540"
 migrations_dir = "migrations"
+
+[triggers]
+crons = ["17 * * * *"]

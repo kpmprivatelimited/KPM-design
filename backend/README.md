@@ -38,3 +38,7 @@ npm test
 ## Security boundary
 
 No category create/update/delete, partner product submission, product approval, inventory write, order, payment or account endpoint is enabled yet. Do not add unauthenticated write routes. The admin and partner HTML portals remain previews until these controls are implemented and tested.
+
+## Customer OTP milestone
+
+Customer email/SMS OTP routes and migration 0003 are staged but disabled until an approved delivery provider, secrets and security review are completed. See [customer OTP setup](../docs/customer-otp-auth.md). Admin and partner protected routes stay disabled.

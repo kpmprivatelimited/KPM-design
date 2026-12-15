@@ -1,0 +1,164 @@
+const encoder = new TextEncoder();
+const OTP_LIFETIME = 300, SESSION_LIFETIME = 12 * 3600, RATE_WINDOW = 900;
+const OPTIONAL_LOCAL_PASSWORD_MARKER = "otp-only:no-local-password";
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const hex = bytes => Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,"0")).join("");
+const unhex = value => Uint8Array.from(value.match(/../g) || [], x => parseInt(x,16));
+const randomHex = size => hex(crypto.getRandomValues(new Uint8Array(size)));
+const sha256 = async value => hex(await crypto.subtle.digest("SHA-256",encoder.encode(value)));
+const hmacKey = secret => crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+const hmac = async (key,value) => hex(await crypto.subtle.sign("HMAC",key,encoder.encode(value)));
+const otpMessage = (id,code) => "kpm:otp:v1:"+id+":"+code;
+const response = (data,status,headers) => Response.json(data,{status,headers:{"cache-control":"no-store",...headers}});
+const unavailable = headers => response({error:"AUTH_UNAVAILABLE",message:"Secure OTP delivery has not been configured."},503,headers);
+const badCode = headers => response({error:"INVALID_CODE",message:"The code is invalid or expired."},401,headers);
+const unauthorized = headers => response({error:"UNAUTHORIZED",message:"A valid customer session is required."},401,headers);
+
+function configuration(env) {
+ if (env.AUTH_ENABLED !== "true" || !env.DB || typeof env.OTP_PEPPER !== "string" || env.OTP_PEPPER.length < 32 ||
+     typeof env.OTP_DELIVERY_TOKEN !== "string" || env.OTP_DELIVERY_TOKEN.length < 16 || !env.OTP_DELIVERY_URL) return null;
+ try {
+  const url = new URL(env.OTP_DELIVERY_URL);
+  if (url.protocol !== "https:" || url.username || url.password || url.hash) return null;
+  return {url:url.href,secret:env.OTP_PEPPER,deliveryToken:env.OTP_DELIVERY_TOKEN};
+ } catch {return null;}
+}
+function normalize(channel,value) {
+ if (typeof value !== "string") return null;
+ value=value.trim();
+ if(channel==="email"){
+  const email=value.toLowerCase();
+  return email.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)?email:null;
+ }
+ if(channel==="sms") return /^\+[1-9]\d{7,14}$/.test(value)?value:null;
+ return null;
+}
+function otp() {
+ const buf=new Uint32Array(1);
+ // Rejection sampling avoids modulo bias in the six-digit OTP.
+ const limit=Math.floor(2**32/1000000)*1000000;
+ do {crypto.getRandomValues(buf);} while(buf[0]>=limit);
+ return String(buf[0]%1000000).padStart(6,"0");
+}
+async function body(request) {
+ if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json") || !request.body) return null;
+ const reader=request.body.getReader(), decoder=new TextDecoder();
+ let size=0,text="";
+ try {
+  for (;;) {
+   const {value,done}=await reader.read();
+   if(done)break;
+   size+=value.byteLength;
+   if(size>2048){await reader.cancel();return null;}
+   text+=decoder.decode(value,{stream:true});
+  }
+  text+=decoder.decode();
+  const data=JSON.parse(text);
+  return data && typeof data==="object" && !Array.isArray(data)?data:null;
+ } catch {return null;} finally {reader.releaseLock();}
+}
+function bearer(request) {
+ const h=request.headers.get("authorization") || "";
+ const m=/^Bearer ([0-9a-f]{64})$/.exec(h);
+ return m?m[1]:null;
+}
+async function deliver(cfg,channel,destination,code) {
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
+ try {
+  const reply=await fetch(cfg.url,{method:"POST",redirect:"error",signal:ctrl.signal,
+   headers:{"content-type":"application/json","authorization":"Bearer "+cfg.deliveryToken},
+   body:JSON.stringify({channel,destination,code,expiresInSeconds:OTP_LIFETIME})});
+  return reply.ok;
+ } catch{return false;} finally {clearTimeout(timer);}
+}
+async function start(request,env,cfg,headers) {
+ const data=await body(request);
+ const channel=data?.channel,destination=normalize(channel,data?.destination);
+ if(!destination || (channel!=="email"&&channel!=="sms"))return response({error:"INVALID_CONTACT",message:"Enter a valid email address or international mobile number."},400,headers);
+ // No client-specified role is accepted. This route is customer-only.
+ if (data.role!==undefined && data.role!=="customer")return response({error:"ROLE_NOT_ALLOWED"},403,headers);
+ const time=nowSeconds(),id=crypto.randomUUID(),secret=await hmacKey(cfg.secret),code=otp();
+ const identity=await hmac(secret,"identity:"+channel+":"+destination);
+ // Workers supplies this request metadata; the shared unknown bucket is restrictive.
+ const ip=await hmac(secret,"ip:"+(request.headers.get("CF-Connecting-IP")||"unknown"));
+ const mac=await hmac(secret,otpMessage(id,code));
+ const row=await env.DB.prepare(`INSERT INTO auth_challenges(id,channel,destination,identity_key,ip_key,otp_mac,created_at,expires_at,status)
+ SELECT ?,?,?,?,?,?,?,?,'pending'
+ WHERE (SELECT count(*) FROM auth_challenges WHERE identity_key=? AND created_at>?)<3
+ AND (SELECT count(*) FROM auth_challenges WHERE ip_key=? AND created_at>?)<20
+ RETURNING id`).bind(id,channel,destination,identity,ip,mac,time,time+OTP_LIFETIME,identity,time-RATE_WINDOW,ip,time-RATE_WINDOW).first();
+ if(!row)return response({error:"TRY_LATER",message:"Too many requests. Try again later."},429,headers);
+ const delivered=await deliver(cfg,channel,destination,code);
+ const sent=await env.DB.prepare("UPDATE auth_challenges SET status=? WHERE id=? AND status='pending' AND expires_at>? RETURNING id")
+  .bind(delivered?"sent":"failed",id,nowSeconds()).first();
+ if(!delivered||!sent)return response({error:"DELIVERY_UNAVAILABLE",message:"Could not send a code. Try again later."},503,headers);
+ return response({challengeId:id,expiresInSeconds:OTP_LIFETIME},202,headers);
+}
+async function customerByContact(env,channel,destination) {
+ // The column names are selected only from the two validated fixed options.
+ const field=channel==="email"?"email":"phone";
+ const candidate=crypto.randomUUID();
+ const created=await env.DB.batch([
+  env.DB.prepare(`INSERT INTO users(id,${field},password_hash,status) VALUES(?,?,?,'active') ON CONFLICT(${field}) DO NOTHING`).bind(candidate,destination,OPTIONAL_LOCAL_PASSWORD_MARKER),
+  env.DB.prepare("INSERT INTO user_roles(user_id,role_id) SELECT u.id,r.id FROM users u,roles r WHERE u.id=? AND r.code='customer'").bind(candidate)
+ ]);
+ if(!created?.[0]?.success||!created?.[1]?.success)throw new Error("Unable to register.");
+ return env.DB.prepare(`SELECT u.id,u.email,u.phone FROM users u WHERE u.${field}=? AND u.status='active'
+   AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code='customer')
+   AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code<>'customer')`).bind(destination).first();
+}
+async function verify(request,env,cfg,headers) {
+ const data=await body(request),id=data?.challengeId,code=data?.code;
+ if(typeof id!=="string"||!/^[0-9a-f-]{36}$/.test(id)||typeof code!=="string"||!/^\d{6}$/.test(code))return badCode(headers);
+ if (data.role!==undefined && data.role!=="customer")return response({error:"ROLE_NOT_ALLOWED"},403,headers);
+ const row=await env.DB.prepare("UPDATE auth_challenges SET attempts=attempts+1 WHERE id=? AND status='sent' AND expires_at>? AND attempts<5 RETURNING channel,destination,otp_mac").bind(id,nowSeconds()).first();
+ if(!row||typeof row.otp_mac!=="string"||!/^[0-9a-f]{64}$/.test(row.otp_mac))return badCode(headers);
+ const key=await hmacKey(cfg.secret),valid=await crypto.subtle.verify("HMAC",key,unhex(row.otp_mac),encoder.encode(otpMessage(id,code)));
+ if(!valid)return badCode(headers);
+ // Atomically consume before issuing a session. Concurrent replays are rejected.
+ const used=await env.DB.prepare("UPDATE auth_challenges SET status='consumed' WHERE id=? AND status='sent' AND expires_at>? RETURNING id").bind(id,nowSeconds()).first();
+ if(!used)return badCode(headers);
+ const user=await customerByContact(env,row.channel,row.destination);
+ if(!user)return unauthorized(headers);
+ const token=randomHex(32),hash=await sha256(token),time=nowSeconds();
+ const result=await env.DB.prepare("INSERT INTO auth_sessions(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)").bind(hash,user.id,time,time+SESSION_LIFETIME).run();
+ if(!result.success)throw new Error("Unable to create session.");
+ return response({token,expiresInSeconds:SESSION_LIFETIME,user:{id:user.id,role:"customer"}},200,headers);
+}
+async function me(request,env,headers) {
+ const token=bearer(request);if(!token)return unauthorized(headers);
+ const row=await env.DB.prepare(`SELECT u.id FROM auth_sessions s JOIN users u ON u.id=s.user_id
+ WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active'
+ AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code='customer')
+ AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code<>'customer')`).bind(await sha256(token),nowSeconds()).first();
+ if(!row)return unauthorized(headers);
+ return response({user:{id:row.id,role:"customer"}},200,headers);
+}
+async function logout(request,env,headers){
+ const token=bearer(request);if(!token)return unauthorized(headers);
+ await env.DB.prepare("UPDATE auth_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(nowSeconds(),await sha256(token)).run();
+ return response({ok:true},200,headers);
+}
+export async function handleAuth(request,env,headers) {
+ const path=new URL(request.url).pathname;
+ const handlers={"POST /api/auth/otp/request":start,"POST /api/auth/otp/verify":verify,"GET /api/auth/me":me,"POST /api/auth/logout":logout};
+ const handler=handlers[request.method+" "+path];
+ if(!handler)return response({error:"NOT_FOUND"},404,headers);
+ const cfg=configuration(env);
+ if(!cfg)return unavailable(headers);
+ try {
+  if(handler===start||handler===verify)return await handler(request,env,cfg,headers);
+  return await handler(request,env,headers);
+ } catch {return response({error:"AUTH_UNAVAILABLE",message:"Authentication is temporarily unavailable."},503,headers);}
+}
+
+// Called by the scheduled Worker after migration 0003. Keep rate-limit rows
+// for the entire window; do not retain OTP destinations indefinitely.
+export async function purgeExpiredAuth(env) {
+ if(!env.DB)return;
+ const time=nowSeconds();
+ await env.DB.batch([
+  env.DB.prepare("DELETE FROM auth_challenges WHERE created_at<=?").bind(time-RATE_WINDOW),
+  env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at<=? OR (revoked_at IS NOT NULL AND revoked_at<=?)").bind(time,time-86400)
+ ]);
+}

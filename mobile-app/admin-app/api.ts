@@ -86,3 +86,33 @@ export async function getCatalogue(signal?: AbortSignal): Promise<CatalogueItem[
   // Avoid silently presenting a partial catalogue as complete.
   throw new Error("Catalogue exceeds the current mobile browsing limit.");
 }
+
+type CustomerSession={token:string;expiresInSeconds:number;user:{id:string;role:"customer"}};
+async function authCall(path:string, payload:Record<string,unknown>, token?:string):Promise<unknown>{
+ if(!apiConfigured)throw new Error("KPM authentication is not configured.");
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+ try{
+  const reply=await fetch(baseUrl()+path,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(payload),signal:controller.signal});
+  if(!reply.ok){
+   if(reply.status===503)throw new Error("OTP service is not available yet.");
+   if(reply.status===429)throw new Error("Too many requests. Please try again later.");
+   if(reply.status===401)throw new Error("Invalid or expired code. Request a new code if needed.");
+   if(reply.status===400)throw new Error("Enter valid contact details.");
+   throw new Error("Authentication could not be completed.");
+  }
+  return await reply.json();
+ } finally {clearTimeout(timeout);}
+}
+export async function requestCustomerOtp(channel:"email"|"sms",destination:string):Promise<string>{
+ const result=record(await authCall("/api/auth/otp/request",{channel,destination}));
+ const challenge=string(result.challengeId);
+ if(!/^[0-9a-f-]{36}$/.test(challenge))throw new Error("Invalid KPM verification response.");
+ return challenge;
+}
+export async function verifyCustomerOtp(challengeId:string,code:string):Promise<CustomerSession>{
+ const result=record(await authCall("/api/auth/otp/verify",{challengeId,code}));
+ const user=record(result.user),token=string(result.token),expiresInSeconds=integer(result.expiresInSeconds);
+ if(user.role!=="customer"||!/^[0-9a-f]{64}$/.test(token)||expiresInSeconds<1)throw new Error("Invalid KPM session response.");
+ return {token,expiresInSeconds,user:{id:string(user.id),role:"customer"}};
+}
+export async function logoutCustomer(token:string):Promise<void>{await authCall("/api/auth/logout",{},token);}

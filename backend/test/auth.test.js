@@ -110,7 +110,7 @@ cases("Brevo uses email only, authenticates requests, and enforces a daily cap",
   Object.assign(s.env,{OTP_PROVIDER:"brevo",BREVO_API_KEY:"test-only-not-an-api-key",BREVO_FROM_EMAIL:"sender@example.test"});
   globalThis.fetch=async(url,options)=>{
    assert.equal(url,"https://api.brevo.com/v3/smtp/email");
-   assert.equal(options.redirect,"error");
+   assert.equal(options.redirect,"manual");
    assert.equal(options.headers["api-key"],s.env.BREVO_API_KEY);
    const payload=JSON.parse(options.body);
    assert.equal(payload.sender.email,"sender@example.test");
@@ -199,5 +199,51 @@ cases("Brevo failures record only safe categories and expire diagnostics",async(
   s.db.prepare("UPDATE audit_logs SET created_at='2000-01-01 00:00:00'").run();
   await worker.scheduled(null,s.env);
   assert.equal(s.db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='otp_delivery_failure'").get().n,0);
+ }finally{s.close();}
+});
+
+cases("Brevo permits only one exact same-origin method-preserving canonical redirect",async()=>{
+ const s=setup();try{
+  Object.assign(s.env,{OTP_PROVIDER:"brevo",BREVO_API_KEY:"test-only-not-an-api-key",BREVO_FROM_EMAIL:"sender@example.test"});
+  const calls=[];
+  globalThis.fetch=async(url,options)=>{
+   calls.push({url,options});
+   if(calls.length===1)return new Response(null,{status:307,headers:{location:"/v3/smtp/email/"}});
+   return new Response(null,{status:201});
+  };
+  await s.start("email","recipient@example.test");
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].url,"https://api.brevo.com/v3/smtp/email/");
+  assert.equal(calls[1].options.body,calls[0].options.body);
+  assert.equal(calls[1].options.redirect,"manual");
+  assert.equal(calls[1].options.headers["api-key"],s.env.BREVO_API_KEY);
+ }finally{s.close();}
+});
+cases("Brevo redirects cannot forward secrets to a new host or unintended path",async()=>{
+ const s=setup();try{
+  Object.assign(s.env,{OTP_PROVIDER:"brevo",BREVO_API_KEY:"test-only-not-an-api-key",BREVO_FROM_EMAIL:"sender@example.test"});
+  const checks=[
+   [307,"https://api.brevo.com.evil.invalid/v3/smtp/email/","redirect_external_blocked"],
+   [308,"http://api.brevo.com/v3/smtp/email/","redirect_external_blocked"],
+   [307,"https://api.brevo.com/other/path","redirect_unexpected_path"],
+   [302,"/v3/smtp/email/","redirect_method_change"],
+   [307,"/v3/smtp/email/?extra=1","redirect_unexpected_path"],
+   [307,null,"redirect_missing_location"]
+  ];
+  for(let i=0;i<checks.length;i++){
+   const [status,location,category]=checks[i];let callCount=0;
+   globalThis.fetch=async()=>{callCount++;return new Response(null,{status,headers:location?{location}:{}});};
+   const r=await s.call("/api/auth/otp/request",{channel:"email",destination:"recipient"+i+"@example.test"});
+   assert.equal(r.status,503);
+   assert.equal(callCount,1);
+   const logs=s.db.prepare("SELECT metadata_json FROM audit_logs WHERE action='otp_delivery_failure'").all().map(x=>JSON.parse(x.metadata_json));
+   assert.ok(logs.some(x=>x.httpStatus===status&&x.category===category));
+  }
+  let count=0;
+  globalThis.fetch=async()=>{count++;return new Response(null,{status:307,headers:{location:"/v3/smtp/email/"}});};
+  const r=await s.call("/api/auth/otp/request",{channel:"email",destination:"chain@example.test"});
+  assert.equal(r.status,503);assert.equal(count,2);
+  const logs=s.db.prepare("SELECT metadata_json FROM audit_logs WHERE action='otp_delivery_failure'").all().map(x=>JSON.parse(x.metadata_json));
+  assert.ok(logs.some(x=>x.category==="redirect_chain_blocked"));
  }finally{s.close();}
 });

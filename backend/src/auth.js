@@ -81,14 +81,36 @@ function deliveryCategory(status, message = "") {
  if (status >= 500) return "provider_error";
  return "provider_rejected";
 }
+const BREVO_EMAIL_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+const BREVO_EMAIL_CANONICAL = BREVO_EMAIL_ENDPOINT + "/";
+const isRedirect = status => [301,302,303,307,308].includes(status);
+function brevoRedirect(status, location) {
+ if (!location) return {category:"redirect_missing_location"};
+ let target;
+ try { target = new URL(location, BREVO_EMAIL_ENDPOINT); } catch { return {category:"redirect_invalid_location"}; }
+ // Never forward API credentials or an OTP to another origin, a URL containing
+ // credentials, or a different provider endpoint. Only one method-preserving
+ // canonical trailing-slash redirect on the exact Brevo origin is permitted.
+ if (target.origin !== new URL(BREVO_EMAIL_ENDPOINT).origin || target.username || target.password) return {category:"redirect_external_blocked"};
+ if (target.href !== BREVO_EMAIL_CANONICAL) return {category:"redirect_unexpected_path"};
+ if (![307,308].includes(status)) return {category:"redirect_method_change"};
+ return {category:"redirect_canonical",target:BREVO_EMAIL_CANONICAL};
+}
 async function deliver(cfg,channel,destination,code) {
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
  try {
   if(cfg.provider==="brevo"){
-   const reply=await fetch("https://api.brevo.com/v3/smtp/email",{method:"POST",redirect:"error",signal:ctrl.signal,
+   const options={method:"POST",redirect:"manual",signal:ctrl.signal,
     headers:{"content-type":"application/json","accept":"application/json","api-key":cfg.apiKey},
     body:JSON.stringify({sender:{name:"KPM Private Limited",email:cfg.from},to:[{email:destination}],
-     subject:"Your KPM verification code",textContent:"Your KPM sign-in code is "+code+". It expires in 5 minutes. Never share this code. If you did not request it, ignore this email."})});
+     subject:"Your KPM verification code",textContent:"Your KPM sign-in code is "+code+". It expires in 5 minutes. Never share this code. If you did not request it, ignore this email."})};
+   let reply=await fetch(BREVO_EMAIL_ENDPOINT,options);
+   if(isRedirect(reply.status)){
+    const redirect=brevoRedirect(reply.status,reply.headers.get("location"));
+    if(!redirect.target) return {ok:false,status:reply.status,category:redirect.category};
+    reply=await fetch(redirect.target,options);
+    if(isRedirect(reply.status)) return {ok:false,status:reply.status,category:"redirect_chain_blocked"};
+   }
    if(reply.status===201) return {ok:true,status:201,category:"accepted"};
    // Bound provider error parsing; never store the provider's raw body or headers.
    const error=await body(reply);

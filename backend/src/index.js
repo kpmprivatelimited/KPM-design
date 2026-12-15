@@ -1,3 +1,4 @@
+import { handleCommerce } from "./commerce.js";
 import { handleAuth, purgeExpiredAuth } from "./auth.js";
 
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
@@ -215,6 +216,10 @@ export default {
 
     if (url.pathname.startsWith("/api/auth/")) {
       return handleAuth(request, env, headers);
+    }
+
+    if (url.pathname.startsWith("/api/commerce/")) {
+      return handleCommerce(request, env, headers);
     }
 
     if (url.pathname.startsWith("/api/")) {

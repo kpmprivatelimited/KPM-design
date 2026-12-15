@@ -116,3 +116,31 @@ export async function verifyCustomerOtp(challengeId:string,code:string):Promise<
  return {token,expiresInSeconds,user:{id:string(user.id),role:"customer"}};
 }
 export async function logoutCustomer(token:string):Promise<void>{await authCall("/api/auth/logout",{},token);}
+
+export type OrderRequest = {id:string;status:string;totalMinor:number;items:{variantId:string;name:string;quantity:number;unitPriceMinor:number}[]};
+async function commerceCall(path:string,token:string,method="GET",payload?:Record<string,unknown>):Promise<ObjectRecord>{
+ if(!apiConfigured)throw new Error("Order service is not configured.");
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+ try{
+  const response=await fetch(baseUrl()+"/api/commerce/"+path,{method,headers:{Accept:"application/json",Authorization:"Bearer "+token,...(payload?{"Content-Type":"application/json"}:{})},body:payload?JSON.stringify(payload):undefined,signal:controller.signal});
+  if(!response.ok){
+   if(response.status===503)throw new Error("Order requests are not enabled yet.");
+   if(response.status===401)throw new Error("Session expired. Sign in again.");
+   if(response.status===409)throw new Error("Stock or order status changed. Refresh before retrying.");
+   if(response.status===429)throw new Error("Too many open requests. Please wait for review.");
+   throw new Error("Order operation could not be completed.");
+  }
+  return record(await response.json());
+ }finally{clearTimeout(timeout);}
+}
+export async function submitOrderRequest(token:string,requestKey:string,items:{variantId:string;quantity:number}[]){
+ const r=await commerceCall("orders",token,"POST",{requestKey,items});
+ return {id:string(r.id),status:string(r.status),totalMinor:integer(r.totalMinor)};
+}
+export async function listOrderRequests(token:string):Promise<OrderRequest[]>{
+ const r=await commerceCall("orders?limit=100",token);
+ return rows(r.data).map(x=>{const o=record(x);return {id:string(o.id),status:string(o.status),totalMinor:integer(o.totalMinor),items:rows(o.items).map(y=>{const i=record(y);return {variantId:string(i.variantId),name:typeof i.name==="string"?i.name:"Product",quantity:integer(i.quantity),unitPriceMinor:integer(i.unitPriceMinor)};})};});
+}
+export async function cancelOrderRequest(token:string,id:string){
+ await commerceCall("orders/"+encodeURIComponent(id),token,"PATCH",{status:"cancelled"});
+}

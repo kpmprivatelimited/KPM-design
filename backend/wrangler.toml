@@ -4,6 +4,7 @@ compatibility_date = "2026-12-13"
 [vars]
 ENVIRONMENT = "preview"
 AUTH_ENABLED = "false"
+COMMERCE_ENABLED = "false"
 OTP_PROVIDER = "brevo"
 BREVO_FROM_EMAIL = "kpmprivatelimited@gmail.com"
 ALLOWED_ORIGIN = "https://kpmprivatelimited.github.io"

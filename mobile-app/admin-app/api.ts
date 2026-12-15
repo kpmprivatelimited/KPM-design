@@ -1,0 +1,88 @@
+/** Read-only KPM API client. Public URL only; never put API keys in the Expo bundle. */
+declare const process: { env: { EXPO_PUBLIC_KPM_API_URL?: string } };
+const raw = process.env.EXPO_PUBLIC_KPM_API_URL?.trim() || "";
+export const apiConfigured = raw.length > 0;
+function baseUrl(): string {
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") {
+    throw new Error("Configure an HTTPS API origin without a path or credentials.");
+  }
+  return url.origin;
+}
+async function read(path: string, signal?: AbortSignal): Promise<unknown> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener("abort", stop);
+  const timeout = setTimeout(stop, 12000);
+  try {
+    const response = await fetch(baseUrl() + path, {
+      headers: { Accept: "application/json" }, signal: controller.signal
+    });
+    if (!response.ok) throw new Error("KPM API unavailable (" + response.status + ")");
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener("abort", stop);
+  }
+}
+type ObjectRecord = Record<string, unknown>;
+const record = (value: unknown): ObjectRecord => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid KPM response.");
+  return value as ObjectRecord;
+};
+const string = (value: unknown): string => {
+  if (typeof value !== "string") throw new Error("Invalid KPM response text.");
+  return value;
+};
+const integer = (value: unknown): number => {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error("Invalid KPM response number.");
+  return value;
+};
+const rows = (value: unknown): unknown[] => {
+  if (!Array.isArray(value)) throw new Error("Invalid KPM catalogue response.");
+  return value;
+};
+export type ApiCategory = {id:string;name:string;productCount:number};
+export type CatalogueItem = {id:string;categoryId:string;icon:string;name:string;detail:string;price:number;old:number;tag:string;description:string;stock:number};
+export async function getCategories(signal?: AbortSignal): Promise<ApiCategory[]> {
+  const data = rows(record(await read("/api/categories", signal)).data);
+  return data.map(entry => {
+    const c = record(entry);
+    return {id:string(c.id), name:string(c.name), productCount:integer(c.productCount)};
+  });
+}
+export async function checkCatalogueConnection(signal?: AbortSignal): Promise<void> {
+  const h = record(await read("/api/health", signal));
+  if (h.ok !== true || h.databaseConfigured !== true) throw new Error("KPM database unavailable.");
+  // A successful health response alone does not prove that the database schema is ready.
+  await getCategories(signal);
+}
+export async function getCatalogue(signal?: AbortSignal): Promise<CatalogueItem[]> {
+  const products: CatalogueItem[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const response = record(await read("/api/products?page=" + page + "&limit=100", signal));
+    const items = rows(response.data);
+    for (const entry of items) {
+      const p = record(entry);
+      const cat = p.category === null ? null : record(p.category);
+      const ownership = string(p.ownershipType);
+      const description = p.description === null ? "" : string(p.description);
+      for (const item of rows(p.variants)) {
+        const v = record(item);
+        if (v.currency !== "INR") continue;
+        const price = integer(v.priceMinor) / 100;
+        const attributes = v.attributes && typeof v.attributes === "object" && !Array.isArray(v.attributes)
+          ? Object.values(v.attributes).filter(x => typeof x === "string" || typeof x === "number").join(" · ") : "";
+        products.push({
+          id: string(v.id), categoryId: cat ? string(cat.id) : "", icon: "▦",
+          name:string(p.name), detail: [attributes, cat ? string(cat.name) : "", ownership === "kpm" ? "KPM owned" : "Marketplace partner"].filter(Boolean).join(" · "),
+          price, old: price, stock: integer(v.stockQuantity), tag: ownership === "kpm" ? "KPM OWNED" : "MARKETPLACE", description
+        });
+      }
+    }
+    if (items.length < 100) return products;
+  }
+  // Avoid silently presenting a partial catalogue as complete.
+  throw new Error("Catalogue exceeds the current mobile browsing limit.");
+}

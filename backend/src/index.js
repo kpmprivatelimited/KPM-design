@@ -1,3 +1,5 @@
+import { handleAuth, purgeExpiredAuth } from "./auth.js";
+
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
   headers: {
@@ -184,6 +186,7 @@ async function listPublicProducts(url, env, headers) {
 }
 
 export default {
+  async scheduled(_controller, env) { await purgeExpiredAuth(env); },
   async fetch(request, env) {
     const headers = cors(request, env);
 
@@ -208,6 +211,10 @@ export default {
 
     if (url.pathname === "/api/products" && request.method === "GET") {
       return listPublicProducts(url, env, headers);
+    }
+
+    if (url.pathname.startsWith("/api/auth/")) {
+      return handleAuth(request, env, headers);
     }
 
     if (url.pathname.startsWith("/api/")) {

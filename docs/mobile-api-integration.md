@@ -7,3 +7,5 @@ The customer app loads validated public catalogue products and categories and do
 Current API support: GET /api/health, GET /api/categories and GET /api/products. The client requires HTTPS and checks the schema-backed categories response. A live API connection must be validated on Android and iOS builds before release.
 
 Release blockers: run real Android and iOS preview builds against the now-deployed public preview API; confirm product prices and real inventory, implement identity provider/OTP and role-authorized account, inventory and order routes, configure sandbox payment and courier providers, verify mobile builds. Never enable production payments, KYC uploads or admin access with demo authentication.
+
+The customer app includes a passwordless email/mobile sign-in flow; provider delivery remains disabled. See [authentication readiness](customer-otp-auth.md). The admin and partner apps cannot use customer OTP sessions for privileged access.

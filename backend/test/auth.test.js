@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import worker from "../src/index.js";
+
+let DatabaseSync;
+try { ({DatabaseSync}=await import("node:sqlite")); } catch {}
+const cases = DatabaseSync ? test : test.skip;
+
+function setup(){
+ const db=new DatabaseSync(":memory:");
+ for(const name of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql"]){
+  db.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
+ }
+ const env={AUTH_ENABLED:"true",OTP_PEPPER:"local-test-only-secret-abcdefghijklmnopqrstuvwxyz",OTP_DELIVERY_TOKEN:"local-test-only-token",OTP_DELIVERY_URL:"https://otp.test.invalid/send",DB:{
+  prepare(sql){
+   const make=(args=[])=>({bind(...v){return make(v)},async first(){return db.prepare(sql).get(...args)||null},async run(){const result=db.prepare(sql).run(...args);return {success:true,meta:{changes:result.changes}}},async all(){return {results:db.prepare(sql).all(...args)}}});
+   return make();
+  },
+  async batch(statements){
+   db.exec("BEGIN");
+   try {const results=[];for(const statement of statements)results.push(await statement.run());db.exec("COMMIT");return results;}
+   catch(e){db.exec("ROLLBACK");throw e;}
+  }
+ }};
+ const sent=[];
+ const original=globalThis.fetch;
+ globalThis.fetch=async (url,options)=>{assert.equal(url,"https://otp.test.invalid/send");sent.push(JSON.parse(options.body));return new Response(null,{status:204});};
+ const call=(path,body,token,method=body===undefined?"GET":"POST")=>worker.fetch(new Request("https://kpm.local"+path,{method,headers:{"content-type":"application/json","CF-Connecting-IP":"192.0.2.3",...(token?{authorization:"Bearer "+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
+ const start=async(channel,destination)=>{const response=await call("/api/auth/otp/request",{channel,destination});assert.equal(response.status,202);return (await response.json()).challengeId;};
+ return {db,env,sent,call,start,close(){globalThis.fetch=original;db.close();}};
+}
+cases("email signup, session verification, revocation and replay prevention",async()=>{
+ const s=setup();try{
+  const id=await s.start("email"," Customer@example.test ");
+  assert.equal(s.sent[0].destination,"customer@example.test");
+  const code=s.sent[0].code;assert.match(code,/^\d{6}$/);
+  const stored=s.db.prepare("SELECT otp_mac FROM auth_challenges").get();
+  assert.notEqual(stored.otp_mac,code);
+  const wrong=code==="000000"?"111111":"000000";
+  assert.equal((await s.call("/api/auth/otp/verify",{challengeId:id,code:wrong})).status,401);
+  const v=await s.call("/api/auth/otp/verify",{challengeId:id,code});assert.equal(v.status,200);
+  const {token,user}=await v.json();assert.equal(user.role,"customer");assert.match(token,/^[0-9a-f]{64}$/);
+  assert.notEqual(s.db.prepare("SELECT token_hash FROM auth_sessions").get().token_hash,token);
+  assert.equal((await s.call("/api/auth/me",undefined,token)).status,200);
+  assert.equal((await s.call("/api/auth/me",undefined,"a".repeat(64))).status,401);
+  assert.equal((await s.call("/api/auth/otp/verify",{challengeId:id,code})).status,401);
+  assert.equal((await s.call("/api/auth/logout",{},token)).status,200);
+  assert.equal((await s.call("/api/auth/me",undefined,token)).status,401);
+ }finally{s.close();}
+});
+cases("SMS, expired code, maximum attempts, and rate limit",async()=>{
+ const s=setup();try{
+  const id=await s.start("sms","+919876543210");assert.equal(s.sent[0].channel,"sms");
+  let code=s.sent[0].code;const wrong=code==="000000"?"111111":"000000";
+  for(let i=0;i<5;i++)assert.equal((await s.call("/api/auth/otp/verify",{challengeId:id,code:wrong})).status,401);
+  assert.equal((await s.call("/api/auth/otp/verify",{challengeId:id,code})).status,401);
+  const exp=await s.start("sms","+919876543210");code=s.sent[1].code;
+  s.db.prepare("UPDATE auth_challenges SET expires_at=0 WHERE id=?").run(exp);
+  assert.equal((await s.call("/api/auth/otp/verify",{challengeId:exp,code})).status,401);
+  await s.start("sms","+919876543210");
+  assert.equal((await s.call("/api/auth/otp/request",{channel:"sms",destination:"+919876543210"})).status,429);
+ }finally{s.close();}
+});
+cases("admin, partner, and suspended account cannot obtain customer sessions",async()=>{
+ const s=setup();try{
+  for(const role of ["admin","partner","support"]){
+   assert.equal((await s.call("/api/auth/otp/request",{channel:"email",destination:"new@example.test",role})).status,403);
+   s.db.prepare("INSERT INTO users(id,email,password_hash,status) VALUES(?,?,?,'active')").run(role,role+"@example.test","not-a-password");
+   s.db.prepare("INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?").run(role,role);
+   const id=await s.start("email",role+"@example.test");
+   assert.equal((await s.call("/api/auth/otp/verify",{challengeId:id,code:s.sent.at(-1).code})).status,401);
+  }
+  s.db.prepare("INSERT INTO users(id,email,password_hash,status) VALUES('suspended','suspended@example.test','not-a-password','suspended')").run();
+  s.db.prepare("INSERT INTO user_roles(user_id,role_id) SELECT 'suspended',id FROM roles WHERE code='customer'").run();
+  const id=await s.start("email","suspended@example.test");
+  assert.equal((await s.call("/api/auth/otp/verify",{challengeId:id,code:s.sent.at(-1).code})).status,401);
+  assert.equal(s.db.prepare("SELECT count(*) AS n FROM auth_sessions").get().n,0);
+ }finally{s.close();}
+});
+cases("fail closed without configured delivery; malformed requests denied",async()=>{
+ const s=setup();try{
+  delete s.env.OTP_DELIVERY_TOKEN;
+  assert.equal((await s.call("/api/auth/otp/request",{channel:"email",destination:"new@example.test"})).status,503);
+  assert.equal(s.sent.length,0);
+  s.env.OTP_DELIVERY_TOKEN="local-test-only-token";
+  assert.equal((await s.call("/api/auth/otp/request",{channel:"sms",destination:"123"})).status,400);
+  assert.equal((await s.call("/api/auth/me")).status,401);
+ }finally{s.close();}
+});
+cases("valid SMS code creates a customer; switching role or suspending revokes access",async()=>{
+ const s=setup();try{
+  const id=await s.start("sms","+919876543211");const code=s.sent[0].code;
+  const results=await Promise.all([s.call("/api/auth/otp/verify",{challengeId:id,code}),s.call("/api/auth/otp/verify",{challengeId:id,code})]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,401]);
+  const good=results.find(r=>r.status===200);const {token,user}=await good.json();
+  assert.equal((await s.call("/api/auth/me",undefined,token)).status,200);
+  s.db.prepare("UPDATE users SET status='suspended' WHERE id=?").run(user.id);
+  assert.equal((await s.call("/api/auth/me",undefined,token)).status,401);
+  s.db.prepare("UPDATE auth_challenges SET created_at=0,expires_at=0").run();
+  s.db.prepare("UPDATE auth_sessions SET expires_at=0").run();
+  await worker.scheduled(null,s.env);
+  assert.equal(s.db.prepare("SELECT count(*) AS n FROM auth_challenges").get().n,0);
+  assert.equal(s.db.prepare("SELECT count(*) AS n FROM auth_sessions").get().n,0);
+ }finally{s.close();}
+});

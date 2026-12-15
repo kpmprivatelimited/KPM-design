@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { previewAssets } from "./build-preview-ui.mjs";
 
 const base = process.env.KPM_TEST_BASE || "http://127.0.0.1:4173/KPM-design";
 const routes = [
@@ -137,6 +138,38 @@ try {
   await page.locator("#logout").click();
   await page.locator("#login").waitFor({state:"visible"});
   if(await page.locator("#services").innerText())throw new Error("Private service content remained after logout.");
+
+  // Exercise the original admin design using simulated authenticated server records.
+  const preview=previewAssets(),host=new URL(base).origin;
+  await page.route(host+"/preview/**",async route=>{
+    const asset=preview[new URL(route.request().url()).pathname];
+    if(asset)await route.fulfill({status:200,contentType:asset.type,body:asset.body});else await route.abort();
+  });
+  await page.route(host+"/api/**",async route=>{
+    const path=new URL(route.request().url()).pathname;let data={data:[]};
+    if(path==="/api/auth/staff/request")data={challengeId:"test-admin-challenge",expiresInSeconds:300};
+    if(path==="/api/auth/staff/verify")data={token:"2".repeat(64),user:{role:"admin"},expiresInSeconds:3600};
+    if(path==="/api/commerce/orders")data={data:[{id:"admin-test-order",createdAt:new Date().toISOString(),status:"accepted",totalMinor:49900,items:[{name:"Test coconut",quantity:1}]}]};
+    if(path==="/api/services/status")data={manualUpi:true,support:true,offers:true,reviews:true};
+    await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(data)});
+  });
+  await page.goto(host+"/preview/admin/",{waitUntil:"domcontentloaded"});
+  if(await page.locator("#workspace").isVisible())throw new Error("Admin design visible before sign-in.");
+  await page.locator("#email").fill("admin@example.test");
+  await page.locator("#email-form button").click();
+  await page.locator("#code").fill("123456");
+  await page.locator("#authenticator").fill("123456");
+  await page.locator("#verify-form button[type=submit]").click();
+  await page.getByText("admin-test-order",{exact:true}).waitFor();
+  if((await page.locator("#kpi-orders").innerText())!=="1")throw new Error("Admin KPI did not use server orders.");
+  await page.locator('[data-tab="payments"]').click();
+  await page.getByText("Manual UPI payment verification",{exact:true}).waitFor();
+  await page.locator('[data-tab="partners"]').click();
+  await page.locator("#unavailable").waitFor({state:"visible"});
+  await page.locator("#logout").click();
+  await page.locator("#login").waitFor({state:"visible"});
+  if((await page.locator("#dashboard-order-rows").innerText()).includes("admin-test-order"))throw new Error("Admin order retained after sign out.");
+  if(errors.length)throw new Error(errors.join(" | "));
 
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {

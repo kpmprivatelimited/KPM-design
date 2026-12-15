@@ -1,0 +1,69 @@
+name: KPM Free Android Preview APKs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview-apk:
+    name: Build ${{ matrix.app }} preview APK
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: customer
+            folder: mobile-app
+          - app: admin
+            folder: mobile-app/admin-app
+          - app: business-partner
+            folder: mobile-app/partner-app
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    env:
+      CI: "true"
+      EXPO_PUBLIC_KPM_API_URL: https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.4"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check TypeScript
+        run: npm run typecheck
+      - name: Give test build an isolated package ID
+        run: |
+          node -e 'const fs=require("fs");const c=JSON.parse(fs.readFileSync("app.json","utf8"));c.expo.android.package += ".preview";c.expo.name += " Preview";fs.writeFileSync("app.json",JSON.stringify(c,null,2)+"\n")'
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Compile standalone Android test APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify generated test APK
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify "$APK"
+          mkdir -p preview-artifacts
+          cp "$APK" "preview-artifacts/KPM-${{ matrix.app }}-preview.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KPM-${{ matrix.app }}-preview-APK
+          path: ${{ matrix.folder }}/preview-artifacts/*.apk
+          if-no-files-found: error
+          retention-days: 3

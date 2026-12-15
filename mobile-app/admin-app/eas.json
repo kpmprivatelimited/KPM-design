@@ -12,6 +12,9 @@
       },
       "ios": {
         "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_KPM_API_URL": "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev"
       }
     },
     "production": {

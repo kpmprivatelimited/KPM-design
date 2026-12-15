@@ -2,17 +2,16 @@
 
 This Worker currently exposes read-only public catalogue endpoints. Protected write routes remain disabled until authentication, role authorization, CSRF protection, rate limiting and audit logging are implemented.
 
-## Preview setup
+## Preview environment (configured)
 
-1. Confirm the D1 `database_id` in `wrangler.toml` is the intended preview database. The checked-in value is a placeholder and must be replaced before any deployment or migration.
-2. Review migrations before applying them.
-3. Apply pending migrations to the preview database named `kpm-marketplace-preview` with `npx wrangler d1 migrations apply kpm-marketplace-preview --remote`.
-4. Set `ALLOWED_ORIGIN` to the exact storefront origin before deploying the Worker.
-5. Deploy only to a preview environment until authentication and protected routes are complete.
+- Worker: `kpm-marketplace-api-preview`
+- Preview API origin: https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev
+- D1: `kpm-marketplace-preview` (separate from the existing KPM database; binding configured in wrangler.toml).
+- Migrations 0001 and 0002 were applied on December 15, 2026 and recorded in d1_migrations. The database has 26 application tables, 20 categories and four roles.
+- Seven priced catalogue records were copied from the public KPM storefront for preview testing. Copra is a draft until a numeric price is confirmed. No real inventory, users or orders have been imported; stock is unavailable and all protected operations remain disabled.
+- Live read-only health, category and product endpoints have been exercised. The public Worker contains no sensitive records. It is not a production commerce backend.
 
-This preview configuration uses Workers and D1 only; no R2 bucket is required for the current read-only catalogue API.
-
-Do not apply migrations to production or deploy without an explicit release review.
+For future migrations, use the repository's migration files and verify the targeted preview database with `npx wrangler d1 migrations list kpm-marketplace-preview --remote` before applying any new migration. Do not apply migrations to production or deploy production code without a release review.
 
 ## Public endpoints
 

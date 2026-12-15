@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - premium-homepage
+      - main
+      - audit-fixes-v2
     paths:
       - "mobile-app/**"
       - ".github/workflows/mobile-app-check.yml"

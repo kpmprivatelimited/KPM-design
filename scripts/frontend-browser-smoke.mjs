@@ -1,20 +1,19 @@
 import { chromium } from "playwright";
 
-const base = "http://127.0.0.1:4173";
+const base = process.env.KPM_TEST_BASE || "http://127.0.0.1:4173/KPM-design";
 const routes = [
   "/", "/customer/", "/customer/login/", "/customer/checkout/",
   "/partner/", "/partner/invoices/", "/admin/", "/admin/audit-logs/",
   "/admin/crm/", "/admin/integrations/", "/admin/invoices/",
   "/admin/payments/gateway/", "/admin/products/add/",
-  "/about/", "/contact/", "/faq/", "/privacy/", "/terms/", "/shipping/"
+  "/commerce/?role=customer", "/about/", "/contact/", "/faq/", "/privacy/", "/terms/", "/shipping/"
 ];
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ...(process.env.KPM_CHROMIUM ? {executablePath:process.env.KPM_CHROMIUM} : {}) });
 const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
 const errors = [];
 page.on("pageerror", error => errors.push(error.stack || error.message));
-  await page.addInitScript(() => {
-    sessionStorage.setItem("kpm-checkout-preview", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }]));
-  });
+// External integrations and images are intentionally not exercised by local smoke tests.
+await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
 
 try {
   for (const route of routes) {
@@ -31,10 +30,21 @@ try {
   if (await page.locator(".category-strip-compact").count() !== 1 || await page.locator(".category-button").count() !== 7) throw new Error("Compact seven-button category strip is missing.");
   if (await page.locator(".product").count() !== 8) throw new Error("Expected eight KPM catalogue products on the storefront.");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
+  const copra=page.locator(".product").filter({hasText:"Copra · per kg"});
+  if(!await copra.locator(".add").isDisabled())throw new Error("Unpriced Copra is purchasable.");
+  await copra.locator(".product-details-link").click();
+  if(!await page.locator(".detail-add").isDisabled())throw new Error("Unpriced detail allows bag addition.");
+  await page.locator(".detail-close").click();
+  await page.locator("#product-sort").selectOption("price-low");
+  if(!await page.locator(".product").last().filter({hasText:"Copra"}).count())throw new Error("Unpriced product sorted as cheapest.");
+  await page.locator("#product-sort").selectOption("featured");
+  if(await page.locator(".product").first().getAttribute("data-source-index")!=="0")throw new Error("Featured order did not restore.");
   await page.locator(".add").first().click();
   if ((await page.locator("#cart-count").innerText()).trim() !== "1") throw new Error("Add-to-bag did not update cart count.");
   await page.locator(".cart-drawer").waitFor({ state: "visible" });
   if (!(await page.locator(".cart-drawer").innerText()).includes("Fresh Coconut")) throw new Error("Added product is missing from the cart drawer.");
+  await page.evaluate(()=>{for(let i=0;i<110;i++){document.querySelector('.cart-controls button:last-child').click();}});
+  if((await page.locator("#cart-count").innerText()).trim()!=="100"||!await page.locator(".cart-controls button:last-child").isDisabled())throw new Error("Bag quantity exceeded its limit.");
   await page.locator(".cart-continue").click();
   await page.locator(".cart-drawer").waitFor({ state: "detached" });
 
@@ -43,6 +53,7 @@ try {
 
   // Exercise the existing partner/admin navigation, not just their page loads.
   await page.goto(base + "/partner/", { waitUntil: "domcontentloaded" });
+  await page.locator("#kpm-preview-open").click();
   await page.locator('button[data-tab="onboarding"]').click();
   await page.locator("#tab-onboarding.active").waitFor({ state: "attached" });
   await page.locator('button[data-tab="products"]').click();
@@ -52,11 +63,18 @@ try {
   }
 
   await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
+  await page.locator("#kpm-preview-open").click();
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
   if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {
     throw new Error("Admin products and categories workspace is not reachable.");
   }
+
+  await page.goto(base + "/admin/index.html",{waitUntil:"domcontentloaded"});
+  if(!((await page.locator("#kpm-live-open").getAttribute("href")).endsWith("/commerce/?role=admin")))throw new Error("Explicit admin link routes to incorrect role.");
+  if(await page.locator("#kpm-login-gate input[type=password]").count())throw new Error("Preview asks for real credentials.");
+  await page.goto(base + "/commerce/?role=customer",{waitUntil:"domcontentloaded"});
+  if(await page.locator('.nav a[href="?role=admin"], .nav a[href="?role=partner"]').count())throw new Error("Customer commerce exposes staff navigation.");
 
   await page.route("https://api.postalpincode.in/pincode/600001", route => route.fulfill({
     status: 200,
@@ -79,12 +97,17 @@ try {
   await page.locator("#delivery-village").selectOption("__manual__");
   if (!(await page.locator("#delivery-village-manual").isVisible())) throw new Error("Manual post-office entry fallback did not open.");
 
+  // Corrupt local preview state must not produce negative/invalid totals.
+  await page.evaluate(()=>sessionStorage.setItem("kpm-checkout-preview",JSON.stringify([{title:"Invalid",price:-20,qty:1},{title:"Fraction",price:30,qty:0.5},{title:"Unpriced",price:null,qty:1}])));
+  await page.reload({waitUntil:"domcontentloaded"});
+  if(!await page.locator("#empty-state").isVisible())throw new Error("Invalid bag values were accepted.");
+  await page.evaluate(()=>sessionStorage.setItem("kpm-checkout-preview",JSON.stringify([{title:"Fresh Coconut",price:30,qty:1}])));
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {
     await page.goto(base + route, { waitUntil: "domcontentloaded" });
     if (errors.length) throw new Error("Mobile browser JavaScript error on " + route + ": " + errors.join(" | "));
   }
-  console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");
+  console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, price/quantity limits, portal navigation, PIN lookup/manual fallback, invalid bag storage and mobile page loads.");
 } finally {
   await browser.close();
 }

@@ -13,6 +13,7 @@ el("staff-fields").hidden=!staff;
 if(!staff)document.querySelectorAll(".nav a").forEach(link=>{if(link.textContent!=="Customer")link.remove();});
 
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+const designedAdmin=document.body.dataset.adminDesign==="true";
 let activePanel="overview";
 const sections={overview:"Dashboard",inventory:staff?"Products & inventory":"Shop products",orders:staff?"Orders":"My orders",services:"Payments, offers & support"};
 function selectPanel(name){
@@ -20,8 +21,9 @@ function selectPanel(name){
  for(const id of Object.keys(sections))el(id).hidden=id!==name&&!(name==="overview"&&(id==="orders"||id==="services"||id==="inventory"));
  for(const b of el("portal-menu").querySelectorAll("button"))b.setAttribute("aria-current",String(b.dataset.panel===name));
 }
-for(const [id,title] of Object.entries(sections)){const b=node("button",title);b.type="button";b.dataset.panel=id;b.addEventListener("click",()=>selectPanel(id));el("portal-menu").append(b);}selectPanel("overview");
+if(designedAdmin)window.KPMAdminUI.init();else {for(const [id,title] of Object.entries(sections)){const b=node("button",title);b.type="button";b.dataset.panel=id;b.addEventListener("click",()=>selectPanel(id));el("portal-menu").append(b);}selectPanel("overview");}
 function renderMetrics(records){
+ if(designedAdmin){window.KPMAdminUI.renderRecords(records);return;}
  const m=el("metrics");m.replaceChildren();
  const entries=[["Order requests",records.length],["Gross request value",money(records.reduce((sum,x)=>sum+x.totalMinor,0))],["Awaiting review",records.filter(x=>x.status==="requested").length],["Approved",records.filter(x=>x.status==="accepted").length],["Delivered",records.filter(x=>x.status==="delivered").length],["Cancelled / rejected",records.filter(x=>["cancelled","rejected"].includes(x.status)).length]];
  for(const [label,value] of entries){const card=node("div");card.className="metric";card.append(node("span",label),node("strong",String(value)));m.append(card);}
@@ -34,7 +36,7 @@ async function api(path,method="GET",data){
  return await r.json();}finally{clearTimeout(timeout);}
 }
 async function run(fn){if(working)return;working=true;message("");for(const b of document.querySelectorAll("button"))b.disabled=true;try{await fn();}catch(e){message(e.message||"Request failed.");}finally{working=false;for(const b of document.querySelectorAll("button"))b.disabled=false;}}
-function clear(){disposeServices?.();disposeServices=null;token=null;challenge=null;expires=0;clearTimeout(timer);attempt=null;el("workspace").hidden=true;el("login").hidden=false;el("verify-form").hidden=true;el("enrollment").hidden=true;el("secret").textContent="";el("code").value="";el("authenticator").value="";el("invite").value="";el("inventory").replaceChildren();el("orders").replaceChildren();el("metrics").replaceChildren();selectPanel("overview");}
+function clear(){disposeServices?.();disposeServices=null;token=null;challenge=null;expires=0;clearTimeout(timer);attempt=null;el("workspace").hidden=true;el("login").hidden=false;el("verify-form").hidden=true;el("enrollment").hidden=true;el("secret").textContent="";el("code").value="";el("authenticator").value="";el("invite").value="";el("inventory").replaceChildren();el("orders").replaceChildren();if(designedAdmin)window.KPMAdminUI.clear();else{el("metrics").replaceChildren();selectPanel("overview");}}
 function button(text,fn){const b=node("button",text);b.type="button";b.addEventListener("click",()=>run(fn));return b;}
 el("email-form").addEventListener("submit",e=>{e.preventDefault();void run(async()=>{challenge=null;el("verify-form").hidden=true;el("code").value="";const r=await api(staff?"auth/staff/request":"auth/otp/request","POST",{channel:"email",destination:el("email").value.trim()});challenge=r.challengeId;el("verify-form").hidden=false;el("enrollment").hidden=true;el("secret").textContent="";message("If the account is eligible, check your email for the code.");});});
 el("enroll").addEventListener("click",()=>run(async()=>{if(!staff||!challenge)throw new Error("Request an email code first.");const r=await api("auth/staff/enroll","POST",{challengeId:challenge,code:el("code").value,invite:el("invite").value});el("secret").textContent=r.authenticatorSecret;el("enrollment").hidden=false;el("invite").value="";el("code").value="";challenge=null;el("verify-form").hidden=true;message("Authenticator setup key generated. Save it securely before requesting a new code.");}));

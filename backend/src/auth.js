@@ -66,6 +66,21 @@ function bearer(request) {
  const m=/^Bearer ([0-9a-f]{64})$/.exec(h);
  return m?m[1]:null;
 }
+// Keep provider response content out of logs and client responses. Only fixed
+// diagnostic categories and HTTP status are retained for operator troubleshooting.
+function deliveryCategory(status, message = "") {
+ if (/ip address|unauthori[sz]ed ip|whitelist|allowlist/.test(message)) return "ip_restricted";
+ if (/key not found|invalid api key|invalid key|key is invalid/.test(message)) return "invalid_key";
+ if (/access denied for resource|permission|scope|forbidden/.test(message)) return "permission_denied";
+ if (/suspend|not activated|not enabled|disabled|blocked/.test(message)) return "service_restricted";
+ if (/sender|domain/.test(message)) return "sender_rejected";
+ if (/credit|quota|limit/.test(message) || status === 429) return "quota_or_rate";
+ if (status === 401 || status === 403) return "authorization_rejected";
+ if (status >= 300 && status < 400) return "redirect_rejected";
+ if (status === 400) return "invalid_request";
+ if (status >= 500) return "provider_error";
+ return "provider_rejected";
+}
 async function deliver(cfg,channel,destination,code) {
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
  try {
@@ -74,13 +89,33 @@ async function deliver(cfg,channel,destination,code) {
     headers:{"content-type":"application/json","accept":"application/json","api-key":cfg.apiKey},
     body:JSON.stringify({sender:{name:"KPM Private Limited",email:cfg.from},to:[{email:destination}],
      subject:"Your KPM verification code",textContent:"Your KPM sign-in code is "+code+". It expires in 5 minutes. Never share this code. If you did not request it, ignore this email."})});
-   return reply.status===201;
+   if(reply.status===201) return {ok:true,status:201,category:"accepted"};
+   // Bound provider error parsing; never store the provider's raw body or headers.
+   const error=await body(reply);
+   return {ok:false,status:reply.status,category:deliveryCategory(reply.status,typeof error?.message==="string"?error.message.toLowerCase():"")};
   }
   const reply=await fetch(cfg.url,{method:"POST",redirect:"error",signal:ctrl.signal,
    headers:{"content-type":"application/json","authorization":"Bearer "+cfg.deliveryToken},
    body:JSON.stringify({channel,destination,code,expiresInSeconds:OTP_LIFETIME})});
-  return reply.ok;
- } catch{return false;} finally {clearTimeout(timer);}
+  return {ok:reply.ok,status:reply.status,category:reply.ok?"accepted":deliveryCategory(reply.status)};
+ } catch(error){
+  const m=String(error?.message||"").toLowerCase();
+  const category=error?.name==="AbortError"?"timeout":
+   /header|invalid value|invalid character/.test(m)?"invalid_header":
+   /dns|resolve/.test(m)?"dns_error":
+   /tls|ssl|certificate/.test(m)?"tls_error":
+   /redirect/.test(m)?"redirect_error":
+   /forbidden|denied|blocked|not allowed/.test(m)?"network_policy_error":
+   /connect|network|fetch/.test(m)?"connection_error":"delivery_exception";
+  return {ok:false,status:0,category};
+ } finally {clearTimeout(timer);}
+}
+async function recordDeliveryFailure(env,cfg,result) {
+ // No recipient, code, challenge ID, key, IP or raw error is recorded.
+ const metadata=JSON.stringify({provider:cfg.provider==="brevo"?"brevo":"custom",httpStatus:result.status,category:result.category});
+ try {await env.DB.prepare("INSERT INTO audit_logs(id,action,entity_type,metadata_json) VALUES(?,'otp_delivery_failure','auth_delivery',?)")
+  .bind(crypto.randomUUID(),metadata).run();}
+ catch {console.warn("otp_delivery_failure",metadata);}
 }
 async function start(request,env,cfg,headers,staff=false) {
  const table=staff?"staff_challenges":"auth_challenges";
@@ -112,8 +147,11 @@ async function start(request,env,cfg,headers,staff=false) {
  }
  const delivered=await deliver(cfg,channel,destination,code);
  const sent=await env.DB.prepare(`UPDATE ${table} SET status=? WHERE id=? AND status='pending' AND expires_at>? RETURNING id`)
-  .bind(delivered?"sent":"failed",id,nowSeconds()).first();
- if(!delivered||!sent)return response({error:"DELIVERY_UNAVAILABLE",message:"Could not send a code. Try again later."},503,headers);
+  .bind(delivered.ok?"sent":"failed",id,nowSeconds()).first();
+ if(!delivered.ok||!sent){
+  await recordDeliveryFailure(env,cfg,delivered.ok?{status:delivered.status,category:"challenge_expired"}:delivered);
+  return response({error:"DELIVERY_UNAVAILABLE",message:"Could not send a code. Try again later."},503,headers);
+ }
  return response({challengeId:id,expiresInSeconds:OTP_LIFETIME},202,headers);
 }
 async function customerByContact(env,channel,destination) {
@@ -188,7 +226,8 @@ export async function purgeExpiredAuth(env) {
  await env.DB.batch([
   env.DB.prepare("DELETE FROM auth_challenges WHERE created_at<=?").bind(time-RATE_WINDOW),
   env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at<=? OR (revoked_at IS NOT NULL AND revoked_at<=?)").bind(time,time-86400),
-  env.DB.prepare("DELETE FROM auth_email_quota WHERE created_at<=?").bind(time-86400)
+  env.DB.prepare("DELETE FROM auth_email_quota WHERE created_at<=?").bind(time-86400),
+  env.DB.prepare("DELETE FROM audit_logs WHERE action='otp_delivery_failure' AND created_at<=datetime(?,'unixepoch')").bind(time-7*86400)
  ]);
 }
 

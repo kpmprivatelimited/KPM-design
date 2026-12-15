@@ -45,7 +45,7 @@ function otp() {
  return String(buf[0]%1000000).padStart(6,"0");
 }
 async function body(request) {
- if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json") || !request.body) return null;
+ if (!request.headers.get("content-type")?.split(";")[0].trim().toLowerCase().match(/^application\/json$/) || !request.body) return null;
  const reader=request.body.getReader(), decoder=new TextDecoder();
  let size=0,text="";
  try {
@@ -166,9 +166,14 @@ export async function handleAuth(request,env,headers) {
  const handlers={"POST /api/auth/otp/request":start,"POST /api/auth/otp/verify":verify,"GET /api/auth/me":me,"POST /api/auth/logout":logout};
  const handler=handlers[request.method+" "+path];
  if(!handler && !path.startsWith("/api/auth/staff/"))return response({error:"NOT_FOUND"},404,headers);
- const cfg=configuration(env);
- if(!cfg)return unavailable(headers);
+ // Revocation and session verification need the database, not OTP delivery
+ // credentials. A provider outage must not prevent signing out.
+ if (!env.DB || env.AUTH_ENABLED !== "true") return unavailable(headers);
  try {
+  if(handler===me||handler===logout)return await handler(request,env,headers);
+  if(path==="/api/auth/staff/logout"&&request.method==="POST")return await staffAuth(request,env,null,headers,path);
+  const cfg=configuration(env);
+  if(!cfg)return unavailable(headers);
   if(path.startsWith("/api/auth/staff/"))return await staffAuth(request,env,cfg,headers,path);
   if(handler===start||handler===verify)return await handler(request,env,cfg,headers);
   return await handler(request,env,headers);

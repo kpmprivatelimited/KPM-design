@@ -126,3 +126,18 @@ test("public API sends credentialed CORS headers only to the configured storefro
   }), env);
   assert.equal(denied.headers.get("access-control-allow-origin"), null);
 });
+
+test("protected routes reject foreign browser origins, with allowed and native clients unchanged", async () => {
+  const env={ALLOWED_ORIGIN:"https://kpm.example"};
+  for(const path of ["/api/auth/otp/request","/api/commerce/orders"]){
+    for(const method of ["POST","OPTIONS"]){
+      const denied=await worker.fetch(new Request("https://api.kpm.example"+path,{method,headers:{Origin:"https://other.example"}}),env);
+      assert.equal(denied.status,403);
+      assert.equal(denied.headers.get("access-control-allow-origin"),null);
+    }
+    for(const headers of [{Origin:"https://kpm.example"},{}]){
+      const allowed=await worker.fetch(new Request("https://api.kpm.example"+path,{method:"POST",headers}),env);
+      assert.equal(allowed.status,503); // release gates remain closed
+    }
+  }
+});

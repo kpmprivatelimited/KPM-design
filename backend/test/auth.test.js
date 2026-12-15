@@ -154,3 +154,25 @@ cases("staff invitation, email verification, authenticator enrollment, role and 
  assert.equal((await s.call("/api/commerce/inventory",undefined,session.token)).status,401);
  }finally{s.close();}
 });
+
+cases("provider configuration problems do not prevent session revocation",async()=>{
+ const s=setup();try{
+  const id=await s.start("email","logout@example.test");
+  const result=await s.call("/api/auth/otp/verify",{challengeId:id,code:s.sent[0].code});
+  assert.equal(result.status,200);
+  const {token}=await result.json();
+  delete s.env.OTP_DELIVERY_TOKEN;
+  assert.equal((await s.call("/api/auth/me",undefined,token)).status,200);
+  assert.equal((await s.call("/api/auth/logout",{},token)).status,200);
+  assert.equal((await s.call("/api/auth/me",undefined,token)).status,401);
+  assert.equal((await s.call("/api/auth/otp/request",{channel:"email",destination:"another@example.test"})).status,503);
+ }finally{s.close();}
+});
+
+cases("OTP endpoints reject incorrect JSON media types",async()=>{
+ const s=setup();try{
+  const req=new Request("https://kpm.local/api/auth/otp/request",{method:"POST",headers:{"content-type":"application/json-malformed"},body:JSON.stringify({channel:"email",destination:"wrong@example.test"})});
+  assert.equal((await worker.fetch(req,s.env)).status,400);
+  assert.equal(s.sent.length,0);
+ }finally{s.close();}
+});

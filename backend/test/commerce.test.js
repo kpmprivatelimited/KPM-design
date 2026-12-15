@@ -59,3 +59,17 @@ cases("atomic rollback prevents partial order and oversell; disabled and role ga
  s.env.COMMERCE_ENABLED="false";assert.equal((await s.call("/orders","customer")).status,503);
  }finally{s.db.close();}
 });
+
+cases("order transitions require an exact route and valid JSON media type",async()=>{
+ const s=await setup();try{
+  const res=await s.request("order-request-345678",[{variantId:"v1",quantity:1}]);
+  assert.equal(res.status,201);
+  const {id}=await res.json();
+  assert.equal((await s.call("/orders/extra/"+id,"customer","PATCH",{status:"cancelled"})).status,404);
+  const malformed=new Request("https://kpm.test/api/commerce/orders/"+id,{method:"PATCH",headers:{"content-type":"application/json-malformed",authorization:"Bearer "+"1".repeat(64)},body:JSON.stringify({status:"cancelled"})});
+  assert.equal((await worker.fetch(malformed,s.env)).status,400);
+  assert.equal(s.qty("v1"),4);
+  assert.equal((await s.call("/orders/"+id,"customer","PATCH",{status:"cancelled"})).status,200);
+  assert.equal(s.qty("v1"),5);
+ }finally{s.db.close();}
+});

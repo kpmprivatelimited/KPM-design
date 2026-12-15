@@ -6,7 +6,7 @@ const idOK=s=>typeof s==="string" && /^[A-Za-z0-9_-]{1,100}$/.test(s);
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const limitOf=url=>{const n=Number(url.searchParams.get("limit")||30);return integer(n,1,100)?n:30};
 async function body(req){
- if(!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")||!req.body)return null;
+ if(!req.headers.get("content-type")?.split(";")[0].trim().toLowerCase().match(/^application\/json$/)||!req.body)return null;
  const reader=req.body.getReader(),decoder=new TextDecoder();let bytes=0,text="";
  try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>8192){await reader.cancel();return null;}text+=decoder.decode(value,{stream:true});}
  const obj=JSON.parse(text+decoder.decode());return obj&&typeof obj==="object"&&!Array.isArray(obj)?obj:null;}catch{return null;}finally{reader.releaseLock();}
@@ -112,7 +112,8 @@ export async function handleCommerce(req,env,headers){
  if(p==="/api/commerce/inventory"&&m==="PATCH")return await adjust(req,db,a,headers);
  if(p==="/api/commerce/orders"&&m==="GET")return await orders(db,a,url,headers);
  if(p==="/api/commerce/orders"&&m==="POST")return await requestOrder(req,db,a,headers);
- if(p.startsWith("/api/commerce/orders/")&&m==="PATCH")return await review(req,db,a,p.split("/").at(-1),headers);
+ const match=/^\/api\/commerce\/orders\/([A-Za-z0-9_-]{1,100})$/.exec(p);
+ if(match&&m==="PATCH")return await review(req,db,a,match[1],headers);
  return error("NOT_FOUND",404,headers);
  }catch{return error("COMMERCE_UNAVAILABLE",503,headers);}
 }

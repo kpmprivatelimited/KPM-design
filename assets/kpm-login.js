@@ -21,7 +21,7 @@ async function api(path,data,method="POST",token=null){
 function render(message="",success=false){
   clearInterval(otpTimer);challenge=null;lock();
   const create=mode==="signup"||mode==="setup",nonlogin=mode!=="login",setup=mode==="setup";
-  gate.innerHTML='<main class="kpm-login-card"><div class="kpm-login-brand">KPM<small>PRIVATE LIMITED</small></div><h1>'+({login:"Welcome back",signup:"Create your account",reset:"Reset password",setup:"Set up your staff account"}[mode])+'</h1><p class="kpm-login-sub">'+(setup?"Use your authorized staff email.":"Continue to your KPM account.")+'</p><span class="kpm-login-role">'+role.toUpperCase()+' PORTAL</span><form><section id="kpm-credentials">'+(create?field("name","Full name",'autocomplete="name" maxlength="100" required'):"")+(nonlogin?field("email","Email address",'type="email" autocomplete="email" maxlength="254" required'):"")+field("username","Username",'autocomplete="username" minlength="3" maxlength="64" required')+field("password",mode==="reset"?"New password":"Password",'type="password" autocomplete="'+(nonlogin?"new-password":"current-password")+'" minlength="12" maxlength="128" required')+(nonlogin?field("confirm","Confirm password",'type="password" autocomplete="new-password" required maxlength="128"')+'<p class="kpm-login-help">Use at least 12 characters.</p>':"")+'</section><section id="kpm-otp-section" hidden>'+field("otp","Email verification OTP",'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled')+((setup||(mode==="reset"&&role==="admin"))?field("totp","Existing authenticator code",'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" disabled'):"")+'<p id="kpm-expiry" class="kpm-login-help"></p><button class="kpm-login-secondary" type="button" id="kpm-resend">Start again to request a new OTP</button></section><div id="kpm-status" class="kpm-login-error" role="status" aria-live="polite"></div><button class="kpm-login-submit" type="submit">Send OTP</button></form><button class="kpm-login-secondary" id="kpm-switch" type="button">'+(mode==="login"?"Forgot password?":"Back to login")+'</button>'+(mode==="login"&&role!=="admin"?'<button class="kpm-login-secondary" id="kpm-signup" type="button">Create account</button>':"")+(mode==="login"&&role!=="customer"?'<button class="kpm-login-secondary" id="kpm-setup" type="button">First-time staff setup</button>':"")+'<p class="kpm-login-legal">Never share your password or verification code.</p></main>';
+  gate.innerHTML='<main class="kpm-login-card"><div class="kpm-login-brand">KPM<small>PRIVATE LIMITED</small></div><h1>'+({login:"Welcome back",signup:"Create your account",reset:"Reset password",setup:"Set up your staff account"}[mode])+'</h1><p class="kpm-login-sub">'+(setup?"Use your authorized staff email.":"Continue to your KPM account.")+'</p><span class="kpm-login-role">'+role.toUpperCase()+' PORTAL</span><form><section id="kpm-credentials">'+(create?field("name","Full name",'autocomplete="name" maxlength="100" required'):"")+(nonlogin?field("email","Email address",'type="email" autocomplete="email" maxlength="254" required'):"")+field("username","Username",'autocomplete="username" minlength="3" maxlength="64" required')+field("password",mode==="reset"?"New password":"Password",'type="password" autocomplete="'+(nonlogin?"new-password":"current-password")+'" minlength="12" maxlength="128" required')+(nonlogin?field("confirm","Confirm password",'type="password" autocomplete="new-password" required maxlength="128"')+'<p class="kpm-login-help">Use at least 12 characters.</p>':"")+'</section><section id="kpm-otp-section" hidden>'+field("otp","Email verification OTP",'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled')+((setup||(mode==="reset"&&role==="admin"))?field("totp","Existing authenticator code",'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" disabled'):"")+'<p id="kpm-expiry" class="kpm-login-help"></p><button class="kpm-login-secondary" type="button" id="kpm-resend">Start again to request a new OTP</button></section><div id="kpm-status" class="kpm-login-error" role="status" aria-live="polite"></div><button class="kpm-login-submit" type="submit">'+(mode==="login"&&role!=="admin"?"Log in":"Send OTP")+'</button></form><button class="kpm-login-secondary" id="kpm-switch" type="button">'+(mode==="login"?"Forgot password?":"Back to login")+'</button>'+(mode==="login"&&role!=="admin"?'<button class="kpm-login-secondary" id="kpm-signup" type="button">Create account</button>':"")+(mode==="login"&&role!=="customer"?'<button class="kpm-login-secondary" id="kpm-setup" type="button">First-time staff setup</button>':"")+'<p class="kpm-login-legal">Never share your password or verification code.</p></main>';
   if(message)say(message,success);
   const form=gate.querySelector("form"),submit=form.querySelector("[type=submit]");
   for(const [id,next] of [["switch",mode==="login"?"reset":"login"],["signup","signup"],["setup","setup"],["resend",mode]])if(q(id))q(id).onclick=()=>{if(!busy){mode=next;render();}};
@@ -33,7 +33,7 @@ function render(message="",success=false){
       if(!verifying&&q("confirm")&&q("confirm").value!==password)throw new Error("Passwords do not match.");
       const payload=verifying?{challengeId:challenge,code:q("otp").value,...(q("totp")?{authenticatorCode:q("totp").value}:{})}:{role,username:q("username").value.trim(),password,...(q("email")?{email:q("email").value.trim()}:{}),...(q("name")?{name:q("name").value.trim()}:{})};
       const data=await api(mode+"/"+(verifying?"verify":"request"),payload);
-      if(!verifying){
+      if(!verifying&&!(mode==="login"&&role!=="admin"&&data.token)){
         if(typeof data.challengeId!=="string"||!Number.isFinite(data.expiresInSeconds)||data.expiresInSeconds<=0)throw new Error("Invalid server response.");
         challenge=data.challengeId;q("credentials").hidden=true;q("credentials").querySelectorAll("input").forEach(x=>{x.disabled=true;x.value=""});q("otp-section").hidden=false;q("otp-section").querySelectorAll("input").forEach(x=>{x.disabled=false;x.required=true;});
         submit.textContent=({login:"Login",signup:"Verify & Sign up",reset:"Reset password",setup:"Complete setup"})[mode];say("Your verification email was accepted for delivery.",true);
@@ -50,12 +50,48 @@ function render(message="",success=false){
     }catch(err){say(err.name==="TimeoutError"?"Connection timed out. Please try again.":err.message||"Unable to connect.");}finally{busy=false;buttons.forEach(b=>b.disabled=false);if(q("otp-section")&&!q("otp-section").hidden&&!challenge)submit.disabled=true;}
   };
 }
-function clearLocal(){session=null;try{sessionStorage.removeItem(sessionKey)}catch{};clearTimeout(expiryTimer);controls?.remove();controls=null;window.dispatchEvent(new Event("kpm-signed-out"));}
+function clearLocal(){session=null;try{sessionStorage.removeItem(sessionKey)}catch{};clearTimeout(expiryTimer);controls?.remove();controls=null;document.getElementById("kpm-security")?.remove();document.getElementById("kpm-security-dialog")?.remove();window.dispatchEvent(new Event("kpm-signed-out"));}
 async function logout(){const token=session?.token;clearLocal();mode="login";render("Signed out.",true);if(token)try{await api("logout",undefined,"POST",token)}catch{say("Signed out on this device. The server could not confirm revocation; the session will expire.");}}
+async function security(){
+  const token=session?.token;if(!token||role==="admin")return;
+  const dialog=document.createElement("dialog");dialog.id="kpm-security-dialog";dialog.className="kpm-login-card";dialog.style.cssText="color:#183d2b;max-height:90vh;overflow:auto;box-sizing:border-box;margin:auto;font:14px Arial";
+  dialog.innerHTML='<h2 style="font-size:20px">Two-factor authentication</h2><p role="status">Checking settings…</p><form hidden><p class="description"></p><div class="fields"></div><button class="kpm-login-submit" type="submit"></button></form><button type="button" class="kpm-login-secondary">Cancel</button>';
+  document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.querySelector(".kpm-login-secondary").onclick=()=>dialog.close();dialog.showModal();
+  const status=dialog.querySelector("[role=status]"),form=dialog.querySelector("form"),fields=form.querySelector(".fields"),submit=form.querySelector("button");
+  try{
+    const current=await api("tfa",undefined,"GET",token);
+    if(typeof current.enabled!=="boolean")throw Error("Unable to load security settings.");
+    const enabled=!current.enabled;let id;
+    status.textContent="Email 2FA is "+(enabled?"off.":"on.");
+    form.hidden=false;
+    form.querySelector(".description").textContent=(enabled?"Require an email code after your password at each login.":"Use your password alone for future logins.")+" Confirm this change with your password and an email code. All sessions will be signed out.";
+    fields.innerHTML=field("security-password","Current password",'type="password" autocomplete="current-password" required maxlength="128"');
+    submit.textContent=enabled?"Send code to enable 2FA":"Send code to disable 2FA";
+    form.onsubmit=async e=>{
+      e.preventDefault();if(submit.disabled||session?.token!==token)return;submit.disabled=true;
+      try{
+        if(!id){
+          const result=await api("tfa/request",{enabled,password:fields.querySelector("input").value},"POST",token);
+          if(!result.challengeId)throw Error("No verification code requested.");
+          id=result.challengeId;fields.innerHTML=field("security-code","Email code",'inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" maxlength="6" required');
+          status.textContent="Check your email. The code expires in 5 minutes.";submit.textContent=enabled?"Enable 2FA":"Disable 2FA";fields.querySelector("input").focus();
+        }else{
+          const result=await api("tfa/verify",{challengeId:id,code:fields.querySelector("input").value},"POST",token);
+          if(result.enabled!==enabled)throw Error("Could not confirm change.");
+          if(session?.token!==token)return;
+          dialog.close();clearLocal();mode="login";render("Email 2FA "+(enabled?"enabled":"disabled")+". Log in again.",true);
+        }
+      }catch(err){status.textContent=err.message;}finally{submit.disabled=false;}
+    };
+  }catch(err){status.textContent=err.message;}
+}
 function enter(){
   clearInterval(otpTimer);unlock();controls?.remove();controls=document.createElement("button");controls.type="button";controls.className="kpm-header-logout";controls.textContent="Logout";controls.onclick=logout;
   const header=document.querySelector("header.top .top-right")||document.querySelector("header.top > div");
-  if(header){const link=header.querySelector('a[href="login/"]');if(link)link.hidden=true;header.append(controls);}
+  if(header){const link=header.querySelector('a[href="login/"]');if(link)link.hidden=true;if(role!=="admin"){
+    header.style.flexWrap="wrap";header.style.justifyContent="flex-end";header.style.gap="8px";
+    const button=document.createElement("button");button.type="button";button.id="kpm-security";button.className="kpm-header-logout";button.textContent="Security";button.onclick=security;header.append(button);
+  }header.append(controls);}
   window.dispatchEvent(new Event("kpm-signed-in"));clearTimeout(expiryTimer);expiryTimer=setTimeout(()=>{clearLocal();mode="login";render("Session expired. Log in again.");},Math.max(0,session.expiresAt-Date.now()));
 }
 window.KPMAuth=Object.freeze({getUser:()=>session?.user||null,request:(path,options={})=>{if(!session)throw new Error("Sign in first.");if(typeof path!=="string"||!path.startsWith("/api/")||path.includes("\\")||new URL(origin+path).origin!==origin)throw new Error("Invalid API path.");return fetch(origin+path,{...options,headers:{...options.headers,Authorization:"Bearer "+session.token}})},logout});

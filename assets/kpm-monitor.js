@@ -1,0 +1,154 @@
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id),panel=$("tab-dashboard"),period=$("order-period"),status=$("dashboard-order-status");
+const text=(id,value)=>$(id).textContent=String(value);
+const date=d=>d.toISOString().slice(0,10);
+const time=()=>new Date().toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" IST";
+const money=(n,c)=>new Intl.NumberFormat("en-IN",{style:"currency",currency:c,minimumFractionDigits:0,maximumFractionDigits:2}).format(n/100);
+function sum(rows){
+ const values=new Map();
+ for(const r of rows)values.set(r.currency,(values.get(r.currency)||0)+r.amount);
+ return [...values].map(([c,n])=>money(n,c)).join(" + ")||money(0,"INR");
+}
+const labels={shipped:"Dispatched",canceled:"Cancelled"};
+function label(value){
+ const key=String(value||"unknown").trim().toLowerCase().replace(/[ -]/g,"_");
+ return Object.hasOwn(labels,key)?labels[key]:key.replaceAll("_"," ").replace(/^./,s=>s.toUpperCase());
+}
+const stages=["Placed","Confirmed","Processing","Dispatched","Delivered","Return requested","Returned","Refund pending","Refunded","Cancelled","Rejected"];
+for(const stage of stages)status.add(new Option(stage,stage));
+let data=[],filtered=[],last="",range="",timer,controller,version=0,applied=null;
+const visible=()=>!document.hidden&&panel.classList.contains("active")&&window.KPMAuth?.getUser()?.role==="admin";
+function dates(){
+ if(period.value==="custom")return applied;
+ const now=new Date(Date.now()+330*60000),to=date(now);
+ if(period.value==="week")now.setUTCDate(now.getUTCDate()-(now.getUTCDay()+6)%7);
+ if(period.value==="month")now.setUTCDate(1);
+ if(period.value==="year")now.setUTCMonth(0,1);
+ const from=date(now);
+ $("order-from").value=from;$("order-to").value=to;
+ return {from,to};
+}
+function fill(id,rows){
+ const body=$(id);body.replaceChildren();
+ for(const row of rows){
+  const tr=body.insertRow();
+  for(const value of row)tr.insertCell().textContent=value;
+ }
+}
+function renderOrders(){
+ const q=$("dashboard-order-search").value.trim().toLowerCase();
+ filtered=data.filter(o=>(!status.value||o.stage===status.value)&&("#"+o.id+" "+o.customer).toLowerCase().includes(q));
+ fill("dashboard-order-rows",filtered.map(o=>["#"+o.id,o.day,o.customer,money(o.amount,o.currency),o.stage,o.tracking]));
+ $("dashboard-order-empty").hidden=!!filtered.length||!last;
+ $("export-order-report").disabled=!filtered.length;
+}
+function render(items,counts){
+ data=items.map(o=>{
+  const shipments=o.shipments.map(s=>label(s.status));
+  let stage=label(o.status);if(stage==="Requested")stage="Placed";if(stage==="Accepted")stage="Confirmed";
+  if(["Placed","Confirmed","Processing","Dispatched"].includes(stage)&&shipments.length){
+   if(shipments.every(s=>s==="Delivered"))stage="Delivered";
+   else if(shipments.includes("Dispatched"))stage="Dispatched";
+   if(shipments.every(s=>s==="Returned"))stage="Returned";
+  }
+  if(shipments.includes("Return requested")&&stage!=="Returned")stage="Return requested";
+  const tracking=o.shipments.map(s=>[s.tracking,label(s.status)].filter(Boolean).join(" · ")).join(", ")||"—";
+  return {...o,stage,tracking};
+ }).sort((a,b)=>b.day.localeCompare(a.day)||b.id.localeCompare(a.id));
+ for(const key of ["categories","drafts","live"])text("monitor-"+key,counts[key]);
+ const numbers=new Map(stages.map(s=>[s,0])),cases=[],paid=[];
+ let pending=0;
+ for(const o of data){
+  numbers.set(o.stage,(numbers.get(o.stage)||0)+1);
+  const ret=["Return requested","Returned"].includes(o.stage)?o.stage:"—";
+  if(!o.refunds.length&&(ret!=="—"||["Refund pending","Refunded"].includes(o.stage))){
+   if(o.stage==="Refund pending")pending++;
+   cases.push(["—",o.id,o.day,"—",ret,ret==="—"?o.stage:"—"]);
+  }
+  for(const r of o.refunds){
+   const state=label(r.status);
+   if(["Pending","Processing","Requested","Placed","Refund pending","Initiated"].includes(state))pending++;
+   if(["Paid","Processed","Completed","Refunded","Succeeded","Success"].includes(state))paid.push({...r,currency:o.currency});
+   cases.push([r.id,o.id,o.day,money(r.amount,o.currency),ret,state]);
+  }
+ }
+ const returns=numbers.get("Return requested");
+ text("kpi-orders",data.length);text("kpi-gmv",sum(data));
+ for(const stage of ["Confirmed","Dispatched","Delivered"])text("kpi-"+stage.toLowerCase(),numbers.get(stage));
+ text("kpi-returns",returns);text("kpi-refund-pending",pending);text("kpi-refunded",sum(paid));
+ text("return-summary",returns);text("refund-summary",pending);
+ const list=$("order-stage-list");list.replaceChildren();
+ for(const [stage,count] of numbers){
+  if(![...status.options].some(o=>o.value===stage))status.add(new Option(stage,stage));
+  const row=document.createElement("div"),title=document.createElement("div"),bar=document.createElement("progress");
+  title.style.cssText="display:flex;justify-content:space-between;font-size:12px";
+  const name=document.createElement("b");name.textContent=stage;title.append(name,String(count));
+  bar.style.cssText="width:100%;height:8px;accent-color:#1e563b";bar.max=data.length||1;bar.value=count;row.append(title,bar);list.append(row);
+ }
+ fill("dashboard-return-rows",cases);$("dashboard-return-empty").hidden=!!cases.length;
+ renderOrders();
+}
+function clear(){
+ last="";data=[];filtered=[];panel.querySelectorAll("#order-kpis strong,#return-summary,#refund-summary,#monitor-categories,#monitor-live,#monitor-drafts").forEach(e=>e.textContent="—");
+ $("order-stage-list").replaceChildren();fill("dashboard-return-rows",[]);$("dashboard-return-empty").hidden=true;renderOrders();
+}
+function stop(){clearTimeout(timer);version++;controller?.abort();}
+async function refresh(){
+ stop();if(!visible())return;
+ const n=version,d=dates();if(!d)return;
+ const key=d.from+" → "+d.to;
+ if(key!==range){range=key;clear();}
+ text("period-label",key);text("monitor-state","Updating…");
+ controller=new AbortController();const signal=controller.signal;
+ const request=controller,timeout=setTimeout(()=>request.abort(),25000);
+ try{
+  let after="",counts;const rows=[];
+  do{
+   const params=new URLSearchParams({...d,after});
+   const response=await window.KPMAuth.request("/api/commerce/monitor?"+params,{signal,cache:"no-store"});
+   if(response.status===401||response.status===403){if(n===version)clear();throw Error("Sign in again");}
+   if(!response.ok)throw Error();
+   const result=await response.json();
+   if(n!==version)return;
+   if(!after)counts=result.catalogue;
+   rows.push(...result.items);after=result.next;
+  }while(after);
+  if(!visible()||n!==version)return;
+  last=time();render(rows,counts);text("monitor-state","Updated "+last);
+ }catch(e){
+  if(n===version)text("monitor-state",e.message==="Sign in again"?e.message:last?"Update failed · Last updated "+last:"Data unavailable · Retrying");
+ }finally{
+  clearTimeout(timeout);
+  if(n===version&&visible())timer=setTimeout(refresh,60000);
+ }
+}
+function apply(){
+ if(period.value==="custom"){
+  const from=$("order-from").value,to=$("order-to").value;
+  if(!from||!to||from>to){text("monitor-state","Choose a valid start and end date.");return;}
+  applied={from,to};
+ }
+ refresh();
+}
+period.onchange=()=>{const custom=period.value==="custom";$("order-from").disabled=$("order-to").disabled=!custom;apply();};
+$("apply-order-period").onclick=apply;$("monitor-refresh").onclick=apply;
+$("dashboard-order-search").oninput=renderOrders;status.onchange=renderOrders;
+$("export-order-report").onclick=()=>{
+ if(!visible()||!filtered.length)return;
+ const rows=[["Order ID","Order date (IST)","Customer","Amount","Currency","Status","Tracking"],...filtered.map(o=>[o.id,o.day,o.customer,(o.amount/100).toFixed(2),o.currency,o.stage,o.tracking])];
+ const escape=value=>{const s=String(value);return '"'+(/^\s*[=+@-]/.test(s)?"'":"")+s.replaceAll('"','""')+'"';};
+ const csv=rows.map(r=>r.map(escape).join(",")).join("\r\n");
+ const link=document.createElement("a");link.download="KPM-orders-"+range.slice(0,10)+".csv";
+ link.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+let active=panel.classList.contains("active");
+new MutationObserver(()=>{const next=panel.classList.contains("active");if(next!==active){active=next;refresh();}}).observe(panel,{attributes:true,attributeFilter:["class"]});
+window.addEventListener("kpm-signed-in",refresh);
+window.addEventListener("kpm-signed-out",()=>{stop();$("dashboard-order-search").value="";status.value="";clear();text("monitor-state","Waiting for data");});
+document.addEventListener("visibilitychange",refresh);
+window.addEventListener("online",refresh);
+window.addEventListener("pageshow",e=>{if(e.persisted)refresh();});
+window.addEventListener("pagehide",stop);
+clear();period.onchange();
+})();

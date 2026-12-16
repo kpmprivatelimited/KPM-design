@@ -236,6 +236,34 @@ async function catalogue(req,db,a,path,h){
  }
 }
 
+async function monitor(db,a,url,h){
+ if(a.role!=="admin")return error("FORBIDDEN",403,h);
+ const param=k=>url.searchParams.get(k),from=param("from"),to=param("to"),after=param("after")||"";
+ const day=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+ if(!day(from)||!day(to)||from>to||after.length>160)return error("INVALID_PERIOD",400,h);
+ // Order dates are stored in UTC. The end of the IST reporting period is inclusive.
+ const rows=await db.prepare(`SELECT o.id,date(o.created_at,'+330 minutes') AS day,o.status,o.currency,o.total_minor AS amount,
+   coalesce(nullif(trim(ac.full_name),''),ac.username,'Unavailable') customer,
+   (SELECT json_group_array(json_object('tracking',s.tracking_number,'status',s.status))
+      FROM shipments s WHERE s.order_id=o.id) shipments,
+   (SELECT json_group_array(json_object('id',r.id,'amount',r.amount_minor,'status',r.status))
+      FROM payments p JOIN refunds r ON r.payment_id=p.id WHERE p.order_id=o.id) refunds
+   FROM orders o LEFT JOIN account_credentials ac ON ac.user_id=o.customer_id
+   WHERE o.id>? AND datetime(o.created_at)>=datetime(?,'-330 minutes')
+     AND datetime(o.created_at)<datetime(?,'+1 day','-330 minutes')
+   ORDER BY o.id LIMIT 201`).bind(after,from,to).all();
+ const items=rows.results.slice(0,200).map(x=>({...x,shipments:JSON.parse(x.shipments),refunds:JSON.parse(x.refunds)}));
+ let catalogue;
+ if(!after)catalogue=await db.prepare(`SELECT
+  (SELECT count(*) FROM categories WHERE is_active=1) categories,
+  (SELECT count(*) FROM products WHERE ownership_type='kpm' AND partner_id IS NULL AND status='draft') drafts,
+  (SELECT count(*) FROM products p LEFT JOIN categories c ON c.id=p.category_id
+   WHERE p.status='published' AND (p.category_id IS NULL OR c.is_active=1)
+   AND EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.is_active=1)
+   AND ((p.ownership_type='kpm' AND p.partner_id IS NULL) OR (p.ownership_type='partner'
+    AND EXISTS(SELECT 1 FROM partner_profiles pp WHERE pp.id=p.partner_id AND pp.approval_status='approved')))) live`).first();
+ return json({items,catalogue,next:rows.results.length>200?items.at(-1).id:null},200,h);
+}
 export async function handleCommerce(req,env,headers){
  // Release gate: staging code may be deployed without enabling real requests.
  if(env.COMMERCE_ENABLED!=="true"||env.AUTH_ENABLED!=="true"||!env.DB)return error("COMMERCE_UNAVAILABLE",503,headers);
@@ -248,6 +276,7 @@ export async function handleCommerce(req,env,headers){
  }
  const a=await actor(req,env);if(!a)return error("UNAUTHORIZED",401,headers);
  const url=new URL(req.url),p=url.pathname,m=req.method,db=env.DB;
+ if(p==="/api/commerce/monitor"&&m==="GET")return await monitor(db,a,url,headers);
  if(p.startsWith("/api/commerce/catalogue"))return await catalogue(req,db,a,p.slice("/api/commerce/catalogue".length),headers);
  if(p==="/api/commerce/inventory"&&m==="GET")return await listInventory(db,a,url,headers);
  if(p==="/api/commerce/inventory"&&m==="PATCH")return await adjust(req,db,a,headers);

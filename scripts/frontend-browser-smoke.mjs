@@ -15,7 +15,16 @@ const errors = [];
 const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
 const sessions = new Map();
 const apiBase=accountPrefix.split('/auth/')[0];
-let groups=[],listings=[];
+let groups=[],listings=[],monitorHits=0;
+await page.route(apiBase+'/commerce/monitor**',route=>{
+ const req=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization'};
+ if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+ if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
+ const query=new URL(req.url()).searchParams;
+ monitorHits++;
+ return route.fulfill({headers,json:{catalogue:{categories:groups.length,drafts:0,live:listings.length},next:null,
+ items:[{id:'monitor-'+monitorHits,day:query.get('to'),status:'accepted',amount:5000,currency:'INR',customer:'Example',shipments:[],refunds:[{id:'case',status:'pending',amount:500}]}]}});
+});
 await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':base},json:{data:[{id:'one',name:'Fresh Coconut',ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
 await page.route(apiBase+'/commerce/catalogue**',route=>{
  const req=route.request(),method=req.method(),path=new URL(req.url()).pathname;
@@ -185,9 +194,21 @@ try {
     throw new Error("Partner product workspace is not reachable.");
   }
 
+  await page.clock.install();
   await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
   if(await page.locator("#kpm-setup").count())throw Error("Public admin setup is still available");
   await signIn("admin");
+  await page.locator('button[data-tab="dashboard"]').click();
+  await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
+  if(await page.locator('#kpi-confirmed').textContent()!=='1'||await page.locator('#kpi-refund-pending').textContent()!=='1')throw Error('Incorrect dashboard data');
+  const beforeTick=monitorHits;
+  await page.clock.fastForward(61000);
+  await page.locator('#dashboard-order-rows').getByText('monitor-'+(beforeTick+1)).waitFor({timeout:5000});
+  await page.locator('#order-period').selectOption('month');
+  await page.locator('#dashboard-order-search').fill('absent');
+  await page.locator('#dashboard-order-empty').waitFor({timeout:5000});
+  await page.locator('#dashboard-order-search').fill('');
+  await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
   await page.locator('button[data-tab="users"]').click();
   await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
   if(await page.locator('#identity-admin-rows button').count())throw Error("Self deletion available");
@@ -295,6 +316,8 @@ try {
   // Ordinary administrators can view customers but cannot delete them.
   customers=[mockCustomer];
   await signIn("admin","ordinary-admin");
+  await page.locator('button[data-tab="dashboard"]').click();
+  await page.locator('#monitor-categories').getByText('1',{exact:true}).waitFor({timeout:5000});
   await page.locator('button[data-tab="products"]').click();
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
   await page.locator('button[data-tab="customers"]').click();

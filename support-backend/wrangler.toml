@@ -5,6 +5,7 @@ compatibility_date = "2026-12-01"
 [vars]
 ALLOWED_ORIGINS = "https://kpmprivatelimited.github.io"
 WELCOME_MESSAGE = "Welcome to KPM Private Limited. How can we assist you today?"
+KPM_AUTH_API_ORIGIN = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev"
 
 [[d1_databases]]
 binding = "DB"

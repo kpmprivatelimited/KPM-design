@@ -74,5 +74,13 @@ for(const page of [customer,admin]){
 }
 await admin.getByText('End call',{exact:true}).click();
 await customer.waitForFunction(()=>!document.querySelector('audio').srcObject);
+await customer.locator('.kpm-chat-close').click();
+await admin.getByText('Voice call',{exact:true}).click();
+await customer.getByText('Answer',{exact:true}).click();
+for(const page of [customer,admin]){
+ await page.waitForFunction(()=>{const a=document.querySelector('audio');return a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.readyState==='live'});
+}
+await customer.getByText('End call',{exact:true}).click();
+await admin.waitForFunction(()=>!document.querySelector('audio').srcObject);
 console.log('Two browser sessions exchanged messages and received simulated microphone audio');
 }finally{await browser.close()}

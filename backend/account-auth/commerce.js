@@ -24,8 +24,12 @@ export async function actor(req,env){
  if(env.STAFF_AUTH_ENABLED!=="true")return null;
  return db.prepare(`SELECT u.id,s.role,pp.id partner_id FROM commerce_staff_sessions s JOIN users u ON u.id=s.user_id
  LEFT JOIN partner_profiles pp ON pp.user_id=u.id AND pp.approval_status='approved'
- WHERE s.token_hash=? AND s.expires_at>? AND s.revoked_at IS NULL AND s.mfa_verified_at>? AND s.mfa_verified_at<=? AND u.status='active'
+ WHERE s.token_hash=? AND s.expires_at>? AND s.revoked_at IS NULL AND u.status='active'
+ AND ((s.mfa_verified_at>? AND s.mfa_verified_at<=?) OR
+ (s.role='partner' AND s.mfa_verified_at=0 AND s.expires_at<=?
+ AND EXISTS(SELECT 1 FROM account_credentials ac WHERE ac.user_id=u.id)
+ AND NOT EXISTS(SELECT 1 FROM account_email_tfa t WHERE t.user_id=u.id AND t.enabled=1)))
  AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code=s.role)
  AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code<>s.role)
- AND (s.role='admin' OR (s.role='partner' AND pp.id IS NOT NULL))`).bind(digest,time,time-12*3600,time).first();
+ AND (s.role='admin' OR (s.role='partner' AND pp.id IS NOT NULL))`).bind(digest,time,time-12*3600,time,time+3600).first();
 }

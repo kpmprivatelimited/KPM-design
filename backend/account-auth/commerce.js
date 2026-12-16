@@ -131,19 +131,68 @@ async function catalogue(req,db,a,path,h){
  const match=/^\/(categories|products)(?:\/([A-Za-z0-9_-]{1,100}))?$/.exec(path);
  if(!match)return error("NOT_FOUND",404,h);
  const [,kind,key]=match,cat=kind==="categories",id=key||crypto.randomUUID(),type=cat?"category":"product";
+ const editing=!!key&&m==="PATCH";
+ const current=()=>sql(`SELECT p.name,p.description,p.status,p.category_id category,v.id variant,v.sku,
+   v.attributes_json attrs,v.price_minor price,i.quantity stock
+   FROM products p JOIN product_variants v ON v.product_id=p.id JOIN inventory i ON i.variant_id=v.id
+   WHERE p.id=? AND p.ownership_type='kpm' AND p.partner_id IS NULL AND v.is_active=1
+   AND (SELECT count(*) FROM product_variants WHERE product_id=p.id)=1`,id).first();
+ if(!cat&&key&&m==="GET"){
+   const row=await current();
+   if(!row)return error("NOT_FOUND",404,h);
+   const meta=JSON.parse(row.attrs||"{}");
+   const photos=await sql("SELECT jpeg FROM kpm_product_photos WHERE product_id=? ORDER BY position",id).all();
+   return ok({id,name:row.name,description:row.description,status:row.status,category:row.category,sku:row.sku,
+     price:row.price,stock:row.stock,mrp:meta.mrpMinor??row.price,unit:meta.unit||"",brand:meta.brand||"",
+     revision:await hash(JSON.stringify(row)),photos:photos.results.map(x=>x.jpeg)});
+ }
  const b=m==="DELETE"?{}:await body(req,cat?8192:2100000);
  if(!b)return bad();
  try{
    let change;
-   if(!key&&m==="POST"){
+   if((!key&&m==="POST")||(editing&&b.active===undefined)){
      const name=clean(b.name,cat?60:120);
      if(!name)return bad();
      if(cat){
+       if(editing){
+         if(!clean(b.previousName,60))return bad();
+         const [updated]=await db.batch([
+           sql("UPDATE categories SET name=? WHERE id=? AND name=? AND NOT EXISTS(SELECT 1 FROM categories WHERE id<>? AND name=? COLLATE NOCASE) RETURNING id",name,id,b.previousName,id,name),
+           audit("category_edited",type,id)
+         ]);
+         return updated.results.length?ok({id,name}):error("CATEGORY_CONFLICT",409,h);
+       }
        change=sql("INSERT INTO categories(id,name) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM categories WHERE name=? COLLATE NOCASE) RETURNING id",id,name,name);
      }else{
-       if(!idOK(b.category)||!["draft","published"].includes(b.status)||!integer(b.price,1,1000000000)||!integer(b.mrp,b.price,1000000000)||!integer(b.stock,0,1000000)||!clean(b.description,2000))return bad();
+       if(!idOK(b.category)||!["draft","published",...(editing?["archived"]:[])].includes(b.status)||!integer(b.price,1,1000000000)||!integer(b.mrp,b.price,1000000000)||!integer(b.stock,0,1000000)||!clean(b.description,2000))return bad();
        const photos=b.photos||[];
        if(!Array.isArray(photos)||photos.length>6||photos.some(x=>typeof x!=="string"||x.length>320000||!/^\/9j\/[a-zA-Z0-9+/]+=*$/.test(x)))return bad();
+       if(editing){
+         const row=await current();
+         if(!row||b.revision!==await hash(JSON.stringify(row)))return error("STALE_PRODUCT",409,h);
+         const event=crypto.randomUUID(),guard="EXISTS(SELECT 1 FROM audit_logs WHERE id=?)";
+         const meta=JSON.parse(row.attrs||"{}");
+         const attrs=JSON.stringify({...meta,brand:clean(b.brand,100),unit:clean(b.unit,80),mrpMinor:b.mrp,
+           photos:b.photos===undefined?meta.photos||0:photos.length,revision:event});
+         const sku=clean(b.sku,60)||row.sku;
+         // All writes depend on one snapshot check in this transaction.
+         const [saved]=await db.batch([
+           sql(`INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id)
+             SELECT ?,?,'product_edited','product',p.id FROM products p JOIN product_variants v ON v.product_id=p.id
+             JOIN inventory i ON i.variant_id=v.id WHERE p.id=? AND p.ownership_type='kpm' AND p.partner_id IS NULL
+             AND p.status=? AND v.id=? AND v.attributes_json IS ? AND v.is_active=1 AND i.quantity=?
+             AND EXISTS(SELECT 1 FROM categories WHERE id=? AND (is_active=1 OR (?<>'published' AND id=p.category_id)))
+             RETURNING id`,event,a.id,id,row.status,row.variant,row.attrs,row.stock,b.category,b.status),
+           sql("UPDATE products SET name=?,description=?,category_id=?,status=? WHERE id=? AND "+guard,name,b.description.trim(),b.category,b.status,id,event),
+           sql("UPDATE product_variants SET sku=?,price_minor=?,attributes_json=? WHERE id=? AND "+guard,sku,b.price,attrs,row.variant,event),
+           sql("UPDATE inventory SET quantity=?,updated_at=CURRENT_TIMESTAMP WHERE variant_id=? AND "+guard,b.stock,row.variant,event),
+           ...(b.photos===undefined?[]:[
+             sql("DELETE FROM kpm_product_photos WHERE product_id=? AND "+guard,id,event),
+             ...photos.map((data,i)=>sql("INSERT INTO kpm_product_photos SELECT ?,?,? WHERE "+guard,id,i,data,event))
+           ])
+         ]);
+         return saved.results.length?ok({id,sku,status:b.status}):error("STALE_PRODUCT",409,h);
+       }
        const variant=crypto.randomUUID(),sku=clean(b.sku,60)||"KPM-"+variant.slice(0,12).toUpperCase();
        const attrs=JSON.stringify({brand:clean(b.brand,100),unit:clean(b.unit,80),mrpMinor:b.mrp,photos:photos.length});
        const result=await db.batch([

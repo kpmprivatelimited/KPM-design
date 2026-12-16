@@ -24,7 +24,13 @@ await page.route(apiBase+'/commerce/catalogue**',route=>{
  if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
  if(method==='POST'&&path.endsWith('/categories'))groups.push({name:req.postDataJSON().name,id:'group',active:1,used:0});
  if(method==='POST'&&path.endsWith('/products'))listings.push({...req.postDataJSON(),id:'item'});
- if(method==='PATCH')listings[0].status=req.postDataJSON().active?'published':'archived';
+ if(method==='GET'&&path.endsWith('/products/item'))return route.fulfill({headers,json:{...listings[0],revision:'demo'}});
+ if(method==='PATCH'){
+   const data=req.postDataJSON();
+   if(path.endsWith('/categories/group'))groups[0].name=data.name;
+   else if(data.revision)Object.assign(listings[0],data);
+   else listings[0].status=data.active?'published':'archived';
+ }
  if(method==='DELETE')listings=[];
  return route.fulfill({headers,json:{products:listings,categories:groups}});
 });
@@ -256,12 +262,24 @@ try {
   await page.locator('#cat-name').fill('Test group');
   await page.locator('#cat-form button').click();
   await page.locator('#cat-groups').getByText('Test group').waitFor({timeout:5000});
+  await page.locator('#cat-groups').getByRole('button',{name:'Edit'}).click();
+  await page.getByRole('textbox',{name:'Category name',exact:true}).fill('Renamed group');
+  await page.locator('#cat-groups').getByRole('button',{name:'Save'}).click();
+  await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
   await page.locator('#tab-products a').click();
   await page.locator('#name').fill('New listing',{timeout:5000});
   await page.locator('#category').selectOption('group',{timeout:5000});
   for(const [id,value] of Object.entries({price:'12.50',mrp:'15',stock:'5',description:'Example for testing'}))await page.locator('#'+id).fill(value);
   await page.getByRole('button',{name:'Publish product'}).click();
   await page.locator('#cat-items').getByText('Live',{exact:true}).waitFor({timeout:6000});
+  await page.locator('#cat-items').getByRole('button',{name:'Edit'}).click();
+  await page.getByRole('button',{name:'Save changes',exact:true}).waitFor({timeout:6000});
+  if(await page.locator('#name').inputValue()!=='New listing'||await page.locator('#price').inputValue()!=='12.50')throw Error('Product details missing');
+  await page.locator('#name').fill('Updated product');
+  await page.locator('#price').fill('13.25');
+  await page.getByRole('button',{name:'Save changes',exact:true}).click();
+  await page.locator('#cat-items').getByText('Updated product').waitFor({timeout:6000});
+  await page.locator('#cat-items').getByText('₹13.25').waitFor({timeout:5000});
   for(const [action,expected] of [['Remove','Removed'],['Publish','Live'],['Delete','No KPM products']]){
     page.once('dialog',d=>d.accept());
     await page.locator('#cat-items').getByRole('button',{name:action,exact:true}).click();
@@ -278,7 +296,7 @@ try {
   customers=[mockCustomer];
   await signIn("admin","ordinary-admin");
   await page.locator('button[data-tab="products"]').click();
-  await page.locator('#cat-groups').getByText('Test group').waitFor({timeout:5000});
+  await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
   await page.locator('button[data-tab="customers"]').click();
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
   if(await page.locator('.customer-delete-action').count())throw Error('Ordinary admin has customer delete action');

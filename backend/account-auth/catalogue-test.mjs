@@ -31,13 +31,27 @@ for(const [i,user] of ['super','admin','customer','partner'].entries()){
   const r=await handleCommerce(new Request('https://test.invalid/api/commerce/catalogue'+path,{method,headers:{Authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(data)}),env,{});
   const result=await r.json();assert.equal(r.status,status,method+' '+path+' '+JSON.stringify(result));return result;
  }
- if(i>1){await call('POST','/categories',{name:'denied'},403);await call('DELETE','/products/abc',undefined,403);continue;}
+ if(i>1){await call('PATCH','/products/item',{name:'blocked'},403);await call('GET','/products/item',undefined,403);await call('POST','/categories',{name:'denied'},403);await call('DELETE','/products/abc',undefined,403);continue;}
  const c=(await call('POST','/categories',{name:'Test'},201)).id;
  await call('POST','/categories',{name:'TEST'},409);
  const record={category:c,name:'Example',description:'Listing',status:'published',price:1200,mrp:1400,stock:8,sku:'UNIQUE',photos:['/9j/2Q==']};
  const p=(await call('POST','/products',record,201)).id;
  await call('POST','/products',record,409);
  const data=await call('GET','');assert.equal(data.products.length,1);assert.equal(data.products[0].status,'published');
+ const item='/products/'+p,group='/categories/'+c;
+ await call('PATCH',group,{name:'Updated',previousName:'Test'});
+ await call('PATCH',group,{name:'Overwritten',previousName:'Test'},409);
+ assert.equal((await call('GET','')).categories[0].name,'Updated');
+ const before=await call('GET',item);
+ const edit={...before,name:'Updated listing',price:1300,unit:'500 g',photos:undefined};
+ await call('PATCH',item,edit);
+ await call('PATCH',item,edit,409);
+ const after=await call('GET',item);
+ assert.equal(after.name,edit.name);assert.equal(after.price,1300);assert.equal(after.unit,'500 g');
+ assert.deepEqual(after.photos,record.photos);assert.equal(after.status,'published');
+ await call('PATCH',item,{...after,photos:[],status:'draft'});
+ const draft=await call('GET',item);assert.equal(draft.photos.length,0);assert.equal(draft.status,'draft');
+ await call('PATCH',item,{...draft,status:'published',photos:record.photos});
  await call('PATCH','/categories/'+c,{active:false},409);
  await call('DELETE','/categories/'+c,undefined,409);
  await call('PATCH','/products/'+p,{active:false});

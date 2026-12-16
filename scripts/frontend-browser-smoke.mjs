@@ -14,13 +14,25 @@ const errors = [];
 // Test-only API interception: no live account, password or email is used.
 const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
 const sessions = new Map();
+const admins=[{id:"root",username:"owner",name:"Owner",email:"owner@example.test",status:"active",self:true}];
 let pendingRole = null;
 const applicant={id:'12345678-1234-4000-8000-000000000000',name:'Test seller',full_name:'Test Partner',username:'test-seller',email:'seller@example.test',status:'submitted'};
 await page.route(accountPrefix + "**", async route => {
   const req = route.request(), path = req.url().slice(accountPrefix.length);
-  const headers = {"access-control-allow-origin":base,"access-control-allow-methods":"GET, POST, PATCH, OPTIONS","access-control-allow-headers":"content-type, authorization"};
+  const headers = {"access-control-allow-origin":base,"access-control-allow-methods":"GET, POST, PATCH, DELETE, OPTIONS","access-control-allow-headers":"content-type, authorization"};
   const json = (status, body) => route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+  if(path.startsWith("admins")){
+    if(sessions.get((req.headers().authorization||"").slice(7))?.role!=="admin")return json(403,{});
+    if(req.method()==="GET")return json(200,{data:admins});
+    if(req.method()==="POST"){
+      const {username,email,name}=req.postDataJSON();
+      admins.push({id:"test-id",username,email,name,status:"pending"});
+      return json(201,{code:"d".repeat(64)});
+    }
+    if(req.method()==="DELETE"&&path==="admins/test-id"){admins.pop();return json(200,{ok:true});}
+    return json(400,{});
+  }
   if(path.startsWith("partners")){
     if(sessions.get((req.headers().authorization||"").slice(7))?.role!=="admin")return json(403,{});
     if(path.startsWith("partners?view=all")&&req.method()==="GET")return json(200,{data:[applicant]});
@@ -123,7 +135,25 @@ try {
   }
 
   await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
+  if(await page.locator("#kpm-setup").count())throw Error("Public admin setup is still available");
   await signIn("admin");
+  await page.locator('button[data-tab="users"]').click();
+  await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
+  if(await page.locator('#identity-admin-rows button').count())throw Error("Self deletion available");
+  await page.locator('#new-account-name').fill('Demo Admin');
+  await page.locator('#new-account-email').fill('demo@example.test');
+  await page.locator('#admin-username').fill('testmanager');
+  await page.locator('#create-identity-account').click();
+  await page.locator('#admin-confirm-password').fill('Test-only-password-123');
+  await page.locator('#admin-submit').click();
+  await page.locator('#admin-link').waitFor({timeout:5000});
+  if(!(await page.locator('#admin-link').inputValue()).includes('#invite='))throw Error('Missing invite link');
+  await page.locator('#identity-admin-rows').getByText('Delete admin').click({timeout:5000});
+  await page.locator('#admin-confirm-password').fill('Test-only-password-123');
+  await page.locator('#admin-submit').click();
+  await page.locator('#identity-admin-rows').getByText('testmanager').waitFor({state:'detached',timeout:5000});
+  await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
+  if(admins.length!==1)throw Error("Unexpected admin count");
   if(await page.locator(".kpm-account-controls").count())throw Error("Floating account bar remains");
   await page.locator("header .kpm-header-logout").waitFor();
   await page.locator('button[data-tab="partners"]').click();

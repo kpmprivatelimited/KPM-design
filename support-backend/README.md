@@ -11,10 +11,10 @@ This is a deployment foundation, not a live service. It does not change the stor
 1. Create a Cloudflare D1 database named kpm-support.
 2. Replace the placeholder database_id in wrangler.toml with its real ID.
 3. Apply the schema: wrangler d1 execute kpm-support --remote --file=./schema.sql
-4. Set SUPPORT_JWT_SECRET using wrangler secret put SUPPORT_JWT_SECRET.
+4. The Worker is configured to verify existing KPM portal sessions by calling the current account API endpoint /api/auth/account/me. Confirm that endpoint is available from the Worker and returns user.id, user.role and user details. The configured origin is the one currently used by assets/kpm-login.js; change it if KPM authentication is moved to another host.
 5. Configure ALLOWED_ORIGINS with the exact KPM storefront, customer, partner and admin portal origins.
 6. Deploy from this directory using wrangler deploy and verify /health.
-7. Integrate the portals with the API only after adapting the existing KPM login/session system to issue short-lived HS256 JWTs containing sub, role and exp. Never trust a role sent in request JSON.
+7. Connect the portal UI to this API using the existing role-specific session token from sessionStorage (kpm-account-session-customer, kpm-account-session-partner or kpm-account-session-admin). Never trust a role sent in request JSON. If account API introspection is unavailable, configure SUPPORT_JWT_SECRET and issue short-lived HS256 tokens containing sub, role and exp.
 
 ## Endpoints
 - GET /health

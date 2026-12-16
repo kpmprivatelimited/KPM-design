@@ -1,6 +1,7 @@
 // Additive username/password + email OTP authentication for the original KPM portals.
 import { scryptSync, timingSafeEqual } from 'node:crypto';
 import { actor } from './commerce.js';
+import { handleLoginMonitor, manageMonitorAccess, recordLogin, recordLogout, isLoginBlocked, purgeMonitor } from './login-monitor.js';
 
 const enc = new TextEncoder();
 const now = () => Math.floor(Date.now()/1000);
@@ -410,9 +411,31 @@ export async function handleAccount(req,env,h,helpers){
   const path=new URL(req.url).pathname,m=req.method;
   try{
     const match=/^\/api\/auth\/account\/(login|signup|reset|setup)\/(request|verify)$/.exec(path);
-    if(match&&m==='POST')return match[2]==='request'?await requestCode(req,env,h,helpers,match[1]):await verifyCode(req,env,h,helpers,match[1]);
+    if(match&&m==='POST'){
+      if(match[1]!=='login')return match[2]==='request'?await requestCode(req,env,h,helpers,match[1]):await verifyCode(req,env,h,helpers,match[1]);
+      const details=await helpers.body(req.clone()),verify=match[2]==='verify';
+      let d=details,method='password';
+      if(verify&&idOK(details?.challengeId)){
+        const challenge=await env.DB.prepare("SELECT c.user_id,c.role,c.username,c.otp_mac,EXISTS(SELECT 1 FROM staff_credentials sc WHERE sc.user_id=c.user_id AND sc.seed_cipher IS NOT NULL) app FROM account_challenges c WHERE c.id=? AND c.operation='login'").bind(details.challengeId).first();
+        if(challenge){d={role:challenge.role,username:challenge.username,id:challenge.user_id};method=challenge.otp_mac==='app-only'?'authenticator':challenge.app?'email + authenticator':'email OTP';}
+      }
+      if(await isLoginBlocked(env.DB,req)){
+        const owner=verify?d?.id&&await isSuperAdmin(env.DB,d.id,d.role):d?.role==='admin'&&normalizeUsername(d.username)&&await env.DB.prepare('SELECT 1 FROM account_super_admin sa JOIN account_credentials c ON c.user_id=sa.user_id WHERE c.username=?').bind(normalizeUsername(d.username)).first();
+        if(!owner){const denied=response(h,{error:'LOGIN_RESTRICTED'},403);await recordLogin(env.DB,req,denied,method,verify,d);return denied;}
+      }
+      const result=verify?await verifyCode(req,env,h,helpers,match[1]):await requestCode(req,env,h,helpers,match[1]);
+      await recordLogin(env.DB,req,result,method,verify,d);
+      return result;
+    }
     const a=await actor(req,env);
     if(!a)return invalid(h);
+    if(path==='/api/auth/account/login-monitor'||path.startsWith('/api/auth/account/login-monitor/'))return await handleLoginMonitor(req,env.DB,h,a,helpers);
+    const permissionPath=/^\/api\/auth\/account\/admins\/([a-f0-9-]{36})\/login-monitor$/.exec(path);
+    if(permissionPath)return await manageMonitorAccess(req,env.DB,h,a,helpers,permissionPath[1],async password=>{
+      const cfg=helpers.configuration(env);if(!cfg||!validPassword(password)||!await rate(env.DB,cfg,req,'monitor-access:'+a.id,10))return false;
+      const row=await env.DB.prepare('SELECT c.password_hash FROM account_credentials c JOIN commerce_staff_sessions s ON s.user_id=c.user_id WHERE c.user_id=? AND s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND s.mfa_verified_at>?').bind(a.id,await digest(helpers.bearer(req)),now(),now()-43200).first();
+      return !!row&&await verifyPassword(password,cfg.secret,row.password_hash);
+    });
     if(path==='/api/auth/account/customers'||path.startsWith('/api/auth/account/customers/'))return await manageCustomers(req,env,h,a,helpers,path);
     if(path==='/api/auth/account/admins'||path.startsWith('/api/auth/account/admins/'))return await manageAdmins(req,env,h,a,helpers,path);
     if(path==='/api/auth/account/tfa'||path.startsWith('/api/auth/account/tfa/'))return await security(req,env,h,helpers,a,path);
@@ -423,6 +446,7 @@ export async function handleAccount(req,env,h,helpers){
     }
     if(path==='/api/auth/account/logout'&&m==='POST'){
       const hash=await digest(helpers.bearer(req));const table=a.role==='customer'?'auth_sessions':'commerce_staff_sessions';
+      await recordLogout(req,env.DB,a);
       await env.DB.prepare(`UPDATE ${table} SET revoked_at=? WHERE token_hash=? AND user_id=? AND revoked_at IS NULL`).bind(now(),hash,a.id).run();return response(h,{ok:true});
     }
     if(path.startsWith('/api/auth/account/partners'))return await adminPartners(req,env,h,path,a,helpers);
@@ -431,5 +455,6 @@ export async function handleAccount(req,env,h,helpers){
 }
 export async function purgeAccounts(env){
   if(!env.DB)return;
+  try{await purgeMonitor(env.DB)}catch{}
   await env.DB.batch([env.DB.prepare('DELETE FROM account_factor_requests WHERE expires<=?').bind(now()),env.DB.prepare('DELETE FROM account_tfa_changes WHERE expires_at<=?').bind(now()),env.DB.prepare('DELETE FROM account_rate WHERE created_at<=?').bind(now()-900),env.DB.prepare('DELETE FROM account_challenges WHERE expires_at<=?').bind(now())]);
 }

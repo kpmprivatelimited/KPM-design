@@ -406,6 +406,26 @@ async function adminPartners(req,env,h,path,user,helpers){
   const row=await env.DB.prepare("UPDATE partner_profiles SET approval_status=?,reviewed_by=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND approval_status IN ('submitted','under_review') RETURNING id").bind(b.decision==='documents_required'?'under_review':b.decision,user.id,note,match[1]).first();
   return row?response(h,{ok:true}):response(h,{error:'NOT_FOUND_OR_REVIEWED'},409);
 }
+// The customer profile always belongs to the authenticated account, not a client-supplied ID.
+async function customerProfile(req,env,h,helpers,a){
+  if(a.role!=='customer')return response(h,{error:'FORBIDDEN'},403);
+  const db=env.DB;
+  if(req.method==='PATCH'){
+    const b=await helpers.body(req),name=typeof b?.name==='string'?b.name.trim():'';
+    if(!name||name.length>100||/[\u0000-\u001f\u007f]/.test(name)||Object.keys(b||{}).some(key=>key!=='name'))
+      return response(h,{error:'INVALID_FIELDS',message:'Enter a full name of up to 100 characters. Login identity fields cannot be changed here.'},400);
+    const tokenHash=await digest(helpers.bearer(req));
+    const updated=await db.prepare(`UPDATE account_credentials SET full_name=? WHERE user_id=?
+      AND EXISTS(SELECT 1 FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.user_id=account_credentials.user_id
+      AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active') RETURNING user_id`).bind(name,a.id,tokenHash,now()).first();
+    if(!updated)return invalid(h);
+  }else if(req.method!=='GET')return response(h,{error:'METHOD_NOT_ALLOWED'},405);
+  const row=await db.prepare(`SELECT u.id,u.email,u.phone,u.status,c.username,c.full_name AS name,
+    EXISTS(SELECT 1 FROM account_verified_email v WHERE v.user_id=u.id AND v.email=u.email) AS email_verified
+    FROM account_credentials c JOIN users u ON u.id=c.user_id WHERE c.user_id=? AND u.status='active'`).bind(a.id).first();
+  if(!row)return invalid(h);
+  return response(h,{profile:{id:row.id,username:row.username,name:row.name,email:row.email||null,phone:row.phone||null,status:row.status,emailVerified:!!row.email_verified}});
+}
 export async function handleAccount(req,env,h,helpers){
   if(env.AUTH_ENABLED!=='true'||!env.DB)return unavailable(h);
   const path=new URL(req.url).pathname,m=req.method;
@@ -439,6 +459,7 @@ export async function handleAccount(req,env,h,helpers){
     if(path==='/api/auth/account/customers'||path.startsWith('/api/auth/account/customers/'))return await manageCustomers(req,env,h,a,helpers,path);
     if(path==='/api/auth/account/admins'||path.startsWith('/api/auth/account/admins/'))return await manageAdmins(req,env,h,a,helpers,path);
     if(path==='/api/auth/account/tfa'||path.startsWith('/api/auth/account/tfa/'))return await security(req,env,h,helpers,a,path);
+    if(path==='/api/auth/account/profile')return await customerProfile(req,env,h,helpers,a);
     if(path==='/api/auth/account/me'&&m==='GET'){
       const c=await env.DB.prepare('SELECT username,full_name FROM account_credentials WHERE user_id=?').bind(a.id).first();
       if(!c)return invalid(h);

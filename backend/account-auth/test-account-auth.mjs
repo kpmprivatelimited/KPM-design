@@ -64,6 +64,16 @@ async function direct(account){
 }
 let login=await direct(signup);
 expect(await req('me',undefined,'GET',login.data.token),200);
+expect(await req('profile',undefined,'GET'),401);
+const profile=(await req('profile',undefined,'GET',login.data.token));expect(profile,200);
+assert.equal(profile.data.profile.name,signup.name);assert.equal(profile.data.profile.username,signup.username);assert.equal(profile.data.profile.email,signup.email);assert.equal(profile.data.profile.emailVerified,true);assert.equal(profile.data.profile.phone,null);assert.equal(profile.data.profile.status,'active');
+assert.deepEqual(Object.keys(profile.data.profile).sort(),['id','name','username','email','phone','status','emailVerified'].sort());
+expect(await req('profile',{name:'',email:'other@example.test'},'PATCH',login.data.token),400);
+expect(await req('profile',{name:'Renamed Customer',id:'test-admin'},'PATCH',login.data.token),400);
+let changedProfile=await req('profile',{name:'Renamed Customer'},'PATCH',login.data.token);expect(changedProfile,200);assert.equal(changedProfile.data.profile.name,'Renamed Customer');
+assert.equal((await req('profile',undefined,'GET',login.data.token)).data.profile.name,'Renamed Customer');
+assert.equal((await req('me',undefined,'GET',login.data.token)).data.user.name,'Renamed Customer');
+
 expect(await req('partners',undefined,'GET',login.data.token),403);
 expect(await req('logout',{},'POST',login.data.token),200);
 expect(await req('me',undefined,'GET',login.data.token),401);
@@ -77,7 +87,7 @@ expect(await req('setup/request',admin),403);
 sqlite.prepare('INSERT INTO account_credentials VALUES(?,?,?,?,?)').run('test-admin',admin.username,admin.name,await passwordHash(password,helpers.configuration().secret),1);
 sqlite.exec(readFileSync(new URL('./account-auth.sql',import.meta.url),'utf8'));
 r=await req('login/request',{role:'admin',username:admin.username,password});expect(r,202);
-const adminLogin=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(adminLogin,200);assert.equal(adminLogin.data.user.superAdmin,true);assert.equal((await req('me',undefined,'GET',adminLogin.data.token)).data.user.superAdmin,true);
+const adminLogin=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(adminLogin,200);assert.equal(adminLogin.data.user.superAdmin,true);expect(await req('profile',undefined,'GET',adminLogin.data.token),403);expect(await req('profile',{name:'Other'},'PATCH',adminLogin.data.token),403);assert.equal((await req('me',undefined,'GET',adminLogin.data.token)).data.user.superAdmin,true);
 r=await req('partners',undefined,'GET',adminLogin.data.token);expect(r,200);assert.equal(r.data.data.length,1);
 const reviewPath='partners/'+r.data.data[0].id;
 expect(await req(reviewPath,{decision:'rejected'},'PATCH',adminLogin.data.token),400);
@@ -92,7 +102,7 @@ sqlite.exec('DELETE FROM account_rate');
 const firstPartner=await direct(partner);
 await change(firstPartner.data.token,true);
 r=await req('login/request',{role:'partner',username:partner.username,password,tfa:false});expect(r,202);
-const partnerLogin=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(partnerLogin,200);
+const partnerLogin=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(partnerLogin,200);expect(await req('profile',undefined,'GET',partnerLogin.data.token),403);
 expect(await req('partners',undefined,'GET',partnerLogin.data.token),403);
 await change(partnerLogin.data.token,false);
 await direct(partner);

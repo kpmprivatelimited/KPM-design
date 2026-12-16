@@ -417,7 +417,7 @@ export async function handleAccount(req,env,h,helpers){
       let d=details,method='password';
       if(verify&&idOK(details?.challengeId)){
         const challenge=await env.DB.prepare("SELECT c.user_id,c.role,c.username,c.otp_mac,EXISTS(SELECT 1 FROM staff_credentials sc WHERE sc.user_id=c.user_id AND sc.seed_cipher IS NOT NULL) app FROM account_challenges c WHERE c.id=? AND c.operation='login'").bind(details.challengeId).first();
-        if(challenge){d={role:challenge.role,username:challenge.username,id:challenge.user_id,deviceId:details?.deviceId};method=challenge.otp_mac==='app-only'?'authenticator':challenge.app?'email + authenticator':'email OTP';}
+        if(challenge){d={role:challenge.role,username:challenge.username,id:challenge.user_id,deviceModel:details?.deviceModel,hostname:details?.hostname};method=challenge.otp_mac==='app-only'?'authenticator':challenge.app?'email + authenticator':'email OTP';}
       }
       if(await isLoginBlocked(env.DB,req)){
         const owner=verify?d?.id&&await isSuperAdmin(env.DB,d.id,d.role):d?.role==='admin'&&normalizeUsername(d.username)&&await env.DB.prepare('SELECT 1 FROM account_super_admin sa JOIN account_credentials c ON c.user_id=sa.user_id WHERE c.username=?').bind(normalizeUsername(d.username)).first();

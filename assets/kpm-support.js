@@ -199,9 +199,19 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     async function connect(outgoing){
       const currentCall=call;
-      if(!call || call.pc)return;
+      if(!call || call.pc || call.connecting)return;
+      call.connecting=true;
       try{
-        const pc=call.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});
+        const iceServers=[{urls:'stun:stun.cloudflare.com:3478'}];
+        try{
+          const config=await api(endpoint()+'ice-servers','POST',{});
+          iceServers.push(...config.iceServers);
+        }catch{
+          if(call!==currentCall)return;
+          note.textContent='Relay unavailable. Trying a direct call.';
+        }
+        if(call!==currentCall)return;
+        const pc=call.pc=new RTCPeerConnection({iceServers});
         controls();
         const stream=await navigator.mediaDevices.getUserMedia({audio:true});
         if(call!==currentCall){stream.getTracks().forEach(t=>t.stop());return}

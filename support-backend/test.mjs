@@ -67,6 +67,22 @@ const voice=await call("a","calls","POST",{conversationId:a},201);
 const cp="calls/"+voice.id+"/";
 await call("b",cp+"signal","GET",undefined,403);
 await call("d",cp+"recording-consent","POST",{consent:true},403);
+env.TURN_CONFIG=JSON.stringify({id:"test-key",token:"server-only"});
+const accountFetch=globalThis.fetch;
+globalThis.fetch=async(url,options)=>{
+ if(!url.startsWith("https://rtc.live.cloudflare.com/"))return accountFetch(url,options);
+ assert.equal(options.headers.Authorization,"Bearer server-only");
+ assert.equal(JSON.parse(options.body).ttl,7500);
+ return Response.json({iceServers:[{urls:["turn:turn.cloudflare.com:3478?transport=udp","turns:turn.cloudflare.com:443?transport=tcp","turn:other.example:3478"],username:"limited",credential:"short-lived"}]});
+};
+await call("b",cp+"ice-servers","POST",{},403);
+await call("d",cp+"ice-servers","POST",{},403);
+for(const actor of ["a","c"]){
+ const ice=await call(actor,cp+"ice-servers","POST",{});
+ assert.equal(ice.iceServers[0].urls.length,2);
+ assert(!JSON.stringify(ice).includes("server-only"));
+ await call(actor,cp+"ice-servers","POST",{},429);
+}
 await call("a",cp+"signal","POST",{type:"offer",data:{sdp:"test"}},201);
 assert.equal((await call("c",cp+"signal")).events.length,1);
 await call("c",cp+"status","POST",{status:"accepted"});

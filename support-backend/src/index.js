@@ -73,7 +73,7 @@ async function handle(req,env) {
     const incoming=await sql("SELECT k.id,k.conversation_id,k.caller_id,k.callee_id,k.status FROM support_calls k JOIN support_conversations c ON c.id=k.conversation_id WHERE k.callee_id=? AND k.status='ringing' AND k.started_at>datetime('now','-1 minute') AND "+party+" ORDER BY k.rowid DESC LIMIT 1",uid,uid,...(admin?[]:[role])).first();
     return json({call:incoming||null});
   }
-  const callPath=path.match(/^\/api\/support\/calls\/([\w-]+)\/(signal|recording-consent|status)$/);
+  const callPath=path.match(/^\/api\/support\/calls\/([\w-]+)\/(signal|recording-consent|status|ice-servers)$/);
   if(path==="/api/support/calls" || callPath){
     const call=callPath?await sql("SELECT * FROM support_calls WHERE id=?",callPath[1]).first():null;
     const cid=callPath?call?.conversation_id:method==="GET"?new URL(req.url).searchParams.get("conversationId"):b.conversationId;
@@ -84,7 +84,7 @@ async function handle(req,env) {
     if(!peer)return fail(409,"Assign an agent before calling");
     if(!admin&&!await sql("SELECT 1 FROM support_users u LEFT JOIN support_access a ON a.user_id=u.id WHERE u.id=? AND (u.portal_role='super_admin' OR (u.portal_role='admin' AND a.enabled=1))",peer).first())return fail(409,"Agent unavailable");
     await sql("UPDATE support_calls SET status=CASE WHEN status='ringing' THEN 'missed' ELSE 'ended' END,ended_at=CURRENT_TIMESTAMP WHERE conversation_id=? AND ((status='ringing' AND started_at<datetime('now','-1 minute')) OR (status='accepted' AND started_at<datetime('now','-2 hours')))",cid).run();
-    await sql("DELETE FROM support_call_events WHERE created_at<datetime('now','-5 minutes')").run();
+    await sql("DELETE FROM support_call_events WHERE (event_type!='turn' AND created_at<datetime('now','-5 minutes')) OR created_at<datetime('now','-3 hours')").run();
     if(callPath && !await sql("SELECT 1 FROM support_calls WHERE id=? AND status IN ('ringing','accepted')",call.id).first())return fail(409,"Call ended");
     if(!callPath){
       if(method==="GET")return json({call:await sql("SELECT id,status,caller_id,callee_id,call_type FROM support_calls WHERE conversation_id=? AND status IN ('ringing','accepted') AND ((caller_id=? AND callee_id=?) OR (callee_id=? AND caller_id=?)) ORDER BY rowid DESC LIMIT 1",cid,uid,peer,uid,peer).first()||null});
@@ -97,6 +97,34 @@ async function handle(req,env) {
     const caller=call.caller_id===uid;
     if(!(caller && call.callee_id===peer || call.callee_id===uid && call.caller_id===peer))return denied();
     if(!["ringing","accepted"].includes(call.status))return fail(409,"Call ended");
+    if(callPath[2]==="ice-servers" && method==="POST"){
+      if(!env.TURN_CONFIG)return fail(503,"Relay unavailable");
+      const {id:key,token}=JSON.parse(env.TURN_CONFIG);
+      if(!key||!token)return fail(503,"Relay unavailable");
+      // Reserve one issuance per participant. Never persist the ICE credentials.
+      const reservation=id();
+      const issued=await sql("INSERT INTO support_call_events(id,call_id,actor_id,event_type) SELECT ?,?,?,'turn' WHERE NOT EXISTS (SELECT 1 FROM support_call_events WHERE call_id=? AND actor_id=? AND event_type='turn')",reservation,call.id,uid,call.id,uid).run();
+      if(!issued.meta.changes)return fail(429,"Relay already requested");
+      try{
+        const response=await fetch("https://rtc.live.cloudflare.com/v1/turn/keys/"+encodeURIComponent(key)+"/credentials/generate-ice-servers",{
+          method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
+          headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+          body:JSON.stringify({ttl:7500})
+        });
+        if(!response.ok)throw Error();
+        const {iceServers}=await response.json();
+        const servers=[];
+        for(const entry of iceServers){
+          const urls=[entry.urls].flat().filter(url=>/^turns?:turn[.]cloudflare[.]com:(3478|5349|443|80)[?]transport=(udp|tcp)$/.test(url));
+          if(urls.length&&entry.username&&entry.credential)servers.push({urls,username:entry.username,credential:entry.credential});
+        }
+        if(!servers.length)throw Error();
+        return json({iceServers:servers});
+      }catch{
+        await sql("DELETE FROM support_call_events WHERE id=?",reservation).run();
+        return fail(503,"Relay unavailable");
+      }
+    }
     if(callPath[2]==="status" && method==="POST"){
       const status=b.status;
       if(!["accepted","declined","ended","failed"].includes(status) || (["accepted","declined"].includes(status) && (caller || call.status!=="ringing")))return denied();
@@ -117,7 +145,7 @@ async function handle(req,env) {
       if(method==="GET"){
         const cursor=Number(new URL(req.url).searchParams.get("after")||0);
         if(!Number.isSafeInteger(cursor)||cursor<0)return fail(400,"Invalid cursor");
-        const events=await sql("SELECT rowid seq,event_type,details_json FROM support_call_events WHERE call_id=? AND actor_id=? AND rowid>? AND created_at>datetime('now','-5 minutes') ORDER BY rowid LIMIT 100",call.id,peer,cursor).all();
+        const events=await sql("SELECT rowid seq,event_type,details_json FROM support_call_events WHERE call_id=? AND actor_id=? AND event_type IN ('offer','answer','ice') AND rowid>? AND created_at>datetime('now','-5 minutes') ORDER BY rowid LIMIT 100",call.id,peer,cursor).all();
         return json({events:events.results,status:call.status});
       }
       if(method!=="POST" || !["offer","answer","ice"].includes(b.type) || b.type==="offer"&&!caller || b.type==="answer"&&(caller||call.status!=="accepted") || !b.data)return denied();

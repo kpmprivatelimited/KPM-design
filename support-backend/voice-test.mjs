@@ -19,8 +19,13 @@ const DB={
 };
 const origin="https://portal.example";
 const env={DB,ALLOWED_ORIGINS:origin,KPM_AUTH_API_ORIGIN:"https://auth.example"};
+const relay=process.env.TEST_RELAY;
+if(relay)env.TURN_CONFIG=JSON.stringify({id:"test",token:"fixture"});
 const users={a:"customer",b:"partner",c:"admin",d:"admin",e:"customer"};
 globalThis.fetch=async(url,{headers})=>{
+  if(relay && url.startsWith("https://rtc.live.cloudflare.com/")){
+    return Response.json({iceServers:[{urls:["turn:turn.cloudflare.com:3478?transport=udp"],username:"runner",credential:process.env.TEST_PASSWORD}]});
+  }
   assert.equal(url,"https://auth.example/api/auth/account/me");
   const id=headers.authorization.at(-1);
   return Response.json({user:{id,role:users[id],superAdmin:id==="d"}});
@@ -33,8 +38,19 @@ try{
 async function open(id){
   const role=users[id];
   const page=await browser.newPage({permissions:['microphone']});
-  page.setDefaultTimeout(25000);
+  page.setDefaultTimeout(35000);
   page.on("pageerror",e=>console.error(e.message));
+  if(relay)await page.addInitScript(ip=>{
+    const Peer=window.RTCPeerConnection;
+    window.RTCPeerConnection=class extends Peer{
+      constructor(config){
+        const servers=config.iceServers.filter(s=>s.username).map(s=>({...s,urls:s.urls.map(url=>url.replace('turn.cloudflare.com',ip))}));
+        if(!servers.length)throw Error('TURN credentials missing');
+        super({iceServers:servers,iceTransportPolicy:'relay'});
+        window.testPeer=this;
+      }
+    };
+  },relay);
   await page.route('**/*',async route=>{
     const request=route.request();
     if(request.isNavigationRequest()){
@@ -71,6 +87,11 @@ await customer.getByText('Voice call',{exact:true}).click();
 await admin.getByText('Answer',{exact:true}).click();
 for(const page of [customer,admin]){
  await page.waitForFunction(()=>{const a=document.querySelector('audio');return a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.readyState==='live'});
+ if(relay)await page.waitForFunction(async()=>{
+   const stats=await window.testPeer.getStats();
+   const pair=Array.from(stats.values()).find(s=>s.type==='candidate-pair'&&s.nominated&&s.state==='succeeded'&&s.bytesReceived>0&&s.bytesSent>0);
+   return pair && stats.get(pair.localCandidateId)?.candidateType==='relay';
+ });
 }
 await admin.getByText('End call',{exact:true}).click();
 await customer.waitForFunction(()=>!document.querySelector('audio').srcObject);
@@ -79,8 +100,14 @@ await admin.getByText('Voice call',{exact:true}).click();
 await customer.getByText('Answer',{exact:true}).click();
 for(const page of [customer,admin]){
  await page.waitForFunction(()=>{const a=document.querySelector('audio');return a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.readyState==='live'});
+ if(relay)await page.waitForFunction(async()=>{
+   const stats=await window.testPeer.getStats();
+   const pair=Array.from(stats.values()).find(s=>s.type==='candidate-pair'&&s.nominated&&s.state==='succeeded'&&s.bytesReceived>0&&s.bytesSent>0);
+   return pair && stats.get(pair.localCandidateId)?.candidateType==='relay';
+ });
 }
 await customer.getByText('End call',{exact:true}).click();
 await admin.waitForFunction(()=>!document.querySelector('audio').srcObject);
+if(relay)console.log('Relay-only audio verified in both dialing directions using selected ICE pair statistics');
 console.log('Two browser sessions exchanged messages and received simulated microphone audio');
 }finally{await browser.close()}

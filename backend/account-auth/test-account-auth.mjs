@@ -44,8 +44,21 @@ expect(await req('signup/verify',{challengeId,code}),401);
 assert.equal(sqlite.prepare('SELECT count(*) count FROM account_credentials').get().count,1);
 assert.ok(!sqlite.prepare('SELECT password_hash FROM account_credentials').get().password_hash.includes(password));
 expect(await req('login/request',{role:'customer',username:signup.username,password:'Wrong-password-123'}),401);
-r=await req('login/request',{role:'customer',username:signup.username,password});expect(r,202);
-let login=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(login,200);assert.equal(login.data.user.role,'customer');
+async function change(token,enabled){
+ const x=await req('tfa/request',{enabled,password},'POST',token);expect(x,202);
+ const payload={challengeId:x.data.challengeId,code:lastCode};
+ expect(await req('tfa/verify',{...payload,code:lastCode==='111111'?'000000':'111111'},'POST',token),401);
+ expect(await req('tfa/verify',payload,'POST',token),200);
+ expect(await req('me',undefined,'GET',token),401);
+}
+async function direct(account){
+ lastCode=null;
+ const r=await req('login/request',{role:account.role,username:account.username,password});expect(r,200);
+ assert.equal(lastCode,null);assert.equal(r.data.user.role,account.role);
+ assert.equal((await req('tfa',undefined,'GET',r.data.token)).data.enabled,false);
+ return r;
+}
+let login=await direct(signup);
 expect(await req('me',undefined,'GET',login.data.token),200);
 expect(await req('partners',undefined,'GET',login.data.token),403);
 expect(await req('logout',{},'POST',login.data.token),200);
@@ -70,10 +83,18 @@ assert.equal(pending.documentsRequired,true);assert.equal(pending.notes,'Provide
 expect(await req(reviewPath,{decision:'approved'},'PATCH',adminLogin.data.token),200);
 expect(await req(reviewPath,{decision:'rejected',notes:'late'},'PATCH',adminLogin.data.token),409);
 assert.equal((await req('partners?view=all',undefined,'GET',adminLogin.data.token)).data.data[0].status,'approved');
-r=await req('login/request',{role:'partner',username:partner.username,password});expect(r,202);
+expect(await req('tfa',undefined,'GET',adminLogin.data.token),403);
+sqlite.exec('DELETE FROM account_rate');
+const firstPartner=await direct(partner);
+await change(firstPartner.data.token,true);
+r=await req('login/request',{role:'partner',username:partner.username,password,tfa:false});expect(r,202);
 const partnerLogin=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(partnerLogin,200);
 expect(await req('partners',undefined,'GET',partnerLogin.data.token),403);
+await change(partnerLogin.data.token,false);
+await direct(partner);
 ip++;
+sqlite.exec('DELETE FROM account_rate');
+login=await direct(signup);await change(login.data.token,true);
 // Clear simulated rate rows to start an independent reset scenario.
 sqlite.exec('DELETE FROM account_rate');
 r=await req('login/request',{role:'customer',username:signup.username,password});expect(r,202);
@@ -89,4 +110,6 @@ expect(await req('login/verify',{challengeId:r.data.challengeId,code:lastCode}),
 sqlite.exec('DELETE FROM account_rate');
 deliveryOK=false;
 expect(await req('login/request',{role:'customer',username:signup.username,password:newPassword}),503);
+sqlite.exec('DELETE FROM account_rate');
+await direct(partner);
 console.log(ok+' authentication assertions passed: signup, OTP replay, role isolation, partner approval, staff enrollment, login, logout, reset, expiry, and provider failure.');

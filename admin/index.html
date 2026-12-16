@@ -34,7 +34,7 @@
 
 
 </tbody></table></div>
-<div id="partner-profile" style="display:none;margin-top:14px">
+<div id="partner-profile" style="display:none;margin-top:14px"><div id="partner-tfa"></div>
 <div class="pagehead"><div><div class="eyebrow">PARTNER ACCOUNT RECORD</div><h1 id="partner-profile-title">Partner profile</h1><p>Approval enables partner login. Rejection and approval are final.</p></div><button class="btn light" id="partner-close-profile">Close profile</button></div>
 <div class="cols">
 <section class="panel"><div class="panel-head"><h2>Partner user details</h2><span class="pill pending" id="partner-profile-status">Pending KYC</span></div>
@@ -67,7 +67,7 @@
 <p id="customer-admin-feedback" role="status" aria-live="polite"></p>
 <div class="toolbar"><input id="customer-admin-search" placeholder="Search name, username, customer ID, mobile or email" maxlength="254"><select id="customer-admin-status"><option value="">All account statuses</option><option value="active">Active</option><option value="pending">Pending</option><option value="suspended">Suspended</option></select></div>
 <div class="panel table-wrap"><table><thead><tr><th>Customer</th><th>Contact</th><th>Last recorded login</th><th>Total orders</th><th>Cancelled</th><th>Joined</th><th>Status</th><th>Action</th></tr></thead><tbody id="customer-admin-rows"></tbody></table><p id="customer-admin-empty" class="empty" role="status">Open Customers to load registered accounts.</p><div class="toolbar" style="margin-top:12px"><button class="btn light" type="button" id="customer-admin-prev" disabled>Previous</button><button class="btn light" type="button" id="customer-admin-next" disabled>Next</button></div></div>
-<div id="customer-admin-profile" hidden style="margin-top:14px">
+<div id="customer-admin-profile" hidden style="margin-top:14px"><div id="customer-tfa"></div>
 <div class="pagehead"><div><div class="eyebrow">CUSTOMER ACCOUNT RECORD</div><h1 id="customer-admin-title">Customer profile</h1><p>Account details and recorded order totals.</p></div><div class="toolbar"><button class="btn danger" id="customer-admin-delete" type="button" hidden style="display:none">Delete Customer</button><button class="btn light" id="customer-admin-close" type="button">Close profile</button></div></div>
 <div class="cols">
 <section class="panel"><div class="panel-head"><h2>Customer profile</h2><span class="pill" id="customer-admin-state"></span></div>
@@ -278,7 +278,7 @@
 </section>
 <section id="tab-settings" class="tab">
 <div class="pagehead"><div><div class="eyebrow">PLATFORM CONFIGURATION</div><h1>Settings & audit logs</h1><p>Manage your administrator profile, KPM identity and security activity.</p></div><span class="preview">ADMIN SETTINGS</span></div>
-<section class="panel" style="margin-bottom:14px"><div class="panel-head"><h2>Admin profile</h2><span class="pill">Administrator</span></div>
+<section class="panel" style="margin-bottom:14px"><div class="panel-head"><h2>Admin profile</h2><span class="pill">Administrator</span></div><div id="my-tfa" style="margin:10px 0;padding:0 14px;border:1px solid #d6e6dc;border-radius:12px;background:#fff"></div>
 <div class="cols" style="grid-template-columns:minmax(220px,.7fr) minmax(0,1.5fr);align-items:start">
 <div><div id="admin-profile-logo-preview" class="media-preview" style="min-height:160px"><span>KPM logo not uploaded</span></div><div class="field"><label for="admin-profile-logo">KPM logo (PNG, JPG, WEBP or SVG)</label><input id="admin-profile-logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></div><div class="toolbar"><button class="btn light" type="button" id="admin-profile-logo-save">Save KPM logo</button><button class="btn danger" type="button" id="admin-profile-logo-remove">Remove logo</button></div><p class="hint" style="font-size:10px;color:var(--muted)">Logo is shown in this admin portal header. Browser preview storage only.</p></div>
 <div><div class="module-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
@@ -509,6 +509,7 @@ function render(){
 }
 function open(p){
  if(saving)return;selected=p;
+ window.KPMAuth.profileTFA(el('tfa'),{username:p.username,role:'partner'});
  for(const [key,value] of Object.entries({'profile-title':p.name,'full-name':p.full_name,'business-name':p.name,email:p.email,mobile:p.phone,created:p.created_at,reviewed:p.reviewed_at,username:p.username,'profile-status':status(p)}))el(key).textContent=value||'—';
  el('profile-status').className=editable(p)?'pill pending':'pill';
  el('kyc-type').value=p.category||'Business identity';
@@ -555,7 +556,7 @@ document.querySelector('button[data-tab="partners"]').addEventListener('click',l
 window.addEventListener('kpm-signed-in',()=>{if(document.getElementById('tab-partners').classList.contains('active'))load();});
 window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('list-rows').replaceChildren();el('kyc-notes').value='';});
 })();
-</script><script src="../assets/kpm-support.js?v=8" defer></script><script src="../assets/kpm-login.js?v=9" defer></script><script>
+</script><script src="../assets/kpm-support.js?v=8" defer></script><script src="../assets/kpm-login.js?v=10" defer></script><script>
 (function(){
 const $=id=>document.getElementById(id);
 const draftKey='kpm-wa-account-draft-v1';
@@ -647,6 +648,8 @@ setSupportView('chat');
     for(const value of [p.name,p.username,p.email,p.superAdmin?'Super Admin':'Admin',p.status==='pending'?'Password required':'Active'])tr.insertCell().textContent=value;
     const actions=tr.insertCell();
     if(p.self||p.superAdmin){actions.textContent=p.self?'You':'Protected';continue;}
+    const tfa=document.createElement('div');actions.append(tfa);
+    window.KPMAuth.profileTFA(tfa,{username:p.username,role:'admin'});
     for(const method of ['PATCH','DELETE']){
       const b=document.createElement('button');b.type='button';b.className='btn light';b.textContent=method==='DELETE'?'Delete admin':'Edit & set password';
       b.onclick=()=>ask(method,p);actions.append(b);
@@ -739,7 +742,7 @@ render();
   return r.json();
  }
  function open(p){
-  current=p;$('customer-admin-profile').hidden=false;
+  current=p;$('customer-admin-profile').hidden=false;window.KPMAuth.profileTFA($('customer-tfa'),{username:p.username,role:'customer'});
   const fields={title:displayName(p),name:displayName(p),id:'Customer ID · '+p.id,email:p.email||'Not provided',mobile:p.phone||'Not provided',created:date(p.created_at),login:date(p.last_login,true),username:p.username||'Not set',avatar:displayName(p).slice(0,2).toUpperCase(),state:statusName(p.status),orders:p.orders,cancelled:p.cancelled};
   Object.entries(fields).forEach(([k,v])=>$('customer-admin-'+k).textContent=String(v??'—'));
   $('customer-admin-delete').hidden=!owner();$('customer-admin-delete').style.display=owner()?'':'none';

@@ -21,7 +21,7 @@ const Factors=(await import('data:text/javascript;base64,'+Buffer.from(file('kpm
 const AUTH=new Factors();AUTH.env={AUTH_ENCRYPTION_KEY:'a'.repeat(44)};
 const env={DB,AUTH,AUTH_ENABLED:'true',STAFF_AUTH_ENABLED:'true',OTP_PROVIDER:'brevo',BREVO_API_KEY:'b'.repeat(32),BREVO_FROM_EMAIL:'from@example.test',OTP_PEPPER:'c'.repeat(44)};
 let mail,notice;
-global.fetch=async(url,o)=>{const s=JSON.parse(o.body).textContent;if(s.includes('reset'))notice=true;else mail=s.match(/\d{6}/)[0];return new Response('{}',{status:201})};
+global.fetch=async(url,o)=>{const s=JSON.parse(o.body).textContent;if(s.includes('Super Admin'))notice=true;else mail=s.match(/\d{6}/)[0];return new Response('{}',{status:201})};
 const password='Test-only-strong-password-27',ph=await passwordHash(password,env.OTP_PEPPER);
 let time=Date.now();Date.now=()=>time;
 const request=(path,b,token)=>new Request('https://test.example/api/auth/account/'+path,{method:b?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify(b)});
@@ -62,6 +62,19 @@ for(const username of ['kpm','admin','customer','partner']){
  token=(await call('login/verify',{challengeId:q.challengeId,authenticatorCode:await app()})).token;
  assert.equal((await me(token)).role,role);
  if(role==='admin'){
+   await call('tfa/profile',{username,role},token,403);
+   await call('tfa/request',{password,action:'manage-off',username,role,targetId:id},token,403);
+   const profile=()=>call('tfa/profile',{username,role},root);
+   assert.equal((await profile()).targetId,id);
+   for(const action of ['manage-on','manage-off']){
+     q=await call('tfa/request',{password,action,username,role,targetId:id},root,202);
+     const proof={challengeId:q.challengeId,code:mail};
+     await call('tfa/verify',proof,root);
+     await call('tfa/verify',proof,root,401);
+     const state=await profile();
+     assert.equal(state.enabled,action==='manage-on');assert(state.app);
+     assert(!await me(token));
+   }
    q=await call('tfa/request',{password,action:'reset',username,role},root,202);
    await call('tfa/verify',{challengeId:q.challengeId,code:mail},root);
    assert(notice&&!await me(token));assert((await login()).emailRequired);

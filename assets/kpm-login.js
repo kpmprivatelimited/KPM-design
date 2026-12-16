@@ -53,7 +53,7 @@ function render(message="",success=false){
     }catch(err){say(err.name==="TimeoutError"?"Connection timed out. Please try again.":err.message||"Unable to connect.");}finally{busy=false;buttons.forEach(b=>b.disabled=false);if(q("otp-section")&&!q("otp-section").hidden&&!challenge)submit.disabled=true;}
   };
 }
-function clearLocal(){session=null;try{sessionStorage.removeItem(sessionKey)}catch{};clearTimeout(expiryTimer);controls?.remove();controls=null;document.getElementById("kpm-security")?.remove();document.getElementById("kpm-security-dialog")?.remove();window.dispatchEvent(new Event("kpm-signed-out"));}
+function clearLocal(){session=null;try{sessionStorage.removeItem(sessionKey)}catch{};clearTimeout(expiryTimer);controls?.remove();controls=null;document.querySelectorAll(".kpm-profile-tfa").forEach(x=>x.remove());document.getElementById("kpm-security-dialog")?.remove();window.dispatchEvent(new Event("kpm-signed-out"));}
 async function logout(){const token=session?.token;clearLocal();mode="login";render("Signed out.",true);if(token)try{await api("logout",undefined,"POST",token)}catch{say("Signed out on this device. The server could not confirm revocation; the session will expire.");}}
 function drawQR(uri){
 const modules={"./QR8bitByte":function(module,require){
@@ -1310,35 +1310,59 @@ const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.he
 for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*6,(y+4)*6,6,6);
 return c;
 }
-async function security(resetUser){
+async function profileTFA(host,target=null){
+  if(!host)return;
+  host.replaceChildren();
+  const token=session?.token;
+  if(!token||(target&&(!session.user.superAdmin||!target.username)))return;
+  const box=document.createElement("div");
+  box.className="kpm-profile-tfa";
+  box.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0;font-size:13px";
+  host.append(box);
+  const status=document.createElement("span");
+  status.setAttribute("role","status");status.textContent="Checking TFA…";box.append(status);
+  try{
+    const c=await api(target?"tfa/profile":"tfa",target||undefined,target?"POST":"GET",token);
+    if(session?.token!==token||!box.isConnected)return;
+    if(typeof c.app!=="boolean"||(target&&!c.targetId))throw Error("TFA unavailable");
+    status.textContent="Email TFA "+(c.enabled?"on":"off")+" · Authenticator "+(c.app?"on":"off");
+    function add(label,action,disabled=false){
+      const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;
+      b.style.cssText="border:1px solid #b6d0c2;background:#eff8f2;color:#174b32;font:600 13px Arial;border-radius:8px;padding:10px 12px;cursor:pointer";
+      if(disabled){b.style.opacity=".55";b.style.cursor="default";b.title="No authenticator enrolled";}
+      b.onclick=()=>security(action,label,target?{...target,targetId:c.targetId}:null,()=>profileTFA(host,target));
+      box.append(b);
+    }
+    add(c.enabled?"Turn off email TFA":"Turn on email TFA",(target?"manage-":"email-")+(c.enabled?"off":"on"));
+    if(target)add("TFA reset","reset",!c.app);
+    else add(c.app?"Turn off authenticator":"Set up authenticator",c.app?"disable":"enroll");
+  }catch(e){status.textContent="TFA settings unavailable.";const retry=document.createElement("button");retry.type="button";retry.textContent="Retry";retry.onclick=()=>profileTFA(host,target);box.append(retry);}
+}
+async function security(action,label,target,refresh){
+
   const token=session?.token;if(!token)return;
   const dialog=document.createElement("dialog");dialog.id="kpm-security-dialog";dialog.className="kpm-login-card";dialog.style.cssText="color:#183d2b;max-height:90vh;overflow:auto;box-sizing:border-box;margin:auto;font:14px Arial";
   dialog.innerHTML='<h2>Account security</h2><p role="status">Checking settings…</p><form hidden><div></div><button class="kpm-login-submit" type="submit">Send confirmation email</button></form><button type="button" class="kpm-login-secondary">Close</button>';
   document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.querySelector(".kpm-login-secondary").onclick=()=>dialog.close();dialog.showModal();
+  dialog.querySelector("h2").textContent=label+(target?" · "+target.username:"");
   const status=dialog.querySelector("[role=status]"),form=dialog.querySelector("form"),fields=form.querySelector("div"),submit=form.querySelector("button");
   const numeric='inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required';
   try{
     const c=await api("tfa",undefined,"GET",token);
     if(typeof c.app!=="boolean")throw Error("Security update in progress. Try again shortly.");
-    status.textContent="Email OTP is "+(c.enabled?"on":"off")+". Authenticator is "+(c.app?"on":"off")+".";
-    const choice=document.createElement("select");choice.className="kpm-login-input";choice.setAttribute("aria-label","Security action");
-    choice.add(new Option(c.enabled?"Turn off email OTP":"Turn on email OTP",c.enabled?"email-off":"email-on"));
-    choice.add(new Option(c.app?"Turn off my authenticator":"Set up authenticator",c.app?"disable":"enroll"));
-    if(c.superAdmin)choice.add(new Option("Reset another user’s authenticator","reset"));
-    form.prepend(choice);form.hidden=false;
+    if(target&&!c.superAdmin)throw Error("Super Admin access required.");
+    status.textContent=target?"Confirm this person’s identity first. "+(action==="reset"?"This removes their authenticator. ":"This changes email verification only. ")+"They will be signed out on every device.":"Confirm this change with your password and the code sent to your email. You will be signed out.";
     let pending;
-    choice.onchange=()=>{
-      fields.innerHTML=(choice.value==="reset"?'<p>Confirm the user’s identity first. This will sign them out on every device.</p><select aria-label="User role" class="kpm-login-input"><option value="admin">Admin</option><option value="customer">Customer</option><option value="partner">Partner</option></select>'+field("target","Their username",'required maxlength="64"'):"")+field("confirm-pass","Your current password",'type="password" autocomplete="current-password" required')+(c.app?field("current-app","Your current authenticator code",numeric):"");
-    };
-    choice.onchange();
+    fields.innerHTML=field("confirm-pass","Your current password",'type="password" autocomplete="current-password" required')+(c.app?field("current-app","Your current authenticator code",numeric):"");
+    form.hidden=false;
     form.onsubmit=async e=>{
       e.preventDefault();if(submit.disabled)return;submit.disabled=true;
       const value=id=>fields.querySelector("#kpm-"+id)?.value;
       try{
         if(!pending){
-          const action=choice.value;choice.disabled=true;
-          pending=await api("tfa/request",{action,password:value("confirm-pass"),authenticatorCode:value("current-app"),username:value("target"),role:fields.querySelector("select")?.value},"POST",token);
-          status.textContent=(pending.target?"Reset authenticator for "+pending.target+"? ":"")+"Enter the code sent to your email within 5 minutes.";
+
+          pending=await api("tfa/request",{action,password:value("confirm-pass"),authenticatorCode:value("current-app"),...target},"POST",token);
+          status.textContent=(pending.target?label+" for "+pending.target+"? ":"")+"Enter the code sent to your email within 5 minutes.";
           fields.innerHTML=field("confirm-mail","Email code",numeric);
           if(pending.uri){
             const label=document.createElement("p");label.textContent="Scan in your authenticator or enter this key manually. Keep it private.";
@@ -1347,14 +1371,14 @@ async function security(resetUser){
             fields.insertAdjacentHTML("beforeend",field("new-app","New authenticator code",numeric));
             try{key.before(drawQR(pending.uri));}catch{}
           }
-          submit.textContent=pending.target?"Confirm reset":"Verify and save";
+          submit.textContent=action==="reset"?"Confirm reset":"Verify and save";
         }else{
           const result=await api("tfa/verify",{challengeId:pending.challengeId,code:value("confirm-mail"),authenticatorCode:value("new-app")},"POST",token);
           if(session?.token!==token)return;
-          if(pending.target){form.hidden=true;status.textContent="Authenticator reset. "+(result.notified?"Notification accepted for delivery.":"Notification failed. Contact the user directly.");return;}
+          if(pending.target){form.hidden=true;refresh();status.textContent=(action==="reset"?"Authenticator reset. ":"Email TFA updated. ")+(result.notified?"Notification accepted for delivery.":"Notification failed. Contact the user directly.");return;}
           dialog.close();clearLocal();mode="login";render("Security updated. Log in again.",true);
         }
-      }catch(err){status.textContent=err.message;if(!pending)choice.disabled=false;}finally{submit.disabled=false;}
+      }catch(err){status.textContent=err.message;}finally{submit.disabled=false;}
     };
   }catch(err){status.textContent=err.message;}
 }
@@ -1363,10 +1387,11 @@ function enter(){
   const header=document.querySelector("header.top .top-right")||document.querySelector("header.top > div");
   if(header){const link=header.querySelector('a[href="login/"]');if(link)link.hidden=true;{
     header.style.flexWrap="wrap";header.style.justifyContent="flex-end";header.style.gap="8px";
-    const button=document.createElement("button");button.type="button";button.id="kpm-security";button.className="kpm-header-logout";button.textContent="Security";button.onclick=security;header.append(button);
+
   }header.append(controls);}
+  profileTFA(document.getElementById("my-tfa"));
   window.dispatchEvent(new Event("kpm-signed-in"));clearTimeout(expiryTimer);expiryTimer=setTimeout(()=>{clearLocal();mode="login";render("Session expired. Log in again.");},Math.max(0,session.expiresAt-Date.now()));
 }
-window.KPMAuth=Object.freeze({getUser:()=>session?.user||null,request:(path,options={})=>{if(!session)throw new Error("Sign in first.");if(typeof path!=="string"||!path.startsWith("/api/")||path.includes("\\")||new URL(origin+path).origin!==origin)throw new Error("Invalid API path.");return fetch(origin+path,{...options,headers:{...options.headers,Authorization:"Bearer "+session.token}})},logout});
+window.KPMAuth=Object.freeze({profileTFA,getUser:()=>session?.user||null,request:(path,options={})=>{if(!session)throw new Error("Sign in first.");if(typeof path!=="string"||!path.startsWith("/api/")||path.includes("\\")||new URL(origin+path).origin!==origin)throw new Error("Invalid API path.");return fetch(origin+path,{...options,headers:{...options.headers,Authorization:"Bearer "+session.token}})},logout});
 (async()=>{lock();try{const raw=sessionStorage.getItem(sessionKey);const saved=raw&&JSON.parse(raw);if(saved?.role===role&&saved.expiresAt>Date.now()&&/^[a-f0-9]{64}$/.test(saved.token)){gate.innerHTML='<main class="kpm-login-card">Checking your session…</main>';const data=await api("me",undefined,"GET",saved.token);if(data.user?.role===role){session={...saved,user:data.user};enter();return;}}}catch{}clearLocal();render();})();
 })();

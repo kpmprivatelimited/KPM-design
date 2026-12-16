@@ -29,10 +29,12 @@ export default class Factors extends WorkerEntrypoint {
     for(const n of [step-1,step,step+1])if(await totp(seed,n)===code)found=n;
     return found;
   }
-  async notify(email){
+  async notify(email,action){
+    const change=action==='manage-on'?'turned on email TFA':action==='manage-off'?'turned off email TFA':'reset your authenticator';
+
     const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
       headers:{'api-key':this.env.BREVO_API_KEY,'content-type':'application/json'},
-      body:JSON.stringify({sender:{email:this.env.BREVO_SENDER_EMAIL,name:this.env.BREVO_SENDER_NAME},to:[{email}],subject:'KPM authenticator reset',textContent:'The KPM Super Admin reset your authenticator and signed out your devices. Verify your email at next login and set up your app again in Security. If unexpected, contact KPM immediately.'})});
+      body:JSON.stringify({sender:{email:this.env.BREVO_SENDER_EMAIL,name:this.env.BREVO_SENDER_NAME},to:[{email}],subject:'KPM profile verification changed',textContent:'The KPM Super Admin '+change+' and signed out your devices. Review your TFA settings in your profile. If unexpected, contact KPM immediately.'})});
     return r.status===201;
   }
 }

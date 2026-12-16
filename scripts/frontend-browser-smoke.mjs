@@ -59,6 +59,7 @@ await page.route(accountPrefix + "**", async route => {
     }
     return json(400,{});
   }
+  if(path==="tfa/profile")return json(200,{enabled:true,app:true,targetId:'test-target'});
   if(path==="tfa")return json(200,{enabled:pendingRole!=="customer",app:false,superAdmin:pendingRole==="admin"&&pendingUsername!=="ordinary-admin"});
   if(path==="login/request"){
     const body=req.postDataJSON();
@@ -102,11 +103,13 @@ async function signIn(role,username="test-"+role){
   }
   await page.locator("#kpm-login-gate").waitFor({state:"detached"});
   {
-    await page.getByRole("button",{name:"Security",exact:true}).click();
-    await page.getByText(role==="customer"?"Email OTP is off. Authenticator is off.":"Email OTP is on. Authenticator is off.",{exact:true}).waitFor({timeout:5000});
+    if(await page.locator('header #kpm-security').count())throw Error('Unexpected header Security button');
+    const profile={admin:'settings',customer:'profile',partner:'onboarding'}[role];
+    await page.locator('button[data-tab="'+profile+'"]').click({timeout:5000});
+    const panel=page.locator('#my-tfa');
+    await panel.getByText(role==='customer'?'Turn on email TFA':'Turn off email TFA',{exact:true}).waitFor({timeout:5000});
+    await panel.getByText('Set up authenticator',{exact:true}).click();
     const dialog=page.locator("#kpm-security-dialog");
-    if(await dialog.locator('option[value="reset"]').count()!==Number(role==="admin"&&username!=="ordinary-admin"))throw Error("Incorrect authenticator reset privileges");
-    await dialog.locator('select[aria-label="Security action"]').selectOption("enroll");
     await dialog.locator("#kpm-confirm-pass").waitFor();
     await page.locator("#kpm-security-dialog .kpm-login-secondary").click();
   }
@@ -172,6 +175,7 @@ try {
   await page.locator('#admin-submit').click();
   await page.locator('#identity-admin-rows').getByText('testmanager',{exact:true}).waitFor({timeout:5000});
   if(await page.locator('#admin-link').count())throw Error('Invitation link remains');
+  await page.locator('#identity-admin-rows').getByText('Turn off email TFA').waitFor({timeout:5000});
   await page.locator('#identity-admin-rows').getByText('Edit & set password').click();
   await page.locator('#admin-edit-username').fill('updatedmanager');
   await page.locator('#admin-new-password').fill('Updated-test-password-456');
@@ -190,6 +194,9 @@ try {
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
   if((await page.locator('#customer-admin-rows').innerText()).includes('Priya S.'))throw Error('Sample customer remains');
   await page.locator('#customer-admin-rows').getByText('View details',{exact:true}).click();
+  await page.locator('#customer-tfa').getByText('TFA reset').click({timeout:5000});
+  await page.locator('#kpm-security-dialog').getByText(/real-test-user/).waitFor({timeout:5000});
+  await page.locator('#kpm-security-dialog .kpm-login-secondary').click();
   await page.locator('#customer-admin-name').getByText(mockCustomer.name,{exact:true}).waitFor();
   if(await page.locator('#customer-admin-orders').innerText()!=='2')throw Error('Live order count missing');
   await page.locator('#customer-admin-delete').click();
@@ -236,6 +243,7 @@ try {
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
   if(await page.locator('.customer-delete-action').count())throw Error('Ordinary admin has customer delete action');
   await page.locator('#customer-admin-rows').getByText('View details',{exact:true}).click();
+  if(await page.locator('#customer-tfa button').count())throw Error("Unauthorized TFA buttons");
   if(await page.locator('#customer-admin-delete').isVisible())throw Error('Ordinary admin has profile delete action');
   await page.locator('button[data-tab="users"]').click();
   if(await page.locator('#create-identity-panel').isVisible())throw Error('Ordinary admin can create administrators');

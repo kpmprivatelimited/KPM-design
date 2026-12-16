@@ -216,14 +216,22 @@ async function security(req,env,h,helpers,a,path){
   if(req.method==='GET'&&path.endsWith('/tfa'))return response(h,{enabled:!!c.enabled,app:!!c.seed_cipher,superAdmin:root});
   if(!cfg||req.method!=='POST')return unavailable(h);
   const b=await helpers.body(req),hash=await digest(helpers.bearer(req)),stamp=now();
+  const lookup=()=>getAccount(db,normalizeUsername(b?.username)||'',b?.role||'');
+  if(path.endsWith('/tfa/profile')){
+    if(!root)return response(h,{error:'FORBIDDEN'},403);
+    const t=await lookup();
+    if(!t||t.status!=='active'||t.id===a.id)return invalid(h);
+    return response(h,{targetId:t.id,enabled:!!t.tfa,app:!!t.app,actorApp:!!c.seed_cipher});
+  }
   if(path.endsWith('/tfa/request')){
     const action=b?.action??(b?.enabled?'email-on':'email-off');
-    if(!['email-on','email-off','enroll','disable','reset'].includes(action)||!validPassword(b?.password))return invalid(h);
-    if(action==='reset'&&!root)return response(h,{error:'FORBIDDEN'},403);
+    if(!['email-on','email-off','enroll','disable','reset','manage-on','manage-off'].includes(action)||!validPassword(b?.password))return invalid(h);
+    const managed=action==='reset'||action.startsWith('manage-');
+    if(managed&&!root)return response(h,{error:'FORBIDDEN'},403);
     if(!await rate(db,cfg,req,'security:'+a.id,5))return response(h,{error:'TRY_LATER'},429);
     if(!await verifyPassword(b.password,cfg.secret,c.password_hash))return invalid(h);
-    const target=action==='reset'?(await getAccount(db,normalizeUsername(b.username)||'',b.role||'')):null;
-    if(action==='reset'&&(!target||target.id===a.id||!target.app||target.status!=='active'))return invalid(h);
+    const target=managed?await lookup():null;
+    if(managed&&(!target||target.id===a.id||target.status!=='active'||(action==='reset'&&!target.app)||((action!=='reset'||b.targetId!==undefined)&&b.targetId!==target.id)))return invalid(h);
     if((action==='enroll'&&c.seed_cipher)||(action==='disable'&&!c.seed_cipher))return invalid(h);
     if(c.seed_cipher&&!await consumeApp(env,helpers,a.id,b.authenticatorCode))return invalid(h);
     if(!await rate(db,cfg,req,'tfa-email:'+a.id,3))return response(h,{error:'TRY_LATER'},429);
@@ -240,7 +248,7 @@ async function security(req,env,h,helpers,a,path){
   if(!path.endsWith('/tfa/verify')||!idOK(b?.challengeId)||!codeOK(b.code))return invalid(h);
   const r=await db.prepare('UPDATE account_factor_requests SET attempts=attempts+1 WHERE id=? AND actor_id=? AND session_hash=? AND actor_version=? AND expires>? AND attempts<5 AND sent=1 RETURNING *').bind(b.challengeId,a.id,hash,c.updated_at,stamp).first();
   if(!r||!safeEq(r.mac,await sign(cfg.secret,'kpm:factor:'+r.id+':'+b.code)))return invalid(h);
-  const other=r.action==='reset',id=r.target_id,t=await profile(id);
+  const other=r.action==='reset'||r.action.startsWith('manage-'),id=r.target_id,t=await profile(id);
   if(!t||(other?(!root||id===a.id):id!==a.id))return invalid(h);
   const step=r.action==='enroll'?await matchCode(env,helpers,id,r.cipher,b.authenticatorCode):-1;
   if(r.action==='enroll'&&(!Number.isSafeInteger(step)||step<0))return invalid(h);
@@ -253,21 +261,21 @@ async function security(req,env,h,helpers,a,path){
       AND EXISTS(SELECT 1 FROM ${table} s JOIN account_credentials ac ON ac.user_id=s.user_id
         WHERE s.token_hash=r.session_hash AND s.user_id=r.actor_id AND ac.updated_at=r.actor_version AND s.revoked_at IS NULL AND s.expires_at>unixepoch())
       AND EXISTS(SELECT 1 FROM account_credentials tc WHERE tc.user_id=r.target_id AND tc.updated_at=r.target_version)
-      AND (action<>'reset' OR EXISTS(SELECT 1 FROM account_super_admin WHERE singleton=1 AND user_id=r.actor_id))
+      AND (actor_id=target_id OR EXISTS(SELECT 1 FROM account_super_admin WHERE singleton=1 AND user_id=r.actor_id))
       RETURNING id`).bind(event,r.id),
     db.prepare('UPDATE account_credentials SET updated_at=MAX(updated_at+1,?) WHERE user_id=? AND '+guard).bind(stamp,id,event),
     ...['auth_sessions','commerce_staff_sessions'].map(x=>db.prepare('UPDATE '+x+' SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND '+guard).bind(stamp,id,event)),
     db.prepare('DELETE FROM account_factor_requests WHERE (actor_id=? OR target_id=?) AND '+guard).bind(id,id,event)
   ];
-  if(r.action.startsWith('email-'))batch.push(db.prepare('INSERT OR REPLACE INTO account_email_tfa(user_id,enabled) SELECT ?,? WHERE '+guard).bind(id,Number(r.action==='email-on'),event));
+  if(r.action.startsWith('email-')||r.action.startsWith('manage-'))batch.push(db.prepare('INSERT OR REPLACE INTO account_email_tfa(user_id,enabled) SELECT ?,? WHERE '+guard).bind(id,Number(r.action.endsWith('-on')),event));
   else if(r.action==='enroll')batch.push(db.prepare('INSERT INTO staff_credentials(user_id,seed_cipher,last_step) SELECT ?,?,? WHERE '+guard+' ON CONFLICT(user_id) DO UPDATE SET seed_cipher=excluded.seed_cipher,last_step=excluded.last_step,invite_hash=NULL,invite_expires_at=NULL').bind(id,r.cipher,step,event));
   else batch.push(db.prepare('DELETE FROM staff_credentials WHERE user_id=? AND '+guard).bind(id,event));
-  if(other)batch.push(db.prepare('DELETE FROM account_verified_email WHERE user_id=? AND '+guard).bind(id,event));
-  else batch.push(db.prepare('INSERT OR REPLACE INTO account_verified_email SELECT ?,?,? WHERE '+guard).bind(id,t.email,stamp,event));
+  if(r.action==='reset')batch.push(db.prepare('DELETE FROM account_verified_email WHERE user_id=? AND '+guard).bind(id,event));
+  else if(!other)batch.push(db.prepare('INSERT OR REPLACE INTO account_verified_email SELECT ?,?,? WHERE '+guard).bind(id,t.email,stamp,event));
   if(!(await db.batch(batch))[0].results.length)return invalid(h);
   let notified=false;
-  if(other)try{notified=await env.AUTH.notify(t.email);}catch{}
-  return response(h,{ok:true,enabled:r.action==='email-on',notified});
+  if(other)try{notified=await env.AUTH.notify(t.email,r.action);}catch{}
+  return response(h,{ok:true,enabled:r.action.endsWith('-on'),notified});
 }
 async function manageAdmins(req,env,h,a,helpers,path){
  const db=env.DB,base='/api/auth/account/admins';

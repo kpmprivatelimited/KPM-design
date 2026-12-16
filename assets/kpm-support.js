@@ -18,20 +18,117 @@ const css=document.createElement('style');css.textContent=`
 .kpm-chat-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kpm-chat-actions button{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid #e3e9df;background:#fbfcf9;color:#234a34;border-radius:11px;padding:10px 9px;font-size:11px;font-weight:600;cursor:pointer}.kpm-chat-actions button:hover{border-color:#c5a45b;background:#fbf7ec}.kpm-chat-actions span{font-size:16px;color:#ad8948}
 .kpm-chat-form{display:flex;gap:8px;padding:12px 14px;border-top:1px solid #edf0e9;background:#fff}.kpm-chat-form input{min-width:0;flex:1;border:1px solid #dfe5dc;border-radius:24px;padding:12px 14px;font-size:12px;outline:none}.kpm-chat-form input:focus{border-color:#9db69f}.kpm-chat-form button{border:0;border-radius:50%;width:42px;height:42px;background:#c5a45b;color:#173523;font-size:17px;cursor:pointer}
 .kpm-footnote{text-align:center;background:#fff;color:#9aa398;font-size:9px;padding:0 8px 10px}
-#kpm-call-preview{display:none;position:fixed;right:22px;bottom:164px;z-index:10000;width:min(320px,calc(100vw - 28px));padding:19px;border:1px solid #e6e7df;border-radius:17px;background:#fff;box-shadow:0 18px 60px #102d1d35;font:14px Arial;color:#233329}
+#kpm-call-preview{display:none;position:fixed;right:22px;bottom:164px;max-height:calc(100dvh - 180px);overflow:auto;z-index:10000;width:min(320px,calc(100vw - 28px));padding:19px;border:1px solid #e6e7df;border-radius:17px;background:#fff;box-shadow:0 18px 60px #102d1d35;font:14px Arial;color:#233329}
 #kpm-call-preview.open{display:block}#kpm-call-preview strong{display:block;color:#123f2b;font:600 18px Georgia,serif;margin-bottom:8px}#kpm-call-preview p{font-size:12px;line-height:1.55;color:#667267;margin:0 0 13px}#kpm-call-preview button{border:0;border-radius:9px;padding:10px 14px;background:#123f2b;color:white;font-weight:600;cursor:pointer}
-@media(max-width:480px){#kpm-support-launcher,#kpm-call-launcher{right:14px;width:54px;height:54px}#kpm-support-launcher{bottom:14px}#kpm-call-launcher{bottom:78px}#kpm-support-panel{right:10px;bottom:78px;height:min(570px,calc(100dvh - 96px));max-height:calc(100dvh - 96px)}#kpm-call-preview{right:10px;bottom:142px}}
+@media(max-width:480px){#kpm-support-launcher,#kpm-call-launcher{right:14px;width:54px;height:54px}#kpm-support-launcher{bottom:14px}#kpm-call-launcher{bottom:78px}#kpm-support-panel{right:10px;bottom:78px;height:min(570px,calc(100dvh - 96px));max-height:calc(100dvh - 96px)}#kpm-call-preview{right:10px;bottom:142px;max-height:calc(100dvh - 156px)}}
 `;document.head.appendChild(css);
 const chatSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg>';
 const callSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg>';
-const launcher=document.createElement('button');launcher.id='kpm-support-launcher';launcher.innerHTML=chatSvg;launcher.title='Chat with KPM';launcher.setAttribute('aria-label','Open KPM customer support chat');
+const launcher=document.createElement('button');launcher.id='kpm-support-launcher';launcher.innerHTML=chatSvg;launcher.type="button";launcher.setAttribute("aria-expanded","false");launcher.setAttribute("aria-controls","kpm-support-panel");launcher.title='Chat with KPM';launcher.setAttribute('aria-label','Open KPM customer support chat');
 const panel=document.createElement('section');panel.id='kpm-support-panel';panel.setAttribute('aria-label','KPM customer support');
-panel.innerHTML='<div class="kpm-top"><div class="kpm-topline"><div class="kpm-brandline"><div class="kpm-mark">K</div><div><strong>KPM Care</strong><small>Customer support centre</small></div></div><button class="kpm-header-call" type="button" aria-label="Call KPM Support" title="Call KPM Support"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg></button><button class="kpm-chat-close" aria-label="Close chat">×</button></div><div class="kpm-status"><i></i> KPM support assistant · Preview</div></div><div class="kpm-welcome"><div class="eyebrow">WELCOME TO KPM</div><h3>How can we help today?</h3><p>Choose a topic below or send us a message. We are here to make your experience simple.</p></div><div class="kpm-chat-messages" aria-live="polite"><div class="kpm-bubble kpm-bot">Hello! Welcome to KPM. I can guide you with orders, delivery, payments, returns and account questions.</div></div><div class="kpm-quick"><div class="kpm-quick-title">QUICK HELP</div><div class="kpm-chat-actions"><button data-q="I need help with an order"><span>▣</span> Order support</button><button data-q="I have a delivery question"><span>⌁</span> Delivery & tracking</button><button data-q="I need help with a payment"><span>₹</span> Payment help</button><button data-q="I want to speak to a live agent"><span>♧</span> Talk to our team</button></div></div><form class="kpm-chat-form"><input aria-label="Type your question" placeholder="Write your message…" required><button aria-label="Send message">➤</button></form><div class="kpm-footnote">Preview mode · Live agent messaging will be connected later</div>';
+panel.innerHTML='<div class="kpm-top"><div class="kpm-topline"><div class="kpm-brandline"><div class="kpm-mark">K</div><div><strong>KPM Care</strong><small>Customer support centre</small></div></div><button class="kpm-header-call" type="button" aria-label="Call KPM Support" title="Call KPM Support"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg></button><button class="kpm-chat-close" aria-label="Close chat">×</button></div><div class="kpm-status"><i></i> KPM support assistant · Preview</div></div><div class="kpm-welcome"><div class="eyebrow">WELCOME TO KPM</div><h3>How can we help today?</h3><p>Choose a topic below or send us a message. We are here to make your experience simple.</p></div><div class="kpm-chat-messages" aria-live="polite"><div class="kpm-bubble kpm-bot">Hello! Welcome to KPM. I can guide you with orders, delivery, payments, returns and account questions.</div></div><div class="kpm-quick"><div class="kpm-quick-title">QUICK HELP</div><div class="kpm-chat-actions"><button data-q="I need help with an order"><span>▣</span> Order support</button><button data-q="I have a delivery question"><span>⌁</span> Delivery & tracking</button><button data-q="I need help with a payment"><span>₹</span> Payment help</button><button data-q="I want to speak to a live agent"><span>♧</span> Talk to our team</button></div></div><form class="kpm-chat-form"><input aria-label="Type your question" placeholder="Write your message…" maxlength="500" required><button aria-label="Send message">➤</button></form><div class="kpm-footnote">Preview mode · Live agent messaging will be connected later</div>';
 document.body.append(launcher,panel);
 const messages=panel.querySelector('.kpm-chat-messages'),form=panel.querySelector('form'),input=form.querySelector('input');
 function say(t,who){const el=document.createElement('div');el.className='kpm-bubble '+(who==='user'?'kpm-user':'kpm-bot');el.textContent=t;messages.appendChild(el);messages.scrollTop=messages.scrollHeight}
-function answer(q){const s=q.toLowerCase();if(/agent|human|person|representative|staff|team/.test(s))return 'I can help arrange a live-agent handover. This frontend preview cannot send the conversation to an agent yet. In production, your message will reach the KPM Admin Support inbox.';if(/deliver|ship|track|courier/.test(s))return 'For delivery help, please keep your order ID ready. Live shipment lookup will be available after KPM order tracking is connected.';if(/refund|return|replace|cancel/.test(s))return 'I can guide you with returns, replacements and refunds. Eligibility depends on the product and order status. Please do not share payment passwords or OTPs.';if(/pay|payment|upi|transaction/.test(s))return 'For payment issues, keep your order ID and payment reference ready. Never share OTPs, UPI PINs or full card details.';if(/order/.test(s))return 'I can help with order questions. Please have your KPM order ID ready. Live order lookup will be enabled after the secure order API is connected.';if(/product|stock|available|price/.test(s))return 'I can help with product questions. Live catalogue information will be available when the KPM product service is connected.';return 'Thank you for contacting KPM. This preview is not connected to the live support service yet. You can choose Talk to our team for the planned agent handover.'}
-function send(q){if(!q.trim())return;say(q,'user');input.value='';setTimeout(()=>say(answer(q),'bot'),300)}
-form.addEventListener('submit',e=>{e.preventDefault();send(input.value)});panel.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.q)));launcher.addEventListener('click',()=>panel.classList.toggle('open'));panel.querySelector('.kpm-chat-close').addEventListener('click',()=>panel.classList.remove('open'));
-if(/(^|\/)(customer|partner|admin)(\/index\.html)?\/?$/.test(location.pathname)){panel.querySelector('.kpm-header-call').classList.add('kpm-visible');const isAdmin=/(^|\/)admin(\/index\.html)?\/?$/.test(location.pathname);const callPreview=document.createElement('section');callPreview.id='kpm-call-preview';callPreview.innerHTML=isAdmin?'<strong>Connect with customer or partner</strong><p>Admin voice calling will let you contact a customer or business partner from their support conversation. Incoming and outgoing calls will be enabled after secure WebRTC and call routing are connected. This is a frontend preview; no call is placed.</p><button type="button">Close</button>':'<strong>Call KPM Support</strong><p>Internet voice calling will be available after KPM secure WebRTC calling is connected. This preview does not place a call yet.</p><button type="button">Close</button>';document.body.appendChild(callPreview);panel.querySelector('.kpm-header-call').addEventListener('click',()=>{panel.classList.remove('open');callPreview.classList.add('open')});callPreview.querySelector('button').addEventListener('click',()=>callPreview.classList.remove('open'))}
+function answer(q) {
+  const s = q.toLowerCase();
+
+  if (/agent|human|person|representative|staff|team/.test(s))
+    return 'Live agent messaging is not connected yet. This preview cannot send your message to KPM staff. Do not enter personal or payment information.';
+
+  if (/deliver|ship|track|courier/.test(s))
+    return 'For delivery help, please keep your order ID ready. Live shipment lookup will be available after KPM order tracking is connected.';
+
+  if (/refund|return|replace|cancel/.test(s))
+    return 'I can guide you with returns, replacements and refunds. Eligibility depends on the product and order status. Please do not share payment passwords or OTPs.';
+
+  if (/pay|payment|upi|transaction/.test(s))
+    return 'For payment issues, keep your order ID and payment reference ready. Never share OTPs, UPI PINs or full card details.';
+
+  if (/order/.test(s))
+    return 'I can help with order questions. Please have your KPM order ID ready. Live order lookup will be enabled after the secure order API is connected.';
+
+  if (/product|stock|available|price/.test(s))
+    return 'I can help with product questions. Live catalogue information will be available when the KPM product service is connected.';
+
+  return 'Thank you for contacting KPM. This preview is not connected to the live support service yet.';
+}
+
+function send(q) {
+  q = String(q || '').trim().slice(0, 500);
+
+  if (!q) return;
+
+  say(q, 'user');
+  input.value = '';
+
+  setTimeout(() => say(answer(q), 'bot'), 300);
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  send(input.value);
+});
+
+panel.querySelectorAll('[data-q]').forEach(b => {
+  b.addEventListener('click', () => send(b.dataset.q));
+});
+
+function setOpen(open) {
+  panel.classList.toggle('open', open);
+  launcher.setAttribute('aria-expanded', String(open));
+
+  if (open) input.focus();
+  else launcher.focus();
+}
+
+launcher.addEventListener('click', () => {
+  setOpen(!panel.classList.contains('open'));
+});
+
+panel.querySelector('.kpm-chat-close')
+  .addEventListener('click', () => setOpen(false));
+
+panel.addEventListener('keydown', e => {
+  if (e.key === 'Escape') setOpen(false);
+});
+
+if (/(^|\/)(customer|partner|admin)(\/index\.html)?\/?$/.test(location.pathname)) {
+
+  const callButton = panel.querySelector('.kpm-header-call');
+
+  if (callButton) {
+    callButton.classList.add('kpm-visible');
+
+    const isAdmin =
+      /(^|\/)admin(\/index\.html)?\/?$/.test(location.pathname);
+
+    const callPreview = document.createElement('section');
+    callPreview.id = 'kpm-call-preview';
+
+    callPreview.innerHTML = isAdmin
+      ? '<strong>Connect with customer or partner</strong><p>Admin voice calling will be available after secure WebRTC and call routing are connected. This is a frontend preview; no call is placed.</p><button type="button">Close</button>'
+      : '<strong>Call KPM Support</strong><p>Internet voice calling will be available after KPM secure WebRTC calling is connected. This preview does not place a call yet.</p><button type="button">Close</button>';
+
+    document.body.appendChild(callPreview);
+
+    const closeCall = () => {
+      callPreview.classList.remove('open');
+      launcher.focus();
+    };
+
+    callButton.addEventListener('click', () => {
+      setOpen(false);
+      callPreview.classList.add('open');
+      callPreview.querySelector('button').focus();
+    });
+
+    callPreview.querySelector('button')
+      .addEventListener('click', closeCall);
+
+    callPreview.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeCall();
+    });
+  }
+}
 })();

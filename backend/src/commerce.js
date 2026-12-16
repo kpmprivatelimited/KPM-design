@@ -6,12 +6,12 @@ const idOK=s=>typeof s==="string" && /^[A-Za-z0-9_-]{1,100}$/.test(s);
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const limitOf=url=>{const n=Number(url.searchParams.get("limit")||30);return integer(n,1,100)?n:30};
 async function body(req){
- if(!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")||!req.body)return null;
+ if(!req.headers.get("content-type")?.split(";")[0].trim().toLowerCase().match(/^application\/json$/)||!req.body)return null;
  const reader=req.body.getReader(),decoder=new TextDecoder();let bytes=0,text="";
  try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>8192){await reader.cancel();return null;}text+=decoder.decode(value,{stream:true});}
  const obj=JSON.parse(text+decoder.decode());return obj&&typeof obj==="object"&&!Array.isArray(obj)?obj:null;}catch{return null;}finally{reader.releaseLock();}
 }
-async function actor(req,env){
+export async function actor(req,env){
  const token=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")||"")?.[1];
  if(!token)return null;
  const digest=await hash(token),time=now(),db=env.DB;
@@ -33,7 +33,7 @@ async function listInventory(db,a,url,headers){
  if(a.role==="customer")return error("FORBIDDEN",403,headers);
  const where=a.role==="partner"?"WHERE p.ownership_type='partner' AND p.partner_id=?":"";
  const fields=a.role==="partner"?[a.partner_id]:[];
- const rows=await db.prepare(`SELECT v.id AS variantId,p.name AS name,v.price_minor AS priceMinor,v.currency,
+ const rows=await db.prepare(`SELECT v.id AS variantId,p.id AS productId,p.name AS name,v.price_minor AS priceMinor,v.currency,
  COALESCE(i.quantity,0) AS quantity,p.status AS productStatus,v.is_active AS active
  FROM product_variants v JOIN products p ON p.id=v.product_id LEFT JOIN inventory i ON i.variant_id=v.id
  ${where} ORDER BY p.name,v.id LIMIT ?`).bind(...fields,limitOf(url)).all();
@@ -112,7 +112,8 @@ export async function handleCommerce(req,env,headers){
  if(p==="/api/commerce/inventory"&&m==="PATCH")return await adjust(req,db,a,headers);
  if(p==="/api/commerce/orders"&&m==="GET")return await orders(db,a,url,headers);
  if(p==="/api/commerce/orders"&&m==="POST")return await requestOrder(req,db,a,headers);
- if(p.startsWith("/api/commerce/orders/")&&m==="PATCH")return await review(req,db,a,p.split("/").at(-1),headers);
+ const match=/^\/api\/commerce\/orders\/([A-Za-z0-9_-]{1,100})$/.exec(p);
+ if(match&&m==="PATCH")return await review(req,db,a,match[1],headers);
  return error("NOT_FOUND",404,headers);
- }catch{return error("COMMERCE_UNAVAILABLE",503,headers);}
+ }catch(e){if(String(e).includes("PAYMENT_REVIEW_REQUIRED"))return error("PAYMENT_REVIEW_REQUIRED",409,headers);return error("COMMERCE_UNAVAILABLE",503,headers);}
 }

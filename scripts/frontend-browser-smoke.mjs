@@ -1,14 +1,15 @@
 import { chromium } from "playwright";
+import { previewAssets } from "./build-preview-ui.mjs";
 
-const base = "http://127.0.0.1:4173";
+const base = process.env.KPM_TEST_BASE || "http://127.0.0.1:4173/KPM-design";
 const routes = [
   "/", "/customer/", "/customer/login/", "/customer/checkout/",
   "/partner/", "/partner/invoices/", "/admin/", "/admin/audit-logs/",
   "/admin/crm/", "/admin/integrations/", "/admin/invoices/",
   "/admin/payments/gateway/", "/admin/products/add/",
-  "/about/", "/contact/", "/faq/", "/privacy/", "/terms/", "/shipping/"
+  "/commerce/?role=customer", "/about/", "/contact/", "/faq/", "/privacy/", "/terms/", "/shipping/"
 ];
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ...(process.env.KPM_CHROMIUM ? {executablePath:process.env.KPM_CHROMIUM} : {}) });
 const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
 const errors = [];
 // Test-only API interception: no live account, password or email is used.
@@ -16,8 +17,9 @@ const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.wor
 const sessions = new Map();
 const apiBase=accountPrefix.split('/auth/')[0];
 let groups=[],listings=[],monitorHits=0;
+await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
 await page.route(apiBase+'/commerce/monitor**',route=>{
- const req=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization'};
+ const req=route.request(),headers={'access-control-allow-origin':new URL(base).origin,'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization'};
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
  if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
  const query=new URL(req.url()).searchParams;
@@ -25,10 +27,10 @@ await page.route(apiBase+'/commerce/monitor**',route=>{
  return route.fulfill({headers,json:{catalogue:{categories:groups.length,drafts:0,live:listings.length},next:null,
  items:[{id:'monitor-'+monitorHits,day:query.get('to'),status:'accepted',amount:5000,currency:'INR',customer:'Example',shipments:[],refunds:[{id:'case',status:'pending',amount:500}]}]}});
 });
-await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':base},json:{data:[{id:'one',name:'Fresh Coconut',ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
+await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':new URL(base).origin},json:{data:[{id:'one',name:'Fresh Coconut',ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
 await page.route(apiBase+'/commerce/catalogue**',route=>{
  const req=route.request(),method=req.method(),path=new URL(req.url()).pathname;
- const headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'content-type,authorization'};
+ const headers={'access-control-allow-origin':new URL(base).origin,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  if(method==='OPTIONS')return route.fulfill({status:204,headers});
  if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
  if(method==='POST'&&path.endsWith('/categories'))groups.push({name:req.postDataJSON().name,id:'group',active:1,used:0});
@@ -50,7 +52,7 @@ let customers=[mockCustomer];
 const applicant={id:'12345678-1234-4000-8000-000000000000',name:'Test seller',full_name:'Test Partner',username:'test-seller',email:'seller@example.test',status:'submitted'};
 await page.route(accountPrefix + "**", async route => {
   const req = route.request(), path = req.url().slice(accountPrefix.length);
-  const headers = {"access-control-allow-origin":base,"access-control-allow-methods":"GET, POST, PATCH, DELETE, OPTIONS","access-control-allow-headers":"content-type, authorization"};
+  const headers = {"access-control-allow-origin":new URL(base).origin,"access-control-allow-methods":"GET, POST, PATCH, DELETE, OPTIONS","access-control-allow-headers":"content-type, authorization"};
   const json = (status, body) => route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
   if(path.startsWith("customers")){
@@ -151,9 +153,8 @@ async function signIn(role,username="test-"+role){
 }
 
 page.on("pageerror", error => errors.push(error.stack || error.message));
-  await page.addInitScript(() => {
-    sessionStorage.setItem("kpm-checkout-preview", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }]));
-  });
+// External integrations and images are intentionally not exercised by local smoke tests.
+
 
 try {
   for (const route of routes) {
@@ -171,10 +172,17 @@ try {
   await page.locator(".product").first().waitFor({timeout:5000});
   if(await page.locator(".product").count()!==1)throw Error("Storefront must reflect API listings only");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
+  if(await page.locator(".product").filter({hasText:"Copra"}).count())
+    throw new Error("Unexpected sample Copra listing.");
+  await page.locator("#product-sort").selectOption("price-low");
+  await page.locator("#product-sort").selectOption("featured");
+  if(await page.locator(".product").first().getAttribute("data-source-index")!=="0")throw new Error("Featured order did not restore.");
   await page.locator(".add").first().click();
   if ((await page.locator("#cart-count").innerText()).trim() !== "1") throw new Error("Add-to-bag did not update cart count.");
   await page.locator(".cart-drawer").waitFor({ state: "visible" });
   if (!(await page.locator(".cart-drawer").innerText()).includes("Fresh Coconut")) throw new Error("Added product is missing from the cart drawer.");
+  await page.evaluate(()=>{for(let i=0;i<110;i++){document.querySelector('.cart-controls button:last-child').click();}});
+  if((await page.locator("#cart-count").innerText()).trim()!=="100"||!await page.locator(".cart-controls button:last-child").isDisabled())throw new Error("Bag quantity exceeded its limit.");
   await page.locator(".cart-continue").click();
   await page.locator(".cart-drawer").waitFor({ state: "detached" });
 
@@ -196,6 +204,7 @@ try {
 
   await page.clock.install();
   await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
+
   if(await page.locator("#kpm-setup").count())throw Error("Public admin setup is still available");
   await signIn("admin");
   await page.locator('button[data-tab="dashboard"]').click();
@@ -276,6 +285,7 @@ try {
   await page.locator("#partner-refresh").click();
   await page.locator("#partner-list-rows .partner-open").click({timeout:5000});
   if(await page.locator("#partner-save-kyc").isEnabled()||await page.locator("#partner-kyc-notes").inputValue()!=="Checked test profile")throw Error("Partner decision did not persist");
+
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
   if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {
@@ -293,30 +303,47 @@ try {
   await page.locator('#tab-products a').click();
   await page.locator('#name').fill('New listing',{timeout:5000});
   await page.locator('#category').selectOption('group',{timeout:5000});
-  for(const [id,value] of Object.entries({price:'12.50',mrp:'15',stock:'5',description:'Example for testing'}))await page.locator('#'+id).fill(value);
+
+  for(const [id,value] of Object.entries({
+    price:'12.50',
+    mrp:'15',
+    stock:'5',
+    description:'Example for testing'
+  })) {
+    await page.locator('#'+id).fill(value);
+  }
+
   await page.getByRole('button',{name:'Publish product'}).click();
   await page.locator('#cat-items').getByText('Live',{exact:true}).waitFor({timeout:6000});
   await page.locator('#cat-items').getByRole('button',{name:'Edit'}).click();
   await page.getByRole('button',{name:'Save changes',exact:true}).waitFor({timeout:6000});
-  if(await page.locator('#name').inputValue()!=='New listing'||await page.locator('#price').inputValue()!=='12.50')throw Error('Product details missing');
+
+  if(await page.locator('#name').inputValue()!=='New listing'||await page.locator('#price').inputValue()!=='12.50')
+    throw Error('Product details missing');
+
   await page.locator('#name').fill('Updated product');
   await page.locator('#price').fill('13.25');
   await page.getByRole('button',{name:'Save changes',exact:true}).click();
   await page.locator('#cat-items').getByText('Updated product').waitFor({timeout:6000});
   await page.locator('#cat-items').getByText('₹13.25').waitFor({timeout:5000});
-  for(const [action,expected] of [['Remove','Removed'],['Publish','Live'],['Delete','No KPM products']]){
+
+  for(const [action,expected] of [
+    ['Remove','Removed'],
+    ['Publish','Live'],
+    ['Delete','No KPM products']
+  ]){
     page.once('dialog',d=>d.accept());
     await page.locator('#cat-items').getByRole('button',{name:action,exact:true}).click();
     await page.locator('#cat-items').getByText(expected).waitFor({timeout:5000});
   }
 
-  // A refresh restores the verified admin session; logout returns to the gate.
+  // Verify admin session restoration and logout.
   await page.reload({waitUntil:"domcontentloaded"});
   await page.getByRole("button",{name:"Logout",exact:true}).waitFor();
   await page.getByRole("button",{name:"Logout",exact:true}).click();
   await page.locator("#kpm-login-gate").waitFor({state:"visible"});
 
-  // Ordinary administrators can view customers but cannot delete them.
+  // Verify ordinary Admin permissions.
   customers=[mockCustomer];
   await signIn("admin","ordinary-admin");
   await page.locator('button[data-tab="dashboard"]').click();
@@ -325,15 +352,31 @@ try {
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
   await page.locator('button[data-tab="customers"]').click();
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
-  if(await page.locator('.customer-delete-action').count())throw Error('Ordinary admin has customer delete action');
+
+  if(await page.locator('.customer-delete-action').count())
+    throw Error('Ordinary admin has customer delete action');
+
   await page.locator('#customer-admin-rows').getByText('View details',{exact:true}).click();
-  if(await page.locator('#customer-tfa button').count())throw Error("Unauthorized TFA buttons");
-  if(await page.locator('#customer-admin-delete').isVisible())throw Error('Ordinary admin has profile delete action');
+
+  if(await page.locator('#customer-tfa button').count())
+    throw Error("Unauthorized TFA buttons");
+
+  if(await page.locator('#customer-admin-delete').isVisible())
+    throw Error('Ordinary admin has profile delete action');
+
   await page.locator('button[data-tab="users"]').click();
-  if(await page.locator('#create-identity-panel').isVisible())throw Error('Ordinary admin can create administrators');
+
+  if(await page.locator('#create-identity-panel').isVisible())
+    throw Error('Ordinary admin can create administrators');
+
   await page.getByRole("button",{name:"Logout",exact:true}).click();
   await page.locator("#kpm-login-gate").waitFor({state:"visible"});
 
+  // Verify customer portal does not expose staff navigation.
+  await page.goto(base + "/commerce/?role=customer",{waitUntil:"domcontentloaded"});
+
+  if(await page.locator('.nav a[href="?role=admin"], .nav a[href="?role=partner"]').count())
+    throw new Error("Customer commerce exposes staff navigation.");
   await page.route("https://api.postalpincode.in/pincode/600001", route => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -355,12 +398,85 @@ try {
   await page.locator("#delivery-village").selectOption("__manual__");
   if (!(await page.locator("#delivery-village-manual").isVisible())) throw new Error("Manual post-office entry fallback did not open.");
 
+  // Corrupt local preview state must not produce negative/invalid totals.
+  await page.evaluate(()=>sessionStorage.setItem("kpm-checkout-preview",JSON.stringify([{title:"Invalid",price:-20,qty:1},{title:"Fraction",price:30,qty:0.5},{title:"Unpriced",price:null,qty:1}])));
+  await page.reload({waitUntil:"domcontentloaded"});
+  if(!await page.locator("#empty-state").isVisible())throw new Error("Invalid bag values were accepted.");
+  await page.evaluate(()=>sessionStorage.setItem("kpm-checkout-preview",JSON.stringify([{title:"Fresh Coconut",price:30,qty:1}])));
+  // Secure workspace service tabs use a fake API; no actual OTP, payment, or call is initiated.
+  const sentMessages=[];
+  await page.route("https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/**",async route=>{
+    const url=new URL(route.request().url()),path=url.pathname,method=route.request().method(),body=route.request().postDataJSON?.()||{};
+    let data={data:[]};
+    if(path==="/api/auth/otp/request")data={challengeId:"test-challenge",expiresInSeconds:300};
+    else if(path==="/api/auth/otp/verify")data={token:"1".repeat(64),user:{role:"customer"},expiresInSeconds:3600};
+    else if(path==="/api/services/status")data={manualUpi:true,support:true,offers:true,reviews:true};
+    else if(path==="/api/services/payments")data={merchantUpi:"example@bank",merchantName:"KPM Test",data:[{orderId:"test-order",orderStatus:"accepted",amountMinor:500}]};
+    else if(path==="/api/services/offers")data={data:[{title:"Test discount",discountPercent:10,productId:"p1",endsAt:"2027-01-01T00:00:00Z"}]};
+    else if(path==="/api/services/support/threads")data={data:[{id:"test-thread",customerId:"test-customer"}]};
+    else if(path.endsWith("/messages")&&method==="POST"){sentMessages.push(body);data={id:"test-msg"};}
+    else if(path.endsWith("/messages"))data={data:sentMessages.map((x,i)=>({seq:i+1,id:"test-msg",text:x.text,senderRole:"customer",attachmentName:x.attachment?.name}))};
+    else if(path.endsWith("/calls"))data={call:null};
+    await route.fulfill({status:200,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"authorization,content-type","access-control-allow-methods":"GET,POST,PATCH,OPTIONS"},body:JSON.stringify(data)});
+  });
+  await page.goto(base+"/commerce/?role=customer",{waitUntil:"domcontentloaded"});
+  await page.locator("#email").fill("example@example.test");
+  await page.locator("#email-form button").click();
+  await page.locator("#code").fill("123456");
+  await page.locator("#verify-form button[type=submit]").click();
+  await page.getByRole("button",{name:"Payments",exact:true}).click();
+  await page.getByText("UPI ID: example@bank").waitFor();
+  const upiLink=await page.getByRole("link",{name:"Open UPI payment app"}).getAttribute("href");
+  if(!upiLink.includes("am=5.00"))throw new Error("UPI amount does not match server order.");
+  await page.getByRole("button",{name:"Offers",exact:true}).click();
+  await page.getByText("Test discount").waitFor();
+  await page.getByRole("button",{name:"Support",exact:true}).click();
+  await page.getByRole("textbox",{name:"Support message"}).fill("Test support message");
+  await page.getByRole("button",{name:"Send message"}).click();
+  await page.getByText("Test support message",{exact:true}).waitFor();
+  if(sentMessages.length!==1)throw new Error("Support send did not call the backend.");
+  await page.locator("#logout").click();
+  await page.locator("#login").waitFor({state:"visible"});
+  if(await page.locator("#services").innerText())throw new Error("Private service content remained after logout.");
+
+  // Exercise the original admin design using simulated authenticated server records.
+  const preview=previewAssets(),host=new URL(base).origin;
+  await page.route(host+"/preview/**",async route=>{
+    const asset=preview[new URL(route.request().url()).pathname];
+    if(asset)await route.fulfill({status:200,contentType:asset.type,body:asset.body});else await route.abort();
+  });
+  await page.route(host+"/api/**",async route=>{
+    const path=new URL(route.request().url()).pathname;let data={data:[]};
+    if(path==="/api/auth/staff/request")data={challengeId:"test-admin-challenge",expiresInSeconds:300};
+    if(path==="/api/auth/staff/verify")data={token:"2".repeat(64),user:{role:"admin"},expiresInSeconds:3600};
+    if(path==="/api/commerce/orders")data={data:[{id:"admin-test-order",createdAt:new Date().toISOString(),status:"accepted",totalMinor:49900,items:[{name:"Test coconut",quantity:1}]}]};
+    if(path==="/api/services/status")data={manualUpi:true,support:true,offers:true,reviews:true};
+    await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(data)});
+  });
+  await page.goto(host+"/preview/admin/",{waitUntil:"domcontentloaded"});
+  if(await page.locator("#workspace").isVisible())throw new Error("Admin design visible before sign-in.");
+  await page.locator("#email").fill("admin@example.test");
+  await page.locator("#email-form button").click();
+  await page.locator("#code").fill("123456");
+  await page.locator("#authenticator").fill("123456");
+  await page.locator("#verify-form button[type=submit]").click();
+  await page.getByText("admin-test-order",{exact:true}).waitFor();
+  if((await page.locator("#kpi-orders").innerText())!=="1")throw new Error("Admin KPI did not use server orders.");
+  await page.locator('[data-tab="payments"]').click();
+  await page.getByText("Manual UPI payment verification",{exact:true}).waitFor();
+  await page.locator('[data-tab="partners"]').click();
+  await page.locator("#unavailable").waitFor({state:"visible"});
+  await page.locator("#logout").click();
+  await page.locator("#login").waitFor({state:"visible"});
+  if((await page.locator("#dashboard-order-rows").innerText()).includes("admin-test-order"))throw new Error("Admin order retained after sign out.");
+  if(errors.length)throw new Error(errors.join(" | "));
+
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {
     await page.goto(base + route, { waitUntil: "domcontentloaded" });
     if (errors.length) throw new Error("Mobile browser JavaScript error on " + route + ": " + errors.join(" | "));
   }
-  console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");
+  console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, price/quantity limits, portal navigation, PIN lookup/manual fallback, invalid bag storage and mobile page loads.");
 } finally {
   await browser.close();
 }

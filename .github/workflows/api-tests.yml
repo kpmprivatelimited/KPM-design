@@ -2,7 +2,7 @@ name: KPM API tests
 
 on:
   push:
-    branches: [repair-frontend-checks]
+    branches: [main, repair-frontend-checks, audit-fixes-v2]
     paths:
       - "backend/**"
       - ".github/workflows/api-tests.yml"
@@ -11,6 +11,9 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/api-tests.yml"
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -22,5 +25,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - run: npm test

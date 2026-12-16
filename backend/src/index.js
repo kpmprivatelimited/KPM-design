@@ -1,3 +1,5 @@
+import { handlePreviewUI, previewUIEnabled } from "./preview-ui.js";
+import { handleServices, purgeServices } from "./services.js";
 import { handleCommerce } from "./commerce.js";
 import { handleAuth, purgeExpiredAuth, purgeExpiredStaff } from "./auth.js";
 
@@ -6,13 +8,14 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
   headers: {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
     ...headers
   }
 });
 
 function cors(request, env) {
   const origin = request.headers.get("Origin");
-  if (!origin || !env.ALLOWED_ORIGIN || origin !== env.ALLOWED_ORIGIN) return {};
+  if (!origin || !env.ALLOWED_ORIGIN || origin !== env.ALLOWED_ORIGIN) return { "vary": "Origin" };
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
@@ -129,7 +132,7 @@ async function listPublicProducts(url, env, headers) {
         LEFT JOIN categories c ON c.id = p.category_id
         LEFT JOIN partner_profiles pp ON pp.id = p.partner_id
         WHERE ${conditions.join(" AND ")}
-        ORDER BY p.created_at DESC, p.name ASC
+        ORDER BY p.created_at DESC, p.name ASC, p.id ASC
         LIMIT ? OFFSET ?
       )
       SELECT
@@ -151,7 +154,7 @@ async function listPublicProducts(url, env, headers) {
       INNER JOIN product_variants v ON v.product_id = p.id AND v.is_active = 1
       LEFT JOIN inventory i ON i.variant_id = v.id
       LEFT JOIN categories c ON c.id = p.category_id
-      ORDER BY p.created_at DESC, p.name ASC, v.id ASC
+      ORDER BY p.created_at DESC, p.name ASC, p.id ASC, v.id ASC
     `).bind(...bindings, limit, offset).all();
 
     const products = new Map();
@@ -187,15 +190,24 @@ async function listPublicProducts(url, env, headers) {
 }
 
 export default {
-  async scheduled(_controller, env) { await purgeExpiredAuth(env); await purgeExpiredStaff(env); },
+  async scheduled(_controller, env) { await purgeExpiredAuth(env); await purgeExpiredStaff(env); if(env.SERVICES_ENABLED==="true") await purgeServices(env); },
   async fetch(request, env) {
     const headers = cors(request, env);
+
+    const url = new URL(request.url);
+    const previewAsset = handlePreviewUI(request, env, url);
+    if (previewAsset) return previewAsset;
+    const protectedRoute = url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/commerce/") || url.pathname.startsWith("/api/services/");
+    const origin = request.headers.get("Origin");
+    // Native/CLI bearer clients have no Origin. Browser requests to protected
+    // routes must come from the configured storefront, even for simple requests.
+    if (protectedRoute && origin && origin !== env.ALLOWED_ORIGIN && !(previewUIEnabled(env, url) && origin === env.PREVIEW_UI_ORIGIN)) {
+      return json({ error: "ORIGIN_NOT_ALLOWED" }, 403, headers);
+    }
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers });
     }
-
-    const url = new URL(request.url);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
       return json({
@@ -216,6 +228,10 @@ export default {
 
     if (url.pathname.startsWith("/api/auth/")) {
       return handleAuth(request, env, headers);
+    }
+
+    if (url.pathname.startsWith("/api/services/")) {
+      return handleServices(request, env, headers);
     }
 
     if (url.pathname.startsWith("/api/commerce/")) {

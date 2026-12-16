@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {handleAccount,passwordHash} from './account-auth.js';
 const sqlite=new DatabaseSync(':memory:');
 sqlite.exec(`PRAGMA foreign_keys=ON;
-CREATE TABLE audit_logs(id TEXT PRIMARY KEY,actor_user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT);
+CREATE TABLE audit_logs(id TEXT PRIMARY KEY,actor_user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT UNIQUE,phone TEXT UNIQUE,password_hash TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE roles(id INTEGER PRIMARY KEY,code TEXT UNIQUE);
 INSERT INTO roles VALUES (1,'customer'),(2,'partner'),(3,'admin');
@@ -15,12 +15,13 @@ CREATE TABLE auth_challenges(id TEXT PRIMARY KEY,channel TEXT,destination TEXT,s
 CREATE TABLE auth_email_quota(id TEXT PRIMARY KEY,created_at INTEGER);
 CREATE TABLE auth_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),created_at INTEGER,expires_at INTEGER,revoked_at INTEGER);
 CREATE TABLE commerce_staff_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),role TEXT,mfa_verified_at INTEGER,expires_at INTEGER,revoked_at INTEGER);
-CREATE TABLE staff_credentials(user_id TEXT PRIMARY KEY,seed_cipher TEXT,last_step INTEGER);
+CREATE TABLE staff_credentials(user_id TEXT PRIMARY KEY,seed_cipher TEXT,last_step INTEGER,invite_hash TEXT,invite_expires_at INTEGER);
 INSERT INTO users(id,email,phone,password_hash,status) VALUES('test-admin','admin@example.test',NULL,'legacy','active');
 INSERT INTO user_roles VALUES('test-admin',3);
-INSERT INTO staff_credentials VALUES('test-admin','test-seed',-1);
+-- The owner fixture is email-OTP only; authenticator enrollment is exercised in test.mjs.
 `);
 sqlite.exec(readFileSync(new URL('./account-auth.sql',import.meta.url),'utf8'));
+sqlite.exec(readFileSync(new URL('./security.sql',import.meta.url),'utf8')+readFileSync(new URL('./login-monitor.sql',import.meta.url),'utf8'));
 class Stmt{
  constructor(q,args=[]){this.q=q;this.args=args;}
  bind(...args){return new Stmt(this.q,args)}
@@ -86,7 +87,7 @@ assert.equal(pending.documentsRequired,true);assert.equal(pending.notes,'Provide
 expect(await req(reviewPath,{decision:'approved'},'PATCH',adminLogin.data.token),200);
 expect(await req(reviewPath,{decision:'rejected',notes:'late'},'PATCH',adminLogin.data.token),409);
 assert.equal((await req('partners?view=all',undefined,'GET',adminLogin.data.token)).data.data[0].status,'approved');
-expect(await req('tfa',undefined,'GET',adminLogin.data.token),403);
+expect(await req('tfa',undefined,'GET',adminLogin.data.token),200);
 sqlite.exec('DELETE FROM account_rate');
 const firstPartner=await direct(partner);
 await change(firstPartner.data.token,true);

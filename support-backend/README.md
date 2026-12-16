@@ -31,3 +31,18 @@ The current frontend preview is not yet connected. Portal UI integration, WebSoc
 Recording is not implemented. Consent state can be stored, but recording must remain disabled until all participants explicitly consent and a compliant media-recording service, disclosure, retention and access policy are configured. Incoming/outgoing telephone/PSTN calling requires a separate telephony provider and is not included. Do not describe these features as operational yet.
 
 Before production: add rate limiting, abuse protection, file scanning, retention controls, security review and cross-role access tests.
+
+
+## Optional GitHub Actions deployment (recommended with read-only ChatGPT access)
+
+The repository includes `.github/workflows/deploy-kpm-support.yml`. A repository administrator can run it from GitHub Actions after configuring these **GitHub Actions secrets** (do not send the token to ChatGPT):
+
+- `CF_API_TOKEN`: Cloudflare API token with Account / Workers Scripts / Edit and Account / D1 / Edit for the KPM account.
+- `CF_ACCOUNT_ID`: Cloudflare account ID.
+- `KPM_SUPPORT_D1_DATABASE_ID`: ID of the D1 database named `kpm-support`.
+
+Then open GitHub → Actions → **Deploy KPM Support API** → Run workflow. It applies the idempotent SQL schema and deploys the Worker. The workflow runs on pushes to `main` that change `support-backend/**`; it does not run automatically from this feature branch.
+
+Before running it, verify the KPM authentication API endpoint configured in wrangler.toml is the correct production account API. The current value is the preview API origin observed in the existing login script; do not launch production until the correct production authentication origin is confirmed.
+
+Use a restricted API token, store it only as a GitHub secret, and rotate it if it is ever exposed. Do not use a Global API Key.

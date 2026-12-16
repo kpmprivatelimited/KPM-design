@@ -6,7 +6,7 @@ import {passwordHash} from './account-auth.js';
 import {actor} from './commerce.js';
 const file=n=>readFileSync(new URL(n,import.meta.url),'utf8');
 const sqlite=new DatabaseSync(':memory:');
-sqlite.exec(file('schema.sql')+file('security.sql'));
+sqlite.exec(file('schema.sql')+file('security.sql')+file('login-monitor.sql'));
 class Stmt{
  constructor(q,args=[]){this.q=q;this.args=args;}
  bind(...args){return new Stmt(this.q,args)}

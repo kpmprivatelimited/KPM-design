@@ -1382,7 +1382,20 @@ async function security(action,label,target,refresh){
     };
   }catch(err){status.textContent=err.message;}
 }
+let heartbeatTimer=null,heartbeatBusy=false;
+async function loginHeartbeat(){
+  if(!session||document.hidden||heartbeatBusy)return;
+  const current=session;heartbeatBusy=true;
+  try{
+    const r=await fetch(origin+'/api/auth/account/login-monitor/heartbeat',{method:'POST',headers:{Authorization:'Bearer '+current.token},cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if(r.status===401&&session===current){clearLocal();mode='login';render('Your session has ended. Sign in again.');}
+  }catch{}finally{heartbeatBusy=false;}
+}
+window.addEventListener('kpm-signed-out',()=>{clearInterval(heartbeatTimer);heartbeatTimer=null;});
+document.addEventListener('visibilitychange',loginHeartbeat);
+window.addEventListener('online',loginHeartbeat);
 function enter(){
+  clearInterval(heartbeatTimer);heartbeatTimer=setInterval(loginHeartbeat,25000);loginHeartbeat();
   clearInterval(otpTimer);unlock();controls?.remove();controls=document.createElement("button");controls.type="button";controls.className="kpm-header-logout";controls.textContent="Logout";controls.onclick=logout;
   const header=document.querySelector("header.top .top-right")||document.querySelector("header.top > div");
   if(header){const link=header.querySelector('a[href="login/"]');if(link)link.hidden=true;{

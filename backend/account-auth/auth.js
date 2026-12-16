@@ -1,4 +1,5 @@
 import { handleAccount, purgeAccounts } from "./account-auth.js";
+import { recordLogin,isLoginBlocked } from "./login-monitor.js";
 const encoder = new TextEncoder();
 const OTP_LIFETIME = 300, SESSION_LIFETIME = 12 * 3600, RATE_WINDOW = 900;
 const OPTIONAL_LOCAL_PASSWORD_MARKER = "otp-only:no-local-password";
@@ -237,8 +238,12 @@ export async function handleAuth(request,env,headers) {
   if(path==="/api/auth/staff/logout"&&request.method==="POST")return await staffAuth(request,env,null,headers,path);
   const cfg=configuration(env);
   if(!cfg)return unavailable(headers);
-  if(path.startsWith("/api/auth/staff/"))return await staffAuth(request,env,cfg,headers,path);
-  if(handler===start||handler===verify)return await handler(request,env,cfg,headers);
+  if(path.startsWith("/api/auth/staff/")||handler===start||handler===verify){
+   if(await isLoginBlocked(env.DB,request))return response({error:"LOGIN_RESTRICTED"},403,headers);
+   const result=path.startsWith("/api/auth/staff/")?await staffAuth(request,env,cfg,headers,path):await handler(request,env,cfg,headers);
+   await recordLogin(env.DB,request,result,path.startsWith("/api/auth/staff/")?"email + authenticator":"email or phone OTP",true);
+   return result;
+  }
   return await handler(request,env,headers);
  } catch {return response({error:"AUTH_UNAVAILABLE",message:"Authentication is temporarily unavailable."},503,headers);}
 }

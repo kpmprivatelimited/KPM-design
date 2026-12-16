@@ -8,7 +8,7 @@ CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT UNIQUE,phone TEXT UNIQUE,passw
 CREATE TABLE roles(id INTEGER PRIMARY KEY,code TEXT UNIQUE);
 INSERT INTO roles VALUES (1,'customer'),(2,'partner'),(3,'admin');
 CREATE TABLE user_roles(user_id TEXT REFERENCES users(id),role_id INTEGER REFERENCES roles(id),PRIMARY KEY(user_id,role_id));
-CREATE TABLE partner_profiles(id TEXT PRIMARY KEY,user_id TEXT UNIQUE REFERENCES users(id),legal_name TEXT,display_name TEXT,approval_status TEXT,reviewed_by TEXT,reviewed_at TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE partner_profiles(id TEXT PRIMARY KEY,user_id TEXT UNIQUE REFERENCES users(id),legal_name TEXT,display_name TEXT,approval_status TEXT,reviewed_by TEXT,reviewed_at TEXT,review_note TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE auth_email_quota(id TEXT PRIMARY KEY,created_at INTEGER);
 CREATE TABLE auth_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),created_at INTEGER,expires_at INTEGER,revoked_at INTEGER);
 CREATE TABLE commerce_staff_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),role TEXT,mfa_verified_at INTEGER,expires_at INTEGER,revoked_at INTEGER);
@@ -62,7 +62,14 @@ expect(await req('setup/verify',{challengeId:r.data.challengeId,code:lastCode,au
 r=await req('login/request',{role:'admin',username:admin.username,password});expect(r,202);
 const adminLogin=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(adminLogin,200);
 r=await req('partners',undefined,'GET',adminLogin.data.token);expect(r,200);assert.equal(r.data.data.length,1);
-expect(await req('partners/'+r.data.data[0].id,{decision:'approved'},'PATCH',adminLogin.data.token),200);
+const reviewPath='partners/'+r.data.data[0].id;
+expect(await req(reviewPath,{decision:'rejected'},'PATCH',adminLogin.data.token),400);
+expect(await req(reviewPath,{decision:'documents_required',notes:'Provide ID',category:'Business identity'},'PATCH',adminLogin.data.token),200);
+const pending=(await req('partners?view=all',undefined,'GET',adminLogin.data.token)).data.data[0];
+assert.equal(pending.documentsRequired,true);assert.equal(pending.notes,'Provide ID');
+expect(await req(reviewPath,{decision:'approved'},'PATCH',adminLogin.data.token),200);
+expect(await req(reviewPath,{decision:'rejected',notes:'late'},'PATCH',adminLogin.data.token),409);
+assert.equal((await req('partners?view=all',undefined,'GET',adminLogin.data.token)).data.data[0].status,'approved');
 r=await req('login/request',{role:'partner',username:partner.username,password});expect(r,202);
 const partnerLogin=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(partnerLogin,200);
 expect(await req('partners',undefined,'GET',partnerLogin.data.token),403);

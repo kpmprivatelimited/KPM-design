@@ -1,0 +1,15 @@
+name = "kpm-support-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://kpmprivatelimited.github.io"
+WELCOME_MESSAGE = "Welcome to KPM Private Limited. How can we assist you today?"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kpm-support"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# Set the secret separately: wrangler secret put SUPPORT_JWT_SECRET
+# Add exact portal origins to ALLOWED_ORIGINS before deployment.

@@ -5,9 +5,12 @@ const hash=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-25
 const clean=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,'').slice(0,n):null;
 const ipOf=req=>{const ip=req.headers.get('CF-Connecting-IP');return ip&&/^[0-9a-f:.]{3,45}$/i.test(ip)?ip:null};
 const meta=req=>[ipOf(req),clean(req.cf?.country,2),clean(req.cf?.region,100),clean(req.cf?.city,100),clean(req.headers.get('User-Agent'),350)];
+const deviceID=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v)?v.toLowerCase():null;
+const sessionDevice=(db,tokenHash,id)=>db.prepare('INSERT OR IGNORE INTO login_monitor_session_devices(session_id,device_id) SELECT id,? FROM login_monitor_sessions WHERE token_hash=?').bind(id,tokenHash);
+const eventDevice=(db,eventId,id)=>db.prepare('INSERT OR IGNORE INTO login_monitor_event_devices(event_id,device_id) VALUES(?,?)').bind(eventId,id);
 const tokenOf=req=>/^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('Authorization')||'')?.[1];
 const json=(h,v,status=200)=>Response.json(v,{status,headers:{...h,'cache-control':'no-store','x-content-type-options':'nosniff'}});
-export const permissionKeys=['live','ip','location','history','activity','alerts','export','revoke','block','suspend'];
+export const permissionKeys=['live','ip','location','device','history','activity','alerts','export','revoke','block','suspend'];
 const validPermissions=p=>Array.isArray(p)&&p.length<=permissionKeys.length&&p.every(x=>permissionKeys.includes(x));
 const root=async(db,a)=>a.role==='admin'&&!!await db.prepare('SELECT 1 FROM account_super_admin WHERE user_id=?').bind(a.id).first();
 export async function monitorAccess(db,a){
@@ -17,8 +20,10 @@ export async function monitorAccess(db,a){
  let permissions=[];try{const parsed=JSON.parse(row?.permissions||'[]');if(validPermissions(parsed))permissions=parsed}catch{}
  return {owner:false,permissions};
 }
-async function event(db,req,{id=null,role=null,username=null,event}){
- await db.prepare('INSERT INTO login_monitor_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(uuid(),id,role,username,...meta(req),event,now()).run();
+async function event(db,req,{id=null,role=null,username=null,event,deviceId=null}){
+ const eventId=uuid(),writes=[db.prepare('INSERT INTO login_monitor_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(eventId,id,role,username,...meta(req),event,now())];
+ if(deviceId)writes.push(eventDevice(db,eventId,deviceId));
+ await db.batch(writes);
 }
 export async function isLoginBlocked(db,req){
  const ip=ipOf(req);if(!ip)return false;
@@ -30,28 +35,32 @@ export async function recordLogin(db,req,res,method,verify=false,details=null){
   if(res.status===200){
    const d=await res.clone().json();
    if(!d.token||!d.user?.id||!['admin','customer','partner'].includes(d.user.role))return;
-   const u=d.user,stamp=now(),tokenHash=await hash(d.token);
-   const prior=await db.prepare('SELECT 1 FROM login_monitor_sessions WHERE user_id=? AND agent=? AND ip IS ? LIMIT 1').bind(u.id,meta(req)[4],ipOf(req)).first();
-   await db.batch([
+   const u=d.user,stamp=now(),tokenHash=await hash(d.token),deviceId=deviceID(details?.deviceId),eventId=uuid();
+   const prior=deviceId?await db.prepare('SELECT 1 FROM login_monitor_sessions s JOIN login_monitor_session_devices sd ON sd.session_id=s.id WHERE s.user_id=? AND sd.device_id=? LIMIT 1').bind(u.id,deviceId).first():await db.prepare('SELECT 1 FROM login_monitor_sessions WHERE user_id=? AND agent=? AND ip IS ? LIMIT 1').bind(u.id,meta(req)[4],ipOf(req)).first();
+   const writes=[
     db.prepare('INSERT OR IGNORE INTO login_monitor_sessions(id,token_hash,user_id,role,name,username,ip,country,region,city,agent,started_at,seen_at,expires_at,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(uuid(),tokenHash,u.id,u.role,clean(u.name,100),clean(u.username,64),...meta(req),stamp,stamp,stamp+Number(d.expiresInSeconds),method),
-    db.prepare('INSERT INTO login_monitor_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(uuid(),u.id,u.role,clean(u.username,64),...meta(req),prior?'login_success':'new_login_device',stamp)
-   ]);
+    db.prepare('INSERT INTO login_monitor_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(eventId,u.id,u.role,clean(u.username,64),...meta(req),prior?'login_success':'new_login_device',stamp)
+   ];
+   if(deviceId)writes.push(sessionDevice(db,tokenHash,deviceId),eventDevice(db,eventId,deviceId));
+   await db.batch(writes);
   }else if([401,403,429].includes(res.status)){
    const role=['admin','customer','partner'].includes(details?.role)?details.role:null;
    const username=typeof details?.username==='string'&&/^[a-z0-9_.-]{3,64}$/i.test(details.username)?details.username.toLowerCase():null;
-   await event(db,req,{role,username,event:res.status===429?'login_rate_limited':res.status===403?'login_denied':verify?'verification_failed':'login_failed'});
+   await event(db,req,{role,username,deviceId:deviceID(details?.deviceId),event:res.status===429?'login_rate_limited':res.status===403?'login_denied':verify?'verification_failed':'login_failed'});
   }
  }catch(e){console.error('Login monitor write failed',e?.name||'Error');}
 }
-export async function heartbeat(req,db,a){
+export async function heartbeat(req,db,a,deviceId=null){
  const token=tokenOf(req);if(!token)return;
  const hashValue=await hash(token),table=a.role==='customer'?'auth_sessions':'commerce_staff_sessions';
  const s=await db.prepare('SELECT expires_at FROM '+table+' WHERE token_hash=? AND user_id=? AND revoked_at IS NULL AND expires_at>?').bind(hashValue,a.id,now()).first();
  if(!s)return;
  const stamp=now(),user=await db.prepare('SELECT username,full_name FROM account_credentials WHERE user_id=?').bind(a.id).first();
- await db.prepare('INSERT INTO login_monitor_sessions(id,token_hash,user_id,role,name,username,ip,country,region,city,agent,started_at,seen_at,expires_at,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET seen_at=excluded.seen_at WHERE ended_at IS NULL AND seen_at<=excluded.seen_at-10')
- .bind(uuid(),hashValue,a.id,a.role,user?.full_name||null,user?.username||null,...meta(req),stamp,stamp,s.expires_at,'observed_existing_session').run();
+ const writes=[db.prepare('INSERT INTO login_monitor_sessions(id,token_hash,user_id,role,name,username,ip,country,region,city,agent,started_at,seen_at,expires_at,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET seen_at=excluded.seen_at WHERE ended_at IS NULL AND seen_at<=excluded.seen_at-10')
+ .bind(uuid(),hashValue,a.id,a.role,user?.full_name||null,user?.username||null,...meta(req),stamp,stamp,s.expires_at,'observed_existing_session')];
+ const id=deviceID(deviceId);if(id)writes.push(sessionDevice(db,hashValue,id));
+ await db.batch(writes);
 }
 export async function recordLogout(req,db,a){
  try{await db.prepare("UPDATE login_monitor_sessions SET end_reason='logout' WHERE token_hash=? AND user_id=?").bind(await hash(tokenOf(req)),a.id).run();}catch{}
@@ -63,7 +72,7 @@ export async function purgeMonitor(db){
 // Route is reachable only after the existing actor() validates the bearer token.
 export async function handleLoginMonitor(req,db,h,a,helpers,authorizeOwner){
  const u=new URL(req.url),base='/api/auth/account/login-monitor',p=u.pathname,m=req.method;
- if(p===base+'/heartbeat'&&m==='POST'){await heartbeat(req,db,a);return json(h,{ok:true});}
+ if(p===base+'/heartbeat'&&m==='POST'){const b=await helpers.body(req);await heartbeat(req,db,a,b?.deviceId);return json(h,{ok:true});}
  if(p===base+'/access'&&m==='GET')return json(h,await monitorAccess(db,a));
  const rights=await monitorAccess(db,a),has=x=>rights.permissions.includes(x);
  if(!rights.permissions.length)return json(h,{error:'FORBIDDEN'},403);
@@ -75,9 +84,12 @@ export async function handleLoginMonitor(req,db,h,a,helpers,authorizeOwner){
   const count=200,cutoff=now()-90*86400,from=Number(u.searchParams.get('from')||cutoff),to=Number(u.searchParams.get('to')||now()+1);
   if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from>to)return json(h,{error:'INVALID_DATES'},400);
   const ip=has('ip')?'s.ip':'NULL',loc=has('location')?'s.country,s.region,s.city':'NULL country,NULL region,NULL city';
+  // The device identifier is untrusted telemetry, redacted independently of IP/location.
+  const sd=has('device')?'(SELECT device_id FROM login_monitor_session_devices WHERE session_id=s.id)':'NULL';
+  const ed=has('device')?'(SELECT device_id FROM login_monitor_event_devices WHERE event_id=s.id)':'NULL';
   let rows=[],counts=null;
   if(section==='live'){
-   const data=await db.prepare(`SELECT s.id,s.user_id,s.name,s.username,CASE WHEN EXISTS(SELECT 1 FROM account_super_admin WHERE user_id=s.user_id) THEN 'superadmin' ELSE s.role END role,${ip} ip,${loc},s.agent,s.started_at,s.seen_at,s.expires_at,s.ended_at,s.end_reason,s.method,(SELECT status FROM users WHERE id=s.user_id) account_status,COALESCE((SELECT enabled FROM account_email_tfa WHERE user_id=s.user_id),CASE WHEN s.role='admin' THEN 1 ELSE 0 END) email_tfa,EXISTS(SELECT 1 FROM staff_credentials WHERE user_id=s.user_id AND seed_cipher IS NOT NULL) app_tfa,
+   const data=await db.prepare(`SELECT s.id,s.user_id,s.name,s.username,CASE WHEN EXISTS(SELECT 1 FROM account_super_admin WHERE user_id=s.user_id) THEN 'superadmin' ELSE s.role END role,${ip} ip,${loc},${sd} device_id,s.agent,s.started_at,s.seen_at,s.expires_at,s.ended_at,s.end_reason,s.method,(SELECT status FROM users WHERE id=s.user_id) account_status,COALESCE((SELECT enabled FROM account_email_tfa WHERE user_id=s.user_id),CASE WHEN s.role='admin' THEN 1 ELSE 0 END) email_tfa,EXISTS(SELECT 1 FROM staff_credentials WHERE user_id=s.user_id AND seed_cipher IS NOT NULL) app_tfa,
    CASE WHEN s.ended_at IS NULL AND s.expires_at>? AND s.seen_at>? AND EXISTS(SELECT 1 FROM users u WHERE u.id=s.user_id AND u.status='active') THEN 'online' ELSE 'offline' END status
    FROM login_monitor_sessions s WHERE (? IS NULL OR s.role=?) ORDER BY s.seen_at DESC LIMIT ? OFFSET ?`).bind(now(),now()-60,role,role,count,page*count).all();
    rows=data.results;
@@ -87,8 +99,9 @@ export async function handleLoginMonitor(req,db,h,a,helpers,authorizeOwner){
    if(has('history')||has('alerts'))counts.failed=(await db.prepare("SELECT count(*) n FROM login_monitor_events WHERE created_at>? AND event IN ('login_failed','verification_failed','login_denied','login_rate_limited')").bind(now()-86400).first()).n;
   }else if(section==='history'||section==='alerts'){
    const alerts=section==='alerts'?" AND s.event<>'login_success'":"";
-   const source=section==='history'?`(SELECT id,user_id,username,role,ip,country,region,city,agent,event,created_at FROM login_monitor_events UNION ALL SELECT id||'-end',user_id,username,role,ip,country,region,city,agent,COALESCE(end_reason,'expired'),COALESCE(ended_at,expires_at) FROM login_monitor_sessions WHERE ended_at IS NOT NULL OR expires_at<=unixepoch())`:'login_monitor_events';
-   const result=await db.prepare(`SELECT s.id,s.user_id,s.username,CASE WHEN EXISTS(SELECT 1 FROM account_super_admin WHERE user_id=s.user_id) THEN 'superadmin' ELSE s.role END role,${ip} ip,${loc},s.agent,s.event,s.created_at FROM ${source} s WHERE (? IS NULL OR s.role=?) AND s.created_at BETWEEN ? AND ? ${alerts} ORDER BY s.created_at DESC,s.id LIMIT ? OFFSET ?`).bind(role,role,Math.max(cutoff,from),to,count,page*count).all();rows=result.results;
+   const source=section==='history'?`(SELECT s.id,user_id,username,role,ip,country,region,city,agent,event,created_at,${ed} device_id FROM login_monitor_events s UNION ALL SELECT s.id||'-end',user_id,username,role,ip,country,region,city,agent,COALESCE(end_reason,'expired'),COALESCE(ended_at,expires_at),${sd} device_id FROM login_monitor_sessions s WHERE ended_at IS NOT NULL OR expires_at<=unixepoch())`:'login_monitor_events';
+   const device=section==='history'?'s.device_id':ed;
+   const result=await db.prepare(`SELECT s.id,s.user_id,s.username,CASE WHEN EXISTS(SELECT 1 FROM account_super_admin WHERE user_id=s.user_id) THEN 'superadmin' ELSE s.role END role,${ip} ip,${loc},${device} device_id,s.agent,s.event,s.created_at FROM ${source} s WHERE (? IS NULL OR s.role=?) AND s.created_at BETWEEN ? AND ? ${alerts} ORDER BY s.created_at DESC,s.id LIMIT ? OFFSET ?`).bind(role,role,Math.max(cutoff,from),to,count,page*count).all();rows=result.results;
   }else{
    const result=await db.prepare('SELECT id,actor_user_id,action,entity_type,CASE WHEN entity_type=\'ip\' AND ?=0 THEN NULL ELSE entity_id END entity_id,created_at FROM audit_logs WHERE created_at BETWEEN datetime(?,\'unixepoch\') AND datetime(?,\'unixepoch\') ORDER BY created_at DESC,id LIMIT ? OFFSET ?').bind(Number(has('ip')),Math.max(cutoff,from),to,count,page*count).all();rows=result.results;
   }

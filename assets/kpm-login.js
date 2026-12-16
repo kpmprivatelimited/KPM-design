@@ -5,6 +5,17 @@ const style=document.createElement("style");style.textContent="#kpm-login-gate{p
 const gate=document.createElement("div");gate.id="kpm-login-gate";gate.setAttribute("aria-label","KPM account");document.body.append(gate);
 const origin="https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev";
 const sessionKey="kpm-account-session-"+role;
+// Random, origin-scoped browser ID; not a hardware serial or authentication credential.
+const deviceKey="kpm-marketplace-browser-id-v1";
+let currentDeviceId=null;
+function deviceId(){
+ if(currentDeviceId)return currentDeviceId;
+ const valid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+ try{const saved=localStorage.getItem(deviceKey);if(valid(saved))return currentDeviceId=saved.toLowerCase();
+  if(typeof crypto.randomUUID!=="function")return null;
+  const id=crypto.randomUUID();localStorage.setItem(deviceKey,id);return currentDeviceId=id;
+ }catch{return null;}
+}
 let mode="login",challenge=null,busy=false,session=null,expiryTimer=null,controls=null,locked=new Map(),otpTimer=null;
 if(role==="admin"&&location.hash.startsWith("#invite="))history.replaceState(null,"",location.pathname+location.search);
 const field=(id,label,attrs="")=>'<label class="kpm-login-field" for="kpm-'+id+'">'+label+'</label><input class="kpm-login-input" id="kpm-'+id+'" '+attrs+'>';
@@ -14,6 +25,7 @@ function unlock(){for(const [node,previous] of locked)node.inert=previous;locked
 function say(message,success=false){const status=q("status");if(status){status.textContent=message;status.style.display="block";status.style.background=success?"#e8f4e9":"#fff0ed";status.style.color=success?"#174b32":"#a13f35";}}
 const messages={INVALID_FIELDS:"Enter a valid username, email and password.",INVALID_DETAILS:"Incorrect details or verification code. Check and try again.",APPROVAL_REQUIRED:"Your partner account is awaiting KPM approval.",TRY_LATER:"Too many requests. Please wait and try again.",FORBIDDEN:"This account action is not allowed.",ACCOUNT_CONFLICT:"The username or email is already registered.",AUTH_UNAVAILABLE:"Authentication is temporarily unavailable. No verification was completed.",NOT_FOUND_OR_REVIEWED:"This request has already been reviewed."};
 async function api(path,data,method="POST",token=null){
+  if(data&&method==="POST"&&/^login\/(request|verify)$/.test(path))data={...data,deviceId:deviceId()};
   const r=await fetch(origin+"/api/auth/account/"+path,{method,headers:{...(data!==undefined?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},...(data!==undefined?{body:JSON.stringify(data)}:{}),cache:"no-store",signal:AbortSignal.timeout(20000)});
   let result={};try{result=await r.json()}catch{}
   if(!r.ok){const e=new Error(messages[result.error]||result.message||(r.status===404?"Account authentication endpoint is unavailable.":"Unable to complete the request."));e.status=r.status;throw e;}
@@ -23,7 +35,7 @@ function render(message="",success=false){
   clearInterval(otpTimer);challenge=null;lock();
   const create=mode==="signup"||mode==="setup",nonlogin=mode!=="login",setup=mode==="setup";
   gate.innerHTML='<main class="kpm-login-card"><div class="kpm-login-brand">KPM<small>PRIVATE LIMITED</small></div><h1>'+({login:"Welcome back",signup:"Create your account",reset:"Reset password",setup:"Set up your staff account"}[mode])+'</h1><p class="kpm-login-sub">'+(setup?"Use your authorized staff email.":mode==="reset"&&role==="admin"?"Use your existing authenticator. If you do not have one, contact the KPM Super Admin to set a new password.":"Continue to your KPM account.")+'</p><span class="kpm-login-role">'+role.toUpperCase()+' PORTAL</span><form><section id="kpm-credentials">'+(create?field("name","Full name",'autocomplete="name" maxlength="100" required'):"")+(nonlogin?field("email","Email address",'type="email" autocomplete="email" maxlength="254" required'):"")+field("username","Username",'autocomplete="username" minlength="3" maxlength="64" required')+field("password",mode==="reset"?"New password":"Password",'type="password" autocomplete="'+(nonlogin?"new-password":"current-password")+'" minlength="12" maxlength="128" required')+(nonlogin?field("confirm","Confirm password",'type="password" autocomplete="new-password" required maxlength="128"')+'<p class="kpm-login-help">Use at least 12 characters.</p>':"")+'</section><section id="kpm-otp-section" hidden>'+field("otp","Email verification OTP",'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled')+((setup||(mode==="reset"&&role==="admin"))?field("totp","Existing authenticator code",'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" disabled'):"")+'<p id="kpm-expiry" class="kpm-login-help"></p><button class="kpm-login-secondary" type="button" id="kpm-resend">Start again to request a new OTP</button></section><div id="kpm-status" class="kpm-login-error" role="status" aria-live="polite"></div><button class="kpm-login-submit" type="submit">'+(mode==="login"?"Log in":"Send OTP")+'</button></form><button class="kpm-login-secondary" id="kpm-switch" type="button">'+(mode==="login"?"Forgot password?":"Back to login")+'</button>'+(mode==="login"&&role!=="admin"?'<button class="kpm-login-secondary" id="kpm-signup" type="button">Create account</button>':"")+(mode==="login"&&role==="partner"?'<button class="kpm-login-secondary" id="kpm-setup" type="button">First-time staff setup</button>':"")+'<p class="kpm-login-legal">Never share your password or verification code.</p></main>';
-  const privacyNotice=document.createElement('p');privacyNotice.className='kpm-login-sub';privacyNotice.style.fontSize='11px';privacyNotice.textContent='For account security, KPM records login attempts, IP-based approximate location, device and session activity. GPS is not accessed.';gate.querySelector('main').append(privacyNotice);
+  const privacyNotice=document.createElement('p');privacyNotice.className='kpm-login-sub';privacyNotice.style.fontSize='11px';privacyNotice.textContent='For account security, KPM records login attempts, IP-based approximate location, device and session activity, including a random KPM Browser Device ID stored in this browser. Clearing browser storage resets this ID. GPS and hardware serial numbers are not accessed.';gate.querySelector('main').append(privacyNotice);
   if(message)say(message,success);
   const form=gate.querySelector("form"),submit=form.querySelector("[type=submit]");
   for(const [id,next] of [["switch",mode==="login"?"reset":"login"],["signup","signup"],["setup","setup"],["resend",mode]])if(q(id))q(id).onclick=()=>{if(!busy){mode=next;render();}};
@@ -1388,7 +1400,7 @@ async function loginHeartbeat(){
   if(!session||document.hidden||heartbeatBusy)return;
   const current=session;heartbeatBusy=true;
   try{
-    const r=await fetch(origin+'/api/auth/account/login-monitor/heartbeat',{method:'POST',headers:{Authorization:'Bearer '+current.token},cache:'no-store',signal:AbortSignal.timeout(10000)});
+    const r=await fetch(origin+'/api/auth/account/login-monitor/heartbeat',{method:'POST',headers:{Authorization:'Bearer '+current.token,'Content-Type':'application/json'},body:JSON.stringify({deviceId:deviceId()}),cache:'no-store',signal:AbortSignal.timeout(10000)});
     if(r.status===401&&session===current){clearLocal();mode='login';render('Your session has ended. Sign in again.');}
   }catch{}finally{heartbeatBusy=false;}
 }

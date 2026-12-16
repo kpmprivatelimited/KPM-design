@@ -35,3 +35,22 @@ assert.equal((await request('/api/crm/config','GET',undefined,'super','https://e
 assert.throws(()=>validate({name:'URL',type:'URL'},'javascript:alert(1)'));
 assert.throws(()=>validate({name:'Date',type:'Date'},'2026-02-30'));
 console.log('All 20 server integration and access-control assertions passed.');
+// Verify the deployed entrypoint uses the bound authentication Worker.
+const worker = (await import('./worker.mjs')).default;
+let downstream=0;
+const binding={async fetch(req){
+ assert(req instanceof Request);
+ assert.equal(new URL(req.url).pathname,'/api/auth/account/me');
+ assert.equal(req.headers.get('Authorization'),'Bearer '+'b'.repeat(64));
+ downstream++;
+ return new Response(JSON.stringify({user:users.super}),{headers:{'Content-Type':'application/json'}});
+}};
+const bound=await worker.fetch(new Request('https://test.local/api/crm/config',{headers:{Authorization:'Bearer '+'b'.repeat(64)}}),{DB,AUTH_SERVICE:binding});
+assert.equal(bound.status,200);
+assert.equal((await bound.json()).superAdmin,true);
+assert.equal(downstream,1);
+const denied=await worker.fetch(new Request('https://test.local/api/crm/config',{headers:{Authorization:'Bearer '+'b'.repeat(64)}}),{DB,AUTH_SERVICE:{fetch:async()=>new Response(null,{status:401})}});
+assert.equal(denied.status,401);
+const unavailable=await worker.fetch(new Request('https://test.local/api/crm/config',{headers:{Authorization:'Bearer '+'b'.repeat(64)}}),{DB});
+assert.equal(unavailable.status,503);
+console.log('Service binding: valid identity forwarded, invalid identity rejected, missing binding fails closed.');

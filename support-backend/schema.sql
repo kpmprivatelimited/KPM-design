@@ -13,3 +13,5 @@ CREATE TABLE IF NOT EXISTS support_notification_outbox(id TEXT PRIMARY KEY,recip
 CREATE TABLE IF NOT EXISTS support_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_by TEXT REFERENCES support_users(id));
 INSERT OR IGNORE INTO support_settings(setting_key,setting_value) VALUES('welcome_message','Welcome to KPM Private Limited. How can we assist you today?'),('support_phone',''),('recording_enabled','false'),('auto_assign_enabled','true');
 CREATE TABLE IF NOT EXISTS support_audit_log(id TEXT PRIMARY KEY,actor_id TEXT REFERENCES support_users(id),action TEXT NOT NULL,resource_type TEXT NOT NULL,resource_id TEXT NOT NULL,details_json TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS support_access(user_id TEXT PRIMARY KEY REFERENCES support_users(id), enabled INTEGER NOT NULL CHECK(enabled IN (0,1)));
+CREATE TABLE IF NOT EXISTS support_reads(user_id TEXT NOT NULL, conversation_id TEXT NOT NULL, last_seq INTEGER NOT NULL, PRIMARY KEY(user_id,conversation_id));

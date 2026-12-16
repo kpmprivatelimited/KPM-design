@@ -35,7 +35,7 @@ async function verifyPassword(password, pepper, stored){
   if(!m)return false;
   return safeEq(await passwordHash(password,pepper,m[1]),stored);
 }
-const getAccount = (db,username,role) => db.prepare(`SELECT u.id,u.email,u.status,c.username,c.full_name,c.password_hash,c.updated_at,p.approval_status
+const getAccount = (db,username,role) => db.prepare(`SELECT u.id,u.email,u.status,c.username,c.full_name,c.password_hash,c.updated_at,COALESCE((SELECT enabled FROM account_email_tfa WHERE user_id=c.user_id),0) AS tfa,p.approval_status
   FROM account_credentials c JOIN users u ON u.id=c.user_id
   JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
   LEFT JOIN partner_profiles p ON p.user_id=u.id
@@ -71,6 +71,7 @@ async function requestCode(req,env,h,helpers,operation){
     email=user.email; version=user.updated_at;
     if(operation==='login'){
       if(!await verifyPassword(b.password,cfg.secret,user.password_hash))return invalid(h);
+      if(role!=='admin'&&!user.tfa)return issueSession(env.DB,h,user,role,now(),false);
     }else{
       if(normalizeEmail(b.email)!==email)return invalid(h);
       // Existing staff recovery must not allow an email account alone to reset a privileged password.
@@ -160,13 +161,50 @@ async function verifyCode(req,env,h,helpers,operation){
     return response(h,{ok:true});
   }
   if(operation!=='login')return invalid(h);
+  return issueSession(db,h,user,role,stamp,true);
+}
+async function issueSession(db,h,user,role,stamp,verified){
+  if(!verified&&(role==='admin'||user.tfa))return invalid(h);
   const lifetime=role==='customer'?43200:3600, token=random(32),hash=await digest(token);
   // Recheck the credential version inside the session insert, protecting concurrent password resets.
   const session=role==='customer'
     ?db.prepare('INSERT INTO auth_sessions(token_hash,user_id,created_at,expires_at) SELECT ?,user_id,?,? FROM account_credentials WHERE user_id=? AND updated_at=? RETURNING user_id').bind(hash,stamp,stamp+lifetime,user.id,user.updated_at)
-    :db.prepare('INSERT INTO commerce_staff_sessions(token_hash,user_id,role,mfa_verified_at,expires_at) SELECT ?,user_id,?,?,? FROM account_credentials WHERE user_id=? AND updated_at=? RETURNING user_id').bind(hash,role,stamp,stamp+lifetime,user.id,user.updated_at);
+    :db.prepare('INSERT INTO commerce_staff_sessions(token_hash,user_id,role,mfa_verified_at,expires_at) SELECT ?,user_id,?,?,? FROM account_credentials WHERE user_id=? AND updated_at=? RETURNING user_id').bind(hash,role,verified?stamp:0,stamp+lifetime,user.id,user.updated_at);
   if(!await session.first())return invalid(h);
   return response(h,{token,expiresInSeconds:lifetime,user:{id:user.id,role,username:user.username,name:user.full_name}});
+}
+async function security(req,env,h,helpers,a,path){
+  if(!['customer','partner'].includes(a.role))return response(h,{error:'FORBIDDEN'},403);
+  const cfg=helpers.configuration(env),db=env.DB;
+  const c=await db.prepare('SELECT c.*,u.email,COALESCE(t.enabled,0) AS tfa FROM account_credentials c JOIN users u ON u.id=c.user_id LEFT JOIN account_email_tfa t ON t.user_id=c.user_id WHERE c.user_id=?').bind(a.id).first();
+  if(!c)return invalid(h);
+  if(req.method==='GET'&&path.endsWith('/tfa'))return response(h,{enabled:!!c.tfa});
+  if(!cfg||cfg.provider!=='brevo'||req.method!=='POST')return unavailable(h);
+  const b=await helpers.body(req),hash=await digest(helpers.bearer(req)),stamp=now();
+  if(path.endsWith('/tfa/request')){
+    if(!validPassword(b?.password)||typeof b.enabled!=='boolean'||b.enabled===!!c.tfa)return invalid(h);
+    if(!await rate(db,cfg,req,'security:'+a.id,5))return response(h,{error:'TRY_LATER'},429);
+    if(!await verifyPassword(b.password,cfg.secret,c.password_hash))return invalid(h);
+    if(!await rate(db,cfg,req,'tfa-email:'+a.id,3))return response(h,{error:'TRY_LATER'},429);
+    const id=crypto.randomUUID(),code=otp(),mac=await sign(cfg.secret,'kpm:tfa:'+id+':'+code);
+    if(!await db.prepare('INSERT INTO auth_email_quota(id,created_at) SELECT ?,? WHERE (SELECT count(*) FROM auth_email_quota WHERE created_at>?)<250 RETURNING id').bind(id,stamp,stamp-86400).first())return response(h,{error:'TRY_LATER'},429);
+    await db.prepare('INSERT INTO account_tfa_changes(id,user_id,token_hash,version,enabled,otp_mac,expires_at) VALUES(?,?,?,?,?,?,?)').bind(id,a.id,hash,c.updated_at,Number(b.enabled),mac,stamp+300).run();
+    const sent=await helpers.deliver(cfg,'email',c.email,code);
+    if(!sent.ok){await helpers.recordDeliveryFailure(env,cfg,sent);return unavailable(h);}
+    await db.prepare('UPDATE account_tfa_changes SET sent=1 WHERE id=?').bind(id).run();
+    return response(h,{challengeId:id,expiresInSeconds:300},202);
+  }
+  if(!path.endsWith('/tfa/verify')||!idOK(b?.challengeId)||!codeOK(b.code))return invalid(h);
+  const row=await db.prepare('UPDATE account_tfa_changes SET attempts=attempts+1 WHERE id=? AND user_id=? AND token_hash=? AND version=? AND expires_at>? AND attempts<5 AND sent=1 RETURNING *').bind(b.challengeId,a.id,hash,c.updated_at,stamp).first();
+  if(!row||!safeEq(row.otp_mac,await sign(cfg.secret,'kpm:tfa:'+row.id+':'+b.code)))return invalid(h);
+  const result=await db.batch([
+    db.prepare('INSERT OR REPLACE INTO account_email_tfa(user_id,enabled) SELECT user_id,? FROM account_credentials WHERE user_id=? AND updated_at=? RETURNING user_id').bind(row.enabled,a.id,c.updated_at),
+    db.prepare('UPDATE account_credentials SET updated_at=updated_at+1 WHERE user_id=? AND updated_at=?').bind(a.id,c.updated_at),
+    ...['auth_sessions','commerce_staff_sessions'].map(table=>db.prepare('UPDATE '+table+' SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').bind(stamp,a.id)),
+    db.prepare('DELETE FROM account_tfa_changes WHERE user_id=? AND version=?').bind(a.id,c.updated_at)
+  ]);
+  if(!result[0].results?.length)return invalid(h);
+  return response(h,{enabled:!!row.enabled});
 }
 async function adminPartners(req,env,h,path,user,helpers){
   if(user.role!=='admin')return response(h,{error:'FORBIDDEN'},403);
@@ -199,6 +237,7 @@ export async function handleAccount(req,env,h,helpers){
     if(match&&m==='POST')return match[2]==='request'?await requestCode(req,env,h,helpers,match[1]):await verifyCode(req,env,h,helpers,match[1]);
     const a=await actor(req,env);
     if(!a)return invalid(h);
+    if(path==='/api/auth/account/tfa'||path.startsWith('/api/auth/account/tfa/'))return await security(req,env,h,helpers,a,path);
     if(path==='/api/auth/account/me'&&m==='GET'){
       const c=await env.DB.prepare('SELECT username,full_name FROM account_credentials WHERE user_id=?').bind(a.id).first();
       if(!c)return invalid(h);
@@ -214,5 +253,5 @@ export async function handleAccount(req,env,h,helpers){
 }
 export async function purgeAccounts(env){
   if(!env.DB)return;
-  await env.DB.batch([env.DB.prepare('DELETE FROM account_rate WHERE created_at<=?').bind(now()-900),env.DB.prepare('DELETE FROM account_challenges WHERE expires_at<=?').bind(now())]);
+  await env.DB.batch([env.DB.prepare('DELETE FROM account_tfa_changes WHERE expires_at<=?').bind(now()),env.DB.prepare('DELETE FROM account_rate WHERE created_at<=?').bind(now()-900),env.DB.prepare('DELETE FROM account_challenges WHERE expires_at<=?').bind(now())]);
 }

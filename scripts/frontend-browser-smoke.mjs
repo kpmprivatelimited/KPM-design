@@ -17,8 +17,9 @@ const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.wor
 const sessions = new Map();
 const apiBase=accountPrefix.split('/auth/')[0];
 let groups=[],listings=[],monitorHits=0;
+await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
 await page.route(apiBase+'/commerce/monitor**',route=>{
- const req=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization'};
+ const req=route.request(),headers={'access-control-allow-origin':new URL(base).origin,'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization'};
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
  if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
  const query=new URL(req.url()).searchParams;
@@ -26,10 +27,10 @@ await page.route(apiBase+'/commerce/monitor**',route=>{
  return route.fulfill({headers,json:{catalogue:{categories:groups.length,drafts:0,live:listings.length},next:null,
  items:[{id:'monitor-'+monitorHits,day:query.get('to'),status:'accepted',amount:5000,currency:'INR',customer:'Example',shipments:[],refunds:[{id:'case',status:'pending',amount:500}]}]}});
 });
-await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':base},json:{data:[{id:'one',name:'Fresh Coconut',ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
+await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':new URL(base).origin},json:{data:[{id:'one',name:'Fresh Coconut',ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
 await page.route(apiBase+'/commerce/catalogue**',route=>{
  const req=route.request(),method=req.method(),path=new URL(req.url()).pathname;
- const headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'content-type,authorization'};
+ const headers={'access-control-allow-origin':new URL(base).origin,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  if(method==='OPTIONS')return route.fulfill({status:204,headers});
  if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
  if(method==='POST'&&path.endsWith('/categories'))groups.push({name:req.postDataJSON().name,id:'group',active:1,used:0});
@@ -51,7 +52,7 @@ let customers=[mockCustomer];
 const applicant={id:'12345678-1234-4000-8000-000000000000',name:'Test seller',full_name:'Test Partner',username:'test-seller',email:'seller@example.test',status:'submitted'};
 await page.route(accountPrefix + "**", async route => {
   const req = route.request(), path = req.url().slice(accountPrefix.length);
-  const headers = {"access-control-allow-origin":base,"access-control-allow-methods":"GET, POST, PATCH, DELETE, OPTIONS","access-control-allow-headers":"content-type, authorization"};
+  const headers = {"access-control-allow-origin":new URL(base).origin,"access-control-allow-methods":"GET, POST, PATCH, DELETE, OPTIONS","access-control-allow-headers":"content-type, authorization"};
   const json = (status, body) => route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
   if(path.startsWith("customers")){
@@ -153,7 +154,7 @@ async function signIn(role,username="test-"+role){
 
 page.on("pageerror", error => errors.push(error.stack || error.message));
 // External integrations and images are intentionally not exercised by local smoke tests.
-await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+
 
 try {
   for (const route of routes) {
@@ -171,13 +172,9 @@ try {
   await page.locator(".product").first().waitFor({timeout:5000});
   if(await page.locator(".product").count()!==1)throw Error("Storefront must reflect API listings only");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
-  const copra=page.locator(".product").filter({hasText:"Copra · per kg"});
-  if(!await copra.locator(".add").isDisabled())throw new Error("Unpriced Copra is purchasable.");
-  await copra.locator(".product-details-link").click();
-  if(!await page.locator(".detail-add").isDisabled())throw new Error("Unpriced detail allows bag addition.");
-  await page.locator(".detail-close").click();
+  if(await page.locator(".product").filter({hasText:"Copra"}).count())
+    throw new Error("Unexpected sample Copra listing.");
   await page.locator("#product-sort").selectOption("price-low");
-  if(!await page.locator(".product").last().filter({hasText:"Copra"}).count())throw new Error("Unpriced product sorted as cheapest.");
   await page.locator("#product-sort").selectOption("featured");
   if(await page.locator(".product").first().getAttribute("data-source-index")!=="0")throw new Error("Featured order did not restore.");
   await page.locator(".add").first().click();

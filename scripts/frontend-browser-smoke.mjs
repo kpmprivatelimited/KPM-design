@@ -65,11 +65,15 @@ await page.route(accountPrefix + "**", async route => {
     const body=req.postDataJSON();
     if(body.password!=="Test-only-password-123")return json(401,{error:"INVALID_DETAILS"});
     pendingRole=body.role;pendingUsername=body.username;
+    if(pendingRole==="admin"&&pendingUsername==="test-admin"&&!body.requireEmail){
+      const token="e".repeat(64),user={id:"test-user",role:"admin",username:pendingUsername,superAdmin:true};
+      sessions.set(token,user);return json(200,{token,expiresInSeconds:3600,user});
+    }
     if(pendingRole==="customer"){
       const token="c".repeat(64),user={id:"test-user",role:pendingRole,username:"test-customer"};
       sessions.set(token,user);return json(200,{token,expiresInSeconds:3600,user});
     }
-    return json(202,{challengeId:"00000000-0000-4000-8000-000000000001",expiresInSeconds:300});
+    return json(202,{emailRequired:true,challengeId:"00000000-0000-4000-8000-000000000001",expiresInSeconds:300});
   }
   if(path==="login/verify"){
     if(req.postDataJSON().code!=="123456")return json(401,{error:"INVALID_DETAILS"});
@@ -87,13 +91,14 @@ await page.route(accountPrefix + "**", async route => {
 async function signIn(role,username="test-"+role){
   await page.locator("#kpm-login-gate").waitFor({state:"visible"});
   if(!await page.locator("#kpm-login-gate").innerText().then(t=>t.includes(role.toUpperCase()+" PORTAL")))throw new Error("Unexpected login portal role");
+  if(await page.locator('#kpm-login-gate input[type="checkbox"]').count())throw Error('Unexpected login checkbox');
   await page.locator("#kpm-username").fill(username);
   await page.locator("#kpm-password").fill("Incorrect-password-123");
   await page.getByRole("button",{name:"Log in",exact:true}).click();
   await page.getByText("Incorrect details or verification code.",{exact:false}).waitFor();
   await page.locator("#kpm-password").fill("Test-only-password-123");
   await page.getByRole("button",{name:"Log in",exact:true}).click();
-  if(role!=="customer"){
+  if(role!=="customer"&&username!=="test-admin"){
   await page.locator("#kpm-otp").waitFor({state:"visible"});
   await page.locator("#kpm-otp").fill("111111");
   await page.getByRole("button",{name:"Verify",exact:true}).click();
@@ -173,6 +178,8 @@ try {
   await page.locator('#admin-new-confirm').fill('Assigned-test-password-123');
   await page.locator('#admin-confirm-password').fill('Test-only-password-123');
   await page.locator('#admin-submit').click();
+  await page.locator('#kpm-action-code').fill('123456',{timeout:5000});
+  await page.getByRole('button',{name:'Verify and continue'}).click();
   await page.locator('#identity-admin-rows').getByText('testmanager',{exact:true}).waitFor({timeout:5000});
   if(await page.locator('#admin-link').count())throw Error('Invitation link remains');
   await page.locator('#identity-admin-rows').getByText('Turn off email TFA').waitFor({timeout:5000});

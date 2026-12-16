@@ -33,3 +33,14 @@ END;
 CREATE TRIGGER IF NOT EXISTS lm_staff_delete AFTER DELETE ON commerce_staff_sessions BEGIN
  UPDATE login_monitor_sessions SET ended_at=COALESCE(OLD.revoked_at,MIN(OLD.expires_at,unixepoch())),end_reason=CASE WHEN OLD.revoked_at IS NOT NULL THEN 'revoked' ELSE 'expired' END WHERE token_hash=OLD.token_hash AND ended_at IS NULL;
 END;
+
+-- Browser-generated identifiers are optional and never used to authenticate a user.
+CREATE TABLE IF NOT EXISTS login_monitor_session_devices (
+ session_id TEXT PRIMARY KEY REFERENCES login_monitor_sessions(id) ON DELETE CASCADE,
+ device_id TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS login_monitor_event_devices (
+ event_id TEXT PRIMARY KEY REFERENCES login_monitor_events(id) ON DELETE CASCADE,
+ device_id TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lm_browser_id ON login_monitor_session_devices(device_id);

@@ -76,3 +76,14 @@ assert.equal((await call("c",cp+"recording-consent","POST",{consent:true})).reco
 await call("a",cp+"status","POST",{status:"ended"});
 await call("c",cp+"signal","GET",undefined,409);
 console.log("Call authorization and signalling checks passed");
+env.SUPPORT_ENV="production";
+assert.equal((await worker.fetch(new Request("https://support.example/api/support/conversations"),env)).status,503);
+env.ACCOUNTS={fetch:async (url,opts)=>{
+ assert.equal(url,"https://accounts.internal/api/auth/account/me");
+ return globalThis.fetch("https://auth.example/api/auth/account/me",opts);
+}};
+const back=await call("c","calls","POST",{conversationId:a},201);
+assert.equal((await call("a","incoming")).call.id,back.id);
+assert.equal((await call("b","incoming")).call,null);
+await call("a","calls/"+back.id+"/status","POST",{status:"declined"});
+assert.equal((await call("a","incoming")).call,null);

@@ -7,13 +7,15 @@ const welcome = "Welcome to KPM Private Limited. How can we assist you today?";
 async function handle(req,env) {
   const path = new URL(req.url).pathname;
   const method = req.method;
-  if(path==="/health") return json({service:"kpm-support",mode:"staging"});
-  const origin = env.KPM_AUTH_API_ORIGIN;
+  if(path==="/health") return json({service:"kpm-support",mode:env.SUPPORT_ENV||"test"});
+  const origin = env.ACCOUNTS ? "https://accounts.internal" : env.KPM_AUTH_API_ORIGIN;
+  if(env.SUPPORT_ENV==="production"&&!env.ACCOUNTS)return fail(503,"Account service unavailable");
   if(!env.DB || !origin || new URL(origin).origin!==origin || !origin.startsWith("https://") ||
      (origin.includes("preview") && env.SUPPORT_ENV!=="staging")) return fail(503,"Support unavailable");
   const authorization = req.headers.get("Authorization")||"";
   if(!/^Bearer [a-f0-9]{64}$/.test(authorization)) return fail(401,"Sign in required");
-  const auth = await fetch(origin+"/api/auth/account/me",{
+  const accountFetch=env.ACCOUNTS?env.ACCOUNTS.fetch.bind(env.ACCOUNTS):fetch;
+  const auth = await accountFetch(origin+"/api/auth/account/me",{
     headers:{authorization,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)
   });
   if(!auth.ok) return fail(auth.status>=500?503:401,"Session unavailable");
@@ -66,6 +68,11 @@ async function handle(req,env) {
     return json({conversations:result.results});
   }
   // Route only between the requester and the currently assigned support user.
+  if(path==="/api/support/incoming" && method==="GET"){
+    const party=admin?"c.assigned_to=? AND c.created_by=k.caller_id":"c.created_by=? AND c.assigned_to=k.caller_id AND c.portal_role=?";
+    const incoming=await sql("SELECT k.id,k.conversation_id,k.caller_id,k.callee_id,k.status FROM support_calls k JOIN support_conversations c ON c.id=k.conversation_id WHERE k.callee_id=? AND k.status='ringing' AND k.started_at>datetime('now','-1 minute') AND "+party+" ORDER BY k.rowid DESC LIMIT 1",uid,uid,...(admin?[]:[role])).first();
+    return json({call:incoming||null});
+  }
   const callPath=path.match(/^\/api\/support\/calls\/([\w-]+)\/(signal|recording-consent|status)$/);
   if(path==="/api/support/calls" || callPath){
     const call=callPath?await sql("SELECT * FROM support_calls WHERE id=?",callPath[1]).first():null;
@@ -75,6 +82,7 @@ async function handle(req,env) {
     if(!c || (admin && c.assigned_to!==uid))return denied();
     const peer=admin?c.created_by:c.assigned_to;
     if(!peer)return fail(409,"Assign an agent before calling");
+    if(!admin&&!await sql("SELECT 1 FROM support_users u LEFT JOIN support_access a ON a.user_id=u.id WHERE u.id=? AND (u.portal_role='super_admin' OR (u.portal_role='admin' AND a.enabled=1))",peer).first())return fail(409,"Agent unavailable");
     await sql("UPDATE support_calls SET status=CASE WHEN status='ringing' THEN 'missed' ELSE 'ended' END,ended_at=CURRENT_TIMESTAMP WHERE conversation_id=? AND ((status='ringing' AND started_at<datetime('now','-1 minute')) OR (status='accepted' AND started_at<datetime('now','-2 hours')))",cid).run();
     await sql("DELETE FROM support_call_events WHERE created_at<datetime('now','-5 minutes')").run();
     if(callPath && !await sql("SELECT 1 FROM support_calls WHERE id=? AND status IN ('ringing','accepted')",call.id).first())return fail(409,"Call ended");

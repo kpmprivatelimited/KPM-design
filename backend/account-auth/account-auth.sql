@@ -31,3 +31,13 @@ CREATE TABLE IF NOT EXISTS account_rate (
 CREATE INDEX IF NOT EXISTS account_rate_identity ON account_rate(identity_key,created_at);
 CREATE INDEX IF NOT EXISTS account_rate_ip ON account_rate(ip_key,created_at);
 CREATE INDEX IF NOT EXISTS account_challenges_expiry ON account_challenges(expires_at);
+CREATE TABLE IF NOT EXISTS account_email_tfa (
+ user_id TEXT PRIMARY KEY REFERENCES account_credentials(user_id) ON DELETE CASCADE,
+ enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
+);
+CREATE TABLE IF NOT EXISTS account_tfa_changes (
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES account_credentials(user_id) ON DELETE CASCADE,
+ token_hash TEXT NOT NULL, version INTEGER NOT NULL, enabled INTEGER NOT NULL, otp_mac TEXT NOT NULL,
+ expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS account_tfa_changes_expiry ON account_tfa_changes(expires_at);

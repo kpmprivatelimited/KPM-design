@@ -19,12 +19,7 @@ function readModel(){
  })();
  return modelPromise;
 }
-let enteredHostname="";
-function normalizedHostname(value){
- const text=String(value||"").trim();
- return text.length<=128&&text.split(".").every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))?text:"";
-}
-async function loginDetails(){return {deviceModel:await readModel(),...(role==="admin"?{hostname:enteredHostname||null}:{})};}
+async function loginDetails(){return {deviceModel:await readModel()};}
 let mode="login",challenge=null,busy=false,session=null,expiryTimer=null,controls=null,locked=new Map(),otpTimer=null;
 if(role==="admin"&&location.hash.startsWith("#invite="))history.replaceState(null,"",location.pathname+location.search);
 const field=(id,label,attrs="")=>'<label class="kpm-login-field" for="kpm-'+id+'">'+label+'</label><input class="kpm-login-input" id="kpm-'+id+'" '+attrs+'>';
@@ -44,11 +39,7 @@ function render(message="",success=false){
   clearInterval(otpTimer);challenge=null;lock();
   const create=mode==="signup"||mode==="setup",nonlogin=mode!=="login",setup=mode==="setup";
   gate.innerHTML='<main class="kpm-login-card"><div class="kpm-login-brand">KPM<small>PRIVATE LIMITED</small></div><h1>'+({login:"Welcome back",signup:"Create your account",reset:"Reset password",setup:"Set up your staff account"}[mode])+'</h1><p class="kpm-login-sub">'+(setup?"Use your authorized staff email.":mode==="reset"&&role==="admin"?"Use your existing authenticator. If you do not have one, contact the KPM Super Admin to set a new password.":"Continue to your KPM account.")+'</p><span class="kpm-login-role">'+role.toUpperCase()+' PORTAL</span><form><section id="kpm-credentials">'+(create?field("name","Full name",'autocomplete="name" maxlength="100" required'):"")+(nonlogin?field("email","Email address",'type="email" autocomplete="email" maxlength="254" required'):"")+field("username","Username",'autocomplete="username" minlength="3" maxlength="64" required')+field("password",mode==="reset"?"New password":"Password",'type="password" autocomplete="'+(nonlogin?"new-password":"current-password")+'" minlength="12" maxlength="128" required')+(nonlogin?field("confirm","Confirm password",'type="password" autocomplete="new-password" required maxlength="128"')+'<p class="kpm-login-help">Use at least 12 characters.</p>':"")+'</section><section id="kpm-otp-section" hidden>'+field("otp","Email verification OTP",'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled')+((setup||(mode==="reset"&&role==="admin"))?field("totp","Existing authenticator code",'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" disabled'):"")+'<p id="kpm-expiry" class="kpm-login-help"></p><button class="kpm-login-secondary" type="button" id="kpm-resend">Start again to request a new OTP</button></section><div id="kpm-status" class="kpm-login-error" role="status" aria-live="polite"></div><button class="kpm-login-submit" type="submit">'+(mode==="login"?"Log in":"Send OTP")+'</button></form><button class="kpm-login-secondary" id="kpm-switch" type="button">'+(mode==="login"?"Forgot password?":"Back to login")+'</button>'+(mode==="login"&&role!=="admin"?'<button class="kpm-login-secondary" id="kpm-signup" type="button">Create account</button>':"")+(mode==="login"&&role==="partner"?'<button class="kpm-login-secondary" id="kpm-setup" type="button">First-time staff setup</button>':"")+'<p class="kpm-login-legal">Never share your password or verification code.</p></main>';
-  if(mode==="login"&&role==="admin"){
-    q("credentials").insertAdjacentHTML("beforeend",field("hostname","Device hostname (optional)",'autocomplete="off" maxlength="128" placeholder="e.g. OFFICE-LAPTOP"'));
-    q("hostname").value=enteredHostname;
-  }
-  const privacyNotice=document.createElement('p');privacyNotice.className='kpm-login-sub';privacyNotice.style.fontSize='11px';privacyNotice.textContent='For account security, KPM records login attempts, IP-based approximate location, browser, reported device model and session activity.'+(role==='admin'?' An optional hostname is provided by you, not detected automatically.':'')+' GPS, hardware serial numbers and unique browser IDs are not collected.';gate.querySelector('main').append(privacyNotice);
+  const privacyNotice=document.createElement('p');privacyNotice.className='kpm-login-sub';privacyNotice.style.fontSize='11px';privacyNotice.textContent='For account security, KPM records login attempts, IP-based approximate location, browser, reported device model and session activity. GPS, hardware serial numbers and unique browser IDs are not collected.';gate.querySelector('main').append(privacyNotice);
   if(message)say(message,success);
   const form=gate.querySelector("form"),submit=form.querySelector("[type=submit]");
   for(const [id,next] of [["switch",mode==="login"?"reset":"login"],["signup","signup"],["setup","setup"],["resend",mode]])if(q(id))q(id).onclick=()=>{if(!busy){mode=next;render();}};
@@ -57,11 +48,6 @@ function render(message="",success=false){
     const buttons=[...gate.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);q("status").style.display="none";
     try{
       const verifying=!!challenge,password=q("password").value;
-      if(mode==="login"&&role==="admin"&&!verifying){
-        const raw=q("hostname")?.value.trim()||"";
-        if(raw&&!normalizedHostname(raw))throw new Error("Enter a valid device hostname using letters, numbers, hyphens or dots.");
-        enteredHostname=normalizedHostname(raw);
-      }
       if(!verifying&&q("confirm")&&q("confirm").value!==password)throw new Error("Passwords do not match.");
       const payload=verifying?{challengeId:challenge,code:q("otp").value,...(q("totp")?{authenticatorCode:q("totp").value}:{})}:{role,username:q("username").value.trim(),password,...(q("email")?{email:q("email").value.trim()}:{}),...(q("name")?{name:q("name").value.trim()}:{})};
       const data=await api(mode+"/"+(verifying?"verify":"request"),payload);
@@ -80,11 +66,11 @@ function render(message="",success=false){
         mode="login";render(note,true);return;
       }
       if(data.user?.role!==role||! /^[a-f0-9]{64}$/.test(data.token||"")||!Number.isFinite(data.expiresInSeconds)||data.expiresInSeconds<=0)throw new Error("Invalid session or portal role.");
-      session={token:data.token,role,...(role==="admin"?{hostname:enteredHostname||null}:{}),verified:verifying,expiresAt:Date.now()+data.expiresInSeconds*1000,user:data.user};try{sessionStorage.setItem(sessionKey,JSON.stringify(session))}catch{};enter();
+      session={token:data.token,role,verified:verifying,expiresAt:Date.now()+data.expiresInSeconds*1000,user:data.user};try{sessionStorage.setItem(sessionKey,JSON.stringify(session))}catch{};enter();
     }catch(err){say(err.name==="TimeoutError"?"Connection timed out. Please try again.":err.message||"Unable to connect.");}finally{busy=false;buttons.forEach(b=>b.disabled=false);if(q("otp-section")&&!q("otp-section").hidden&&!challenge)submit.disabled=true;}
   };
 }
-function clearLocal(){enteredHostname="";document.getElementById("kpm-action-otp")?.close();session=null;try{sessionStorage.removeItem(sessionKey)}catch{};clearTimeout(expiryTimer);controls?.remove();controls=null;document.querySelectorAll(".kpm-profile-tfa").forEach(x=>x.remove());document.getElementById("kpm-security-dialog")?.remove();window.dispatchEvent(new Event("kpm-signed-out"));}
+function clearLocal(){document.getElementById("kpm-action-otp")?.close();session=null;try{sessionStorage.removeItem(sessionKey)}catch{};clearTimeout(expiryTimer);controls?.remove();controls=null;document.querySelectorAll(".kpm-profile-tfa").forEach(x=>x.remove());document.getElementById("kpm-security-dialog")?.remove();window.dispatchEvent(new Event("kpm-signed-out"));}
 async function logout(){const token=session?.token;clearLocal();mode="login";render("Signed out.",true);if(token)try{await api("logout",undefined,"POST",token)}catch{say("Signed out on this device. The server could not confirm revocation; the session will expire.");}}
 function drawQR(uri){
 const modules={"./QR8bitByte":function(module,require){
@@ -1476,5 +1462,5 @@ window.KPMAuth=Object.freeze({profileTFA,getUser:()=>session?.user||null,request
   await verifyAdminAction(JSON.parse(options.body).password);
 }
 return fetch(origin+path,{...options,headers:{...options.headers,Authorization:"Bearer "+session.token}})},logout});
-(async()=>{lock();try{const raw=sessionStorage.getItem(sessionKey);const saved=raw&&JSON.parse(raw);if(saved?.role===role&&saved.expiresAt>Date.now()&&/^[a-f0-9]{64}$/.test(saved.token)){gate.innerHTML='<main class="kpm-login-card">Checking your session…</main>';const data=await api("me",undefined,"GET",saved.token);if(data.user?.role===role){session={...saved,user:data.user};enteredHostname=role==="admin"?normalizedHostname(saved.hostname):"";if(role!=="admin")delete session.hostname;enter();return;}}}catch{}clearLocal();render();})();
+(async()=>{lock();try{const raw=sessionStorage.getItem(sessionKey);const saved=raw&&JSON.parse(raw);if(saved?.role===role&&saved.expiresAt>Date.now()&&/^[a-f0-9]{64}$/.test(saved.token)){gate.innerHTML='<main class="kpm-login-card">Checking your session…</main>';const data=await api("me",undefined,"GET",saved.token);if(data.user?.role===role){session={...saved,user:data.user};delete session.hostname;try{sessionStorage.setItem(sessionKey,JSON.stringify(session))}catch{};enter();return;}}}catch{}clearLocal();render();})();
 })();

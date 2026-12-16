@@ -22,3 +22,16 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node support-backend/browser-test.cjs
       - run: node support-backend/voice-test.mjs
+      - name: Verify voice over TURN with direct routes disabled
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y coturn
+          sudo systemctl stop coturn || true
+          export TEST_RELAY="$(hostname -I | cut -d' ' -f1)"
+          export TEST_PASSWORD="$(openssl rand -hex 24)"
+          turnserver -n --listening-ip="$TEST_RELAY" --relay-ip="$TEST_RELAY" --lt-cred-mech --realm=kpm.test --user="runner:$TEST_PASSWORD" --no-cli --no-tls --no-dtls --no-tcp --no-multicast-peers --pidfile=/tmp/kpm-turn.pid >/tmp/kpm-turn.log 2>&1 &
+          relay_pid=$!
+          trap 'kill "$relay_pid" || true' EXIT
+          sleep 2
+          kill -0 "$relay_pid"
+          node support-backend/voice-test.mjs

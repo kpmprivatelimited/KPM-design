@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {DEFAULT,handler,checkConfig,validate} from './worker.mjs';
+const sql=new DatabaseSync(':memory:');sql.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));sql.prepare('INSERT INTO crm_config VALUES(1,0,?)').run(JSON.stringify(DEFAULT));
+const stm=(query,args=[])=>({bind:(...a)=>stm(query,a),async first(){return sql.prepare(query).get(...args)},async all(){return {results:sql.prepare(query).all(...args)}},run(){const r=sql.prepare(query).run(...args);return {meta:{changes:Number(r.changes)}}}});
+const DB={prepare:stm,async batch(stmts){sql.exec('BEGIN');try{const results=stmts.map(x=>x.run());sql.exec('COMMIT');return results}catch(e){sql.exec('ROLLBACK');throw e}}};
+const users={super:{role:'admin',id:'owner-id',username:'owner',superAdmin:true},admin:{role:'admin',id:'staff-id',username:'staff',superAdmin:false},customer:{role:'customer',id:'customer-id',username:'customer',superAdmin:false}};
+async function request(path,method='GET',data,user='super',origin='https://kpmprivatelimited.github.io'){
+ const headers={Origin:origin};if(user)headers.Authorization='Bearer '+('a'.repeat(64));if(data)headers['Content-Type']='application/json';
+ const res=await handler(new Request('https://test.local'+path,{method,headers,...(data?{body:JSON.stringify(data)}:{})}),{DB},async(url)=>new Response(JSON.stringify(url.endsWith('/admins')?{data:[users.admin,users.super]}:{user:users[user]}),{headers:{'Content-Type':'application/json'}}));
+ return {status:res.status,data:await res.json()};
+}
+const get=(p,user)=>request('/api/crm'+p,'GET',undefined,user);
+assert.equal((await get('/config',null)).status,401);
+assert.equal((await get('/config','customer')).status,403);
+assert.equal((await get('/config','admin')).data.modules.length,0);
+assert.equal((await request('/api/crm/config','PUT',{revision:0,modules:DEFAULT.modules},'admin')).status,403);
+const config=structuredClone(DEFAULT);config.modules[0].grants=[{username:'staff',read:true,create:true,edit:true,delete:false}];config.modules[0].fields.find(f=>f.id==='email').access='hidden';
+assert.equal((await request('/api/crm/config','PUT',{revision:0,...config})).status,200);
+assert.equal((await request('/api/crm/config','PUT',{revision:0,...config})).status,409);
+assert.equal((await get('/config','admin')).data.modules[0].fields.some(f=>f.id==='email'),false);
+assert.equal((await request('/api/crm/records/customers','POST',{revision:1,values:{name:'test',email:'test@example.test'}},'admin')).status,403);
+assert.equal((await request('/api/crm/records/customers','POST',{revision:1,values:{name:''}},'admin')).status,400);
+let result=await request('/api/crm/records/customers','POST',{revision:1,values:{name:'Test',email:'test@example.test'}});assert.equal(result.status,201);const id=result.data.id,updated=result.data.updated;
+assert.equal((await get('/records/customers','admin')).data.rows[0].values.email,undefined);
+assert.equal((await request('/api/crm/records/customers/'+id,'PUT',{revision:1,updated,values:{name:'Updated'}},'admin')).status,200);
+assert.equal((await get('/records/customers/'+id)).data.record.values.email,'test@example.test');
+assert.equal((await request('/api/crm/records/customers/'+id,'DELETE',undefined,'admin')).status,403);
+assert.equal((await request('/api/crm/records/customers/'+id,'DELETE')).status,200);
+assert.equal((await get('/records/customers')).data.rows.length,0);
+assert.equal((await get('/audit')).data.rows.length,4);
+assert.equal((await get('/audit','admin')).status,403);
+assert.equal((await request('/api/crm/config','GET',undefined,'super','https://evil.test')).status,403);
+assert.throws(()=>validate({name:'URL',type:'URL'},'javascript:alert(1)'));
+assert.throws(()=>validate({name:'Date',type:'Date'},'2026-02-30'));
+console.log('All 20 server integration and access-control assertions passed.');

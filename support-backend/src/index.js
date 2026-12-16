@@ -65,6 +65,59 @@ async function handle(req,env) {
       WHERE ${scope.replace(/\?\d/g,"?")} ORDER BY c.last_message_at DESC,c.rowid DESC LIMIT 100`,uid,uid,...args).all();
     return json({conversations:result.results});
   }
+  // Route only between the requester and the currently assigned support user.
+  const callPath=path.match(/^\/api\/support\/calls\/([\w-]+)\/(signal|recording-consent|status)$/);
+  if(path==="/api/support/calls" || callPath){
+    const call=callPath?await sql("SELECT * FROM support_calls WHERE id=?",callPath[1]).first():null;
+    const cid=callPath?call?.conversation_id:method==="GET"?new URL(req.url).searchParams.get("conversationId"):b.conversationId;
+    if(typeof cid!=="string")return denied();
+    const c=await sql("SELECT c.* FROM support_conversations c WHERE "+scope+" AND c.id=?",...args,cid).first();
+    if(!c || (admin && c.assigned_to!==uid))return denied();
+    const peer=admin?c.created_by:c.assigned_to;
+    if(!peer)return fail(409,"Assign an agent before calling");
+    await sql("UPDATE support_calls SET status=CASE WHEN status='ringing' THEN 'missed' ELSE 'ended' END,ended_at=CURRENT_TIMESTAMP WHERE conversation_id=? AND ((status='ringing' AND started_at<datetime('now','-1 minute')) OR (status='accepted' AND started_at<datetime('now','-2 hours')))",cid).run();
+    await sql("DELETE FROM support_call_events WHERE created_at<datetime('now','-5 minutes')").run();
+    if(callPath && !await sql("SELECT 1 FROM support_calls WHERE id=? AND status IN ('ringing','accepted')",call.id).first())return fail(409,"Call ended");
+    if(!callPath){
+      if(method==="GET")return json({call:await sql("SELECT id,status,caller_id,callee_id,call_type FROM support_calls WHERE conversation_id=? AND status IN ('ringing','accepted') AND ((caller_id=? AND callee_id=?) OR (callee_id=? AND caller_id=?)) ORDER BY rowid DESC LIMIT 1",cid,uid,peer,uid,peer).first()||null});
+      if(method!=="POST" || (b.calleeId && b.calleeId!==peer))return denied();
+      const key=id(),type=b.type==="video"?"video":"voice";
+      const result=await sql("INSERT INTO support_calls(id,conversation_id,caller_id,callee_id,call_type) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM support_calls WHERE conversation_id=? AND status IN ('ringing','accepted'))",key,cid,uid,peer,type,cid).run();
+      if(!result.meta.changes)return fail(409,"Call already open");
+      return json({id:key,status:"ringing",type,signallingPath:"/api/support/calls/"+key+"/signal"},201);
+    }
+    const caller=call.caller_id===uid;
+    if(!(caller && call.callee_id===peer || call.callee_id===uid && call.caller_id===peer))return denied();
+    if(!["ringing","accepted"].includes(call.status))return fail(409,"Call ended");
+    if(callPath[2]==="status" && method==="POST"){
+      const status=b.status;
+      if(!["accepted","declined","ended","failed"].includes(status) || (["accepted","declined"].includes(status) && (caller || call.status!=="ringing")))return denied();
+      const result=await sql("UPDATE support_calls SET status=?,ended_at=CASE WHEN ?='accepted' THEN NULL ELSE CURRENT_TIMESTAMP END WHERE id=? AND status=?",status,status,call.id,call.status).run();
+      if(!result.meta.changes)return fail(409,"Call changed");
+      if(status!=="accepted")await sql("DELETE FROM support_call_events WHERE call_id=?",call.id).run();
+      return json({status});
+    }
+    if(callPath[2]==="recording-consent" && method==="POST"){
+      const field=caller?"recording_consent_caller":"recording_consent_callee";
+      const other=caller?"recording_consent_callee":"recording_consent_caller";
+      const consent=b.consent===true?1:0;
+      await sql("UPDATE support_calls SET "+field+"=?,recording_status=CASE WHEN ?=0 THEN 'rejected' WHEN "+other+"=1 THEN 'consented' ELSE 'consent_pending' END WHERE id=? AND recording_status!='rejected'",consent,consent,call.id).run();
+      const row=await sql("SELECT recording_status FROM support_calls WHERE id=?",call.id).first();
+      return json({recordingStatus:row.recording_status,recordingAvailable:false});
+    }
+    if(callPath[2]==="signal"){
+      if(method==="GET"){
+        const cursor=Number(new URL(req.url).searchParams.get("after")||0);
+        if(!Number.isSafeInteger(cursor)||cursor<0)return fail(400,"Invalid cursor");
+        const events=await sql("SELECT rowid seq,event_type,details_json FROM support_call_events WHERE call_id=? AND actor_id=? AND rowid>? AND created_at>datetime('now','-5 minutes') ORDER BY rowid LIMIT 100",call.id,peer,cursor).all();
+        return json({events:events.results,status:call.status});
+      }
+      if(method!=="POST" || !["offer","answer","ice"].includes(b.type) || b.type==="offer"&&!caller || b.type==="answer"&&(caller||call.status!=="accepted") || !b.data)return denied();
+      await sql("INSERT INTO support_call_events(id,call_id,actor_id,event_type,details_json) VALUES(?,?,?,?,?)",id(),call.id,uid,b.type,JSON.stringify(b.data)).run();
+      return json({ok:true},201);
+    }
+    return fail(405,"Method unavailable");
+  }
   const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read)$/);
   if(!match) return fail(404,"Not found");
   const [,cid,action]=match;

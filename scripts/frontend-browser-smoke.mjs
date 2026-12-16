@@ -15,11 +15,20 @@ const errors = [];
 const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
 const sessions = new Map();
 let pendingRole = null;
+const applicant={id:'12345678-1234-4000-8000-000000000000',name:'Test seller',full_name:'Test Partner',username:'test-seller',email:'seller@example.test',status:'submitted'};
 await page.route(accountPrefix + "**", async route => {
   const req = route.request(), path = req.url().slice(accountPrefix.length);
   const headers = {"access-control-allow-origin":base,"access-control-allow-methods":"GET, POST, PATCH, OPTIONS","access-control-allow-headers":"content-type, authorization"};
   const json = (status, body) => route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+  if(path.startsWith("partners")){
+    if(sessions.get((req.headers().authorization||"").slice(7))?.role!=="admin")return json(403,{});
+    if(path.startsWith("partners?view=all")&&req.method()==="GET")return json(200,{data:[applicant]});
+    if(path==="partners/"+applicant.id&&req.method()==="PATCH"&&req.postDataJSON().decision==="approved"){
+      applicant.status="approved";applicant.notes=req.postDataJSON().notes;return json(200,{ok:true});
+    }
+    return json(400,{});
+  }
   if(path==="login/request"){
     const body=req.postDataJSON();
     if(body.password!=="Test-only-password-123")return json(401,{error:"INVALID_DETAILS"});
@@ -101,6 +110,18 @@ try {
 
   await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
   await signIn("admin");
+  if(await page.locator(".kpm-account-controls").count())throw Error("Floating account bar remains");
+  await page.locator("header .kpm-header-logout").waitFor();
+  await page.locator('button[data-tab="partners"]').click();
+  await page.locator("#partner-list-rows .partner-open").click({timeout:5000});
+  await page.locator("#partner-kyc-decision").selectOption("Verified");
+  await page.locator("#partner-kyc-notes").fill("Checked test profile");
+  page.once("dialog",d=>d.accept());
+  await page.locator("#partner-save-kyc").click();
+  await page.getByText("Review saved. Verified.",{exact:true}).waitFor({timeout:5000});
+  await page.locator("#partner-refresh").click();
+  await page.locator("#partner-list-rows .partner-open").click({timeout:5000});
+  if(await page.locator("#partner-save-kyc").isEnabled()||await page.locator("#partner-kyc-notes").inputValue()!=="Checked test profile")throw Error("Partner decision did not persist");
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
   if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {

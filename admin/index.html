@@ -332,60 +332,8 @@
 <div class="module-grid"><div class="module"><b>Marketplace settings</b><p>Store details, tax configuration, serviceability and checkout policies.</p><button class="btn light" data-toast="Settings are not persisted in this frontend preview.">Configure</button></div><div class="module"><b>Security controls</b><p>Admin MFA, session policy, login rate limits and permission rules.</p><button class="btn light" data-toast="Security controls will be enforced server-side.">View controls</button></div><div class="module"><b>Audit logs</b><p>Track approvals, sensitive edits, role changes and payout actions.</p><a class="btn light" href="audit-logs/">View audit trail ↗</a></div></div>
 <div class="notice" style="margin-top:14px">Production requirements: secure profile API, server-side email/SMS OTP delivery and verification, login event capture, trusted IP/location handling, MFA, immutable audit records, CSRF protection, rate limiting and secure secret storage.</div></section>
 <section id="tab-support" class="tab">
-<div class="pagehead"><div><div class="eyebrow">CUSTOMER RELATIONSHIP & SERVICE</div><h1>Customer chat & calls inbox</h1><p>Open a customer profile to review conversations, call history and authorized recordings.</p></div><span class="preview">SUPPORT WORKSPACE · DEMO DATA</span></div>
-<div class="notice"><b>Privacy and recording controls:</b> Customer conversations and call recordings are private data. Record calls only where legally permitted and after clear notice/consent where required. Restrict playback to authorized staff, log every access, encrypt recordings, define retention/deletion rules and honor customer requests. This preview contains no real customer messages, call recordings or live customer data.</div>
-<div class="stats">
-<div class="stat"><small>Open conversations</small><strong>08</strong><em>Illustrative count</em></div>
-<div class="stat"><small>Waiting for reply</small><strong>03</strong><em>Illustrative count</em></div>
-<div class="stat"><small>Calls logged</small><strong>12</strong><em>Demo metadata only</em></div>
-<div class="stat"><small>Recordings available</small><strong>—</strong><em>No recordings connected</em></div>
-</div>
-<div class="cols" style="grid-template-columns:minmax(270px,.8fr) minmax(0,1.8fr);align-items:start">
-<section class="panel">
-<div class="panel-head"><h2>Customer inbox</h2><span class="pill">Customers</span></div>
-<input id="support-customer-search" placeholder="Search name, mobile or customer ID" style="width:100%;margin-bottom:10px">
-<select id="support-channel-filter" style="width:100%;margin-bottom:12px"><option value="">All channels</option><option>Website chat</option><option>WhatsApp</option><option>Phone call</option></select>
-<div class="panel" style="padding:12px;margin-bottom:12px;background:#f8faf5">
-<div class="panel-head"><h2 style="font:15px 'DM Sans';margin:0">Chat assignment</h2><span class="pill" id="support-assignment-state">Manual</span></div>
-<label for="support-agent-select" style="display:block;font-size:10px;font-weight:700;margin:8px 0 5px">Assign selected conversation to</label>
-<select id="support-agent-select" style="width:100%;padding:10px;border:1px solid #dfe3d9;border-radius:7px;background:white"><option value="">Unassigned</option><option value="Support Agent 1">Support Agent 1</option><option value="Support Agent 2">Support Agent 2</option><option value="Senior Support">Senior Support</option></select>
-<div style="display:flex;align-items:center;gap:8px;margin-top:12px"><input id="support-auto-assign" type="checkbox" style="width:16px;height:16px"><label for="support-auto-assign" style="font-size:11px;font-weight:700">Enable automatic chat assignment</label></div>
-<p style="font-size:10px;color:var(--muted);line-height:1.5;margin:8px 0 0">Auto-assign uses round-robin across available demo agents for new incoming chats. Manual assignment remains available.</p>
-<div id="support-assigned-label" style="font-size:10px;color:var(--g);font-weight:700;margin-top:8px">Current assignment: Unassigned</div>
-</div>
-<div id="support-customer-list" style="display:grid;gap:8px">
-<button type="button" class="support-customer active" data-customer="c1"><span><b>Priya S.</b><small>Customer #KPM1024 · +91 90000 00024</small><small>Website chat · Order delivery delay</small></span><i>Open</i></button>
-<button type="button" class="support-customer" data-customer="c2"><span><b>Arun K.</b><small>Customer #KPM1025 · +91 90000 00025</small><small>WhatsApp · Return and refund</small></span><i>Open</i></button>
-<button type="button" class="support-customer" data-customer="c3"><span><b>Meena R.</b><small>Customer #KPM1026 · +91 90000 00026</small><small>Phone call · Product enquiry</small></span><i>Open</i></button>
-</div>
-<p style="font-size:10px;color:var(--muted);margin-top:12px">Sample customer records only. Live customer lookup requires authenticated support APIs.</p>
-</section>
-<section class="panel" id="support-customer-detail">
-<div class="panel-head"><div><div class="eyebrow">CUSTOMER PROFILE</div><h2 id="support-detail-name">Priya S.</h2><span id="support-detail-id" style="font-size:10px;color:var(--muted)">Customer #KPM1024</span></div><span class="pill pending" id="support-detail-status">Waiting for agent</span></div>
-<div class="stats" style="grid-template-columns:repeat(3,1fr);margin:12px 0"><div class="stat"><small>Mobile</small><strong id="support-detail-phone" style="font-size:14px">+91 90000 00024</strong></div><div class="stat"><small>Orders</small><strong id="support-detail-orders">04</strong></div><div class="stat"><small>Last contact</small><strong id="support-detail-last" style="font-size:14px">Today</strong></div></div>
-<div class="toolbar" style="margin-bottom:12px"><button class="btn" type="button" data-support-view="chat">Chat history</button><button class="btn light" type="button" data-support-view="calls">Call history</button><button class="btn light" type="button" data-support-view="profile">Customer details</button></div>
-<div id="support-view-chat">
-<div class="panel-head"><h2>Conversation timeline</h2><span class="pill">Website chat</span></div>
-<div id="support-chat-timeline" style="display:grid;gap:9px;max-height:270px;overflow:auto;padding:10px;background:#f7f8f4;border-radius:9px">
-<div style="max-width:85%;padding:10px;background:white;border:1px solid var(--line);border-radius:9px"><small>Priya · 10:14 AM</small><p style="margin:5px 0 0">My order has not arrived yet. Can you check the delivery status?</p></div>
-<div style="max-width:85%;justify-self:end;padding:10px;background:#edf4eb;border:1px solid #d9e7d6;border-radius:9px"><small>KPM Support · 10:16 AM</small><p style="margin:5px 0 0">We can help check your order. Please share your order reference.</p></div>
-<div style="max-width:85%;padding:10px;background:white;border:1px solid var(--line);border-radius:9px"><small>Priya · 10:18 AM</small><p style="margin:5px 0 0">Order #KPM-24018.</p></div>
-</div>
-<div class="notice" style="margin-top:10px">Reply composer preview only. Sending messages will be enabled after the authenticated support and messaging backend is connected.</div>
-<div class="toolbar" style="margin-top:10px"><input id="support-reply-draft" placeholder="Write a reply (draft only)" style="flex:1"><button class="btn" id="support-send-reply" type="button">Send reply</button></div>
-</div>
-<div id="support-view-calls" hidden>
-<div class="panel-head"><h2>Call history</h2><span class="pill pending">Demo records</span></div>
-<div class="table-wrap"><table><thead><tr><th>Date & time</th><th>Direction</th><th>Duration</th><th>Agent</th><th>Recording</th></tr></thead><tbody id="support-call-rows"><tr><td>13 Dec 2026 · 09:42</td><td>Incoming</td><td>04:32</td><td>Support agent</td><td><button class="btn light" type="button" data-toast="No recording is available in this preview.">Unavailable</button></td></tr><tr><td>11 Dec 2026 · 16:05</td><td>Outgoing</td><td>02:18</td><td>Support agent</td><td><button class="btn light" type="button" data-toast="No recording is available in this preview.">Unavailable</button></td></tr></tbody></table></div>
-<div class="notice" style="margin-top:10px"><b>Recording playback:</b> No audio file is included here. In production, recordings should be streamed from private object storage through short-lived authorized URLs, with consent evidence, access audit logs and retention controls. Never expose public recording URLs.</div>
-</div>
-<div id="support-view-profile" hidden>
-<h2>Customer details</h2>
-<div class="table-wrap"><table><tbody><tr><th>Customer ID</th><td id="support-profile-id">KPM1024</td></tr><tr><th>Full name</th><td id="support-profile-name">Priya S.</td></tr><tr><th>Mobile number</th><td id="support-profile-phone">+91 90000 00024</td></tr><tr><th>Email</th><td id="support-profile-email">Not available in demo</td></tr><tr><th>Preferred channel</th><td id="support-profile-channel">Website chat</td></tr><tr><th>Support status</th><td>Waiting for agent</td></tr></tbody></table></div>
-</div>
-</section>
-</div>
-<div class="notice" style="margin-top:14px"><b>Backend requirements:</b> authenticated customer identity and conversation APIs, real-time message delivery, WhatsApp/website chat integration, telephony provider call events, private encrypted audio storage, consent records, role-based playback permissions, audit logs and configurable retention/deletion.</div>
+<div class="pagehead"><div><div class="eyebrow">CUSTOMER RELATIONSHIP &amp; SERVICE</div><h1>Customer chat &amp; calls inbox</h1><p>Choose a customer or partner conversation. Assign it to yourself before starting a voice call.</p></div></div>
+<div class="panel" id="support-workspace"><p id="support-connection" role="status">Open the inbox to load messages.</p><button class="btn" type="button" id="support-open-inbox">Open inbox</button></div>
 </section><div class="toast" id="toast" role="status"></div></main></div>
 <script>
 const nav=[...document.querySelectorAll('[data-tab]')],pages=[...document.querySelectorAll('.tab')];function showTab(n){pages.forEach(p=>p.classList.toggle('active',p.id==='tab-'+n));nav.forEach(b=>b.classList.toggle('active',b.dataset.tab===n));window.scrollTo({top:0,behavior:'smooth'})}nav.forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));const requestedTab=location.hash.replace(/^#(?:tab-)?/, '');if(nav.some(b=>b.dataset.tab===requestedTab))showTab(requestedTab);document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.go)));let toastTimer;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3200)}document.querySelectorAll('[data-toast]').forEach(b=>b.addEventListener('click',()=>toast(b.dataset.toast)));document.querySelectorAll('.toolbar input').forEach(input=>input.addEventListener('input',()=>{const q=input.value.toLowerCase();const table=input.closest('section').querySelector('tbody');if(table)[...table.rows].forEach(row=>row.hidden=!row.innerText.toLowerCase().includes(q))}));
@@ -526,7 +474,7 @@ document.querySelector('button[data-tab="partners"]').addEventListener('click',l
 window.addEventListener('kpm-signed-in',()=>{if(document.getElementById('tab-partners').classList.contains('active'))load();});
 window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('list-rows').replaceChildren();el('kyc-notes').value='';});
 })();
-</script><script src="../assets/kpm-support.js?v=8" defer></script><script src="../assets/kpm-login.js?v=16" defer></script><script>
+</script><script src="../assets/kpm-support.js?v=11" defer></script><script src="../assets/kpm-login.js?v=16" defer></script><script>
 (function(){
 const $=id=>document.getElementById(id);
 const draftKey='kpm-wa-account-draft-v1';
@@ -540,34 +488,6 @@ $('wa-send-message')?.addEventListener('click',()=>{if(!$('wa-recipient').value.
 const filter=()=>{const q=$('wa-history-search').value.toLowerCase(),st=$('wa-history-filter').value;[...$('wa-history-rows').rows].forEach(row=>row.hidden=!!row.cells.length&&(!row.innerText.toLowerCase().includes(q)||(st&&!row.innerText.includes(st))))};
 $('wa-history-search')?.addEventListener('input',filter);$('wa-history-filter')?.addEventListener('change',filter);
 $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message events are available until webhook integration is deployed.'));
-})();
-</script><script>
-(function(){
-const assignmentKey='kpm-support-chat-assignments-v1';
-const agentNames=['Support Agent 1','Support Agent 2','Senior Support'];
-let assignments={c1:'Support Agent 1',c2:'Support Agent 2',c3:''},autoAssign=false,roundRobin=0;
-try{const saved=JSON.parse(localStorage.getItem(assignmentKey)||'{}');if(saved.assignments)assignments={...assignments,...saved.assignments};autoAssign=!!saved.autoAssign;roundRobin=Number(saved.roundRobin)||0;}catch(e){}
-function saveAssignments(){try{localStorage.setItem(assignmentKey,JSON.stringify({assignments,autoAssign,roundRobin}));}catch(e){}}
-function autoAssignConversation(id){if(!autoAssign||assignments[id])return;assignments[id]=agentNames[roundRobin%agentNames.length];roundRobin++;saveAssignments();}
-function renderAssignment(){const select=document.getElementById('support-agent-select'),toggle=document.getElementById('support-auto-assign'),state=document.getElementById('support-assignment-state'),label=document.getElementById('support-assigned-label');if(!select)return;select.value=assignments[current]||'';toggle.checked=autoAssign;state.textContent=autoAssign?'Auto assign ON':'Manual';label.textContent='Current assignment: '+(assignments[current]||'Unassigned');}
-const customers={
-c1:{name:'Priya S.',id:'KPM1024',phone:'+91 90000 00024',channel:'Website chat',status:'Waiting for agent',orders:'04',last:'Today',email:'Not available in demo',subject:'Order delivery delay'},
-c2:{name:'Arun K.',id:'KPM1025',phone:'+91 90000 00025',channel:'WhatsApp',status:'AI handling',orders:'07',last:'Yesterday',email:'Not available in demo',subject:'Return and refund'},
-c3:{name:'Meena R.',id:'KPM1026',phone:'+91 90000 00026',channel:'Phone call',status:'Resolved',orders:'02',last:'11 Dec',email:'Not available in demo',subject:'Product enquiry'}
-};
-let current='c1';
-autoAssignConversation(current);
-function setSupportView(view){['chat','calls','profile'].forEach(v=>{const el=document.getElementById('support-view-'+v);if(el)el.hidden=v!==view});document.querySelectorAll('[data-support-view]').forEach(b=>{b.classList.add('btn');b.classList.toggle('light',b.dataset.supportView!==view)})}
-function openCustomer(id){const c=customers[id];if(!c)return;current=id;autoAssignConversation(id);document.querySelectorAll('.support-customer').forEach(b=>b.classList.toggle('active',b.dataset.customer===id));document.getElementById('support-detail-name').textContent=c.name;document.getElementById('support-detail-id').textContent='Customer #'+c.id;document.getElementById('support-detail-phone').textContent=c.phone;document.getElementById('support-detail-orders').textContent=c.orders;document.getElementById('support-detail-last').textContent=c.last;document.getElementById('support-detail-status').textContent=c.status;document.getElementById('support-profile-id').textContent=c.id;document.getElementById('support-profile-name').textContent=c.name;document.getElementById('support-profile-phone').textContent=c.phone;document.getElementById('support-profile-email').textContent=c.email;document.getElementById('support-profile-channel').textContent=c.channel;document.querySelector('#support-view-chat .pill').textContent=c.channel;document.querySelector('#support-view-chat .panel-head h2').textContent=c.subject+' · Conversation';setSupportView('chat')}
-document.querySelectorAll('.support-customer').forEach(b=>b.addEventListener('click',()=>openCustomer(b.dataset.customer)));
-document.querySelectorAll('[data-support-view]').forEach(b=>b.addEventListener('click',()=>setSupportView(b.dataset.supportView)));
-document.getElementById('support-customer-search')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.support-customer').forEach(b=>b.hidden=!b.innerText.toLowerCase().includes(q))});
-document.getElementById('support-channel-filter')?.addEventListener('change',e=>{document.querySelectorAll('.support-customer').forEach(b=>b.hidden=!!e.target.value&&!b.innerText.includes(e.target.value))});
-document.getElementById('support-send-reply')?.addEventListener('click',()=>toast('Reply not sent. Connect the authenticated messaging backend first.'));
-document.getElementById('support-agent-select')?.addEventListener('change',e=>{assignments[current]=e.target.value;saveAssignments();renderAssignment();toast(assignments[current]?'Chat assigned to '+assignments[current]+'.':'Chat marked unassigned.');});
-document.getElementById('support-auto-assign')?.addEventListener('change',e=>{autoAssign=e.target.checked;if(autoAssign)autoAssignConversation(current);saveAssignments();renderAssignment();toast(autoAssign?'Automatic assignment enabled for new incoming chats.':'Automatic assignment disabled.');});
-renderAssignment();
-setSupportView('chat');
 })();
 </script><script>
 (()=>{

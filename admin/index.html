@@ -223,26 +223,27 @@
 <section class="panel"><div class="panel-head"><div><h2>4. Preview & export</h2><p id="report-result-count" style="margin:5px 0 0;color:var(--muted);font-size:10px">0 records</p></div><div class="toolbar" style="margin:0"><button class="btn light" id="report-export-csv" type="button">Export CSV</button><button class="btn" id="report-export-json" type="button">Export JSON</button></div></div><div class="table-wrap"><table style="min-width:700px"><thead id="report-preview-head"></thead><tbody id="report-preview-body"></tbody></table></div><div id="report-empty" class="empty" hidden>No records match the selected filters.</div></section>
 </section>
 <section id="tab-users" class="tab">
-<div class="pagehead"><div><div class="eyebrow">IDENTITY & ACCESS GOVERNANCE</div><h1>Users & admin management</h1><p>Review account details, creation dates, login history, IP addresses and online presence.</p></div><span class="preview">ACCOUNT MONITORING · DEMO DATA</span></div>
-<div class="notice"><b>Security and accuracy:</b> All displayed accounts and login events are illustrative samples. Production login history and IP addresses must come from trusted server-side authentication logs—not browser-submitted values. Online/offline presence requires authenticated session heartbeats and a defined timeout. Never display passwords, session tokens or sensitive authentication secrets.</div>
+<div class="pagehead"><div><h1>Users &amp; roles</h1><p>Manage administrator access and invitations.</p></div></div>
+
 <section class="panel" id="create-identity-panel" style="margin-bottom:14px">
-<div class="panel-head"><div><h2>Create user / admin account</h2><p style="margin:5px 0 0;color:var(--muted);font-size:11px">Add a customer account or invite a team administrator.</p></div><span class="pill pending">Account creation preview</span></div>
+<div class="panel-head"><h2>Create account</h2></div>
 <div class="cols" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
 <div>
-<div class="field"><label for="new-account-type">Account type</label><select id="new-account-type"><option value="user">Customer user</option><option value="admin">Administrator</option></select></div>
+<div class="field"><label for="new-account-type">Account type</label><select id="new-account-type"><option value="user">Customer user (preview)</option><option value="admin" selected>Administrator</option></select></div>
 <div class="field"><label for="new-account-name">Full name</label><input id="new-account-name" maxlength="100" placeholder="Enter full name" autocomplete="name"></div>
 <div class="field"><label for="new-account-email">Email address</label><input id="new-account-email" type="email" maxlength="160" placeholder="name@example.com" autocomplete="email"></div>
 <div class="field"><label for="new-account-mobile">Mobile number</label><input id="new-account-mobile" type="tel" maxlength="20" placeholder="+91 ..." autocomplete="tel"></div>
-<div class="field" id="new-admin-role-wrap" hidden><label for="new-admin-role">Admin role</label><select id="new-admin-role"><option value="Operations">Operations</option><option value="Customer Support">Customer Support</option><option value="Catalog Manager">Catalog Manager</option><option value="Finance">Finance</option><option value="Custom role">Custom role (configure below)</option></select></div>
+<div class="field" id="new-admin-role-wrap"><label for="admin-username">Username</label><input autocomplete="off" maxlength="64" id="admin-username" placeholder="3–64 letters, digits, dots, dashes or underscores"></div>
 <button class="btn" type="button" id="create-identity-account">Create account</button>
 </div>
-<div class="notice" style="margin:0"><b>Account security:</b> No password is created or displayed here. In production, create accounts through the secure backend and send a time-limited, single-use email/mobile verification or invitation link. Admin accounts should require MFA and least-privilege access. This preview stores only sample account details in this browser.</div>
+<div class="notice" style="margin:0" id="admin-guidance">New administrators have full admin access, including permission to manage other admins. Share the private link and username directly with the intended recipient. They must verify their email before signing in.</div>
 </div>
-<div id="create-identity-feedback" style="font-size:10px;color:var(--g);margin-top:10px" aria-live="polite"></div>
+<div id="create-identity-feedback" style="font-size:10px;color:var(--g);margin-top:10px" aria-live="polite"></div><div id="admin-invite-result" hidden><label class="field">Private link · expires in 24 hours<input readonly id="admin-link"></label><button class="btn light" id="admin-dismiss">Hide link</button></div>
+<dialog id="admin-confirm" style="width:min(410px,90vw);border:0;border-radius:16px;padding:24px;color:var(--g)"><form id="admin-confirm-form"><h2 id="admin-operation"></h2><p id="admin-target" style="overflow-wrap:anywhere"></p><div class="field"><label for="admin-confirm-password">Your current admin password</label><input type="password" required id="admin-confirm-password" autocomplete="current-password"></div><p id="admin-error" role="alert"></p><button type="submit" class="btn" id="admin-submit">Confirm</button> <button type="button" class="btn light" id="admin-cancel">Cancel</button></form></dialog>
 </section>
 <div class="toolbar"><input id="identity-search" placeholder="Search name, email, mobile or account ID"><select id="identity-status"><option value="">All presence statuses</option><option value="Online">Online</option><option value="Offline">Offline</option></select><button class="btn light" id="identity-reset" type="button">Reset filters</button></div>
 <div class="panel" style="margin-bottom:14px">
-<div class="panel-head"><h2>Customer users</h2><span class="pill">Customer accounts</span></div>
+<div class="panel-head"><h2>Customer users</h2><span class="pill">Preview data</span></div>
 <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Contact</th><th>Account created</th><th>Last login</th><th>Last IP address</th><th>Presence</th><th>Action</th></tr></thead><tbody id="identity-user-rows">
 <tr><td><b>Priya S.</b><br>KPM1024</td><td>priya@example.test<br>+91 90000 00024</td><td>02 Dec 2026</td><td>13 Dec 2026 · 10:18</td><td>203.0.113.24</td><td><span class="pill online">Online</span></td><td><button class="btn light identity-open" data-kind="user" data-id="u1">View details</button></td></tr>
 <tr><td><b>Arun K.</b><br>KPM1025</td><td>arun@example.test<br>+91 90000 00025</td><td>28 Nov 2026</td><td>12 Dec 2026 · 19:42</td><td>198.51.100.25</td><td><span class="pill">Offline</span></td><td><button class="btn light identity-open" data-kind="user" data-id="u2">View details</button></td></tr>
@@ -251,9 +252,9 @@
 </div>
 <div class="panel" style="margin-bottom:14px">
 <div class="panel-head"><h2>Admin accounts</h2><span class="pill">Internal team</span></div>
-<div class="table-wrap"><table><thead><tr><th>Administrator</th><th>Email / role</th><th>Account created</th><th>Last login</th><th>Last IP address</th><th>Presence</th><th>Action</th></tr></thead><tbody id="identity-admin-rows">
-<tr><td><b>Primary administrator</b><br>ADM001</td><td>admin@example.test<br>Super admin</td><td>01 Nov 2026</td><td>13 Dec 2026 · 11:02</td><td>203.0.113.10</td><td><span class="pill online">Online</span></td><td><button class="btn light identity-open" data-kind="admin" data-id="a1">View details</button></td></tr>
-<tr><td><b>Operations team</b><br>ADM002</td><td>operations@example.test<br>Operations</td><td>05 Nov 2026</td><td>12 Dec 2026 · 17:30</td><td>198.51.100.12</td><td><span class="pill">Offline</span></td><td><button class="btn light identity-open" data-kind="admin" data-id="a2">View details</button></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Administrator</th><th>Username</th><th>Email</th><th>Status</th><th>Action</th></tr></thead><tbody id="identity-admin-rows">
+
+
 </tbody></table></div>
 </div>
 <section class="panel" id="custom-admin-access" style="margin-bottom:14px">
@@ -568,7 +569,7 @@ document.querySelector('button[data-tab="partners"]').addEventListener('click',l
 window.addEventListener('kpm-signed-in',()=>{if(document.getElementById('tab-partners').classList.contains('active'))load();});
 window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('list-rows').replaceChildren();el('kyc-notes').value='';});
 })();
-</script><script src="../assets/kpm-support.js?v=8" defer></script><script src="../assets/kpm-login.js?v=5" defer></script><script>
+</script><script src="../assets/kpm-support.js?v=8" defer></script><script src="../assets/kpm-login.js?v=7" defer></script><script>
 (function(){
 const $=id=>document.getElementById(id);
 const draftKey='kpm-wa-account-draft-v1';
@@ -629,12 +630,12 @@ $('identity-profile').scrollIntoView({behavior:'smooth',block:'start'});
 }
 document.querySelectorAll('.identity-open').forEach(b=>b.addEventListener('click',()=>showAccount(b.dataset.id)));
 $('identity-close')?.addEventListener('click',()=>$('identity-profile').hidden=true);
-function filterRows(){const q=$('identity-search').value.toLowerCase(),st=$('identity-status').value;document.querySelectorAll('#identity-user-rows tr,#identity-admin-rows tr').forEach(row=>{const matchText=row.innerText.toLowerCase().includes(q),matchStatus=!st||row.innerText.includes(st);row.hidden=!(matchText&&matchStatus)})}
+function filterRows(){const q=$('identity-search').value.toLowerCase(),st=$('identity-status').value;document.querySelectorAll('#identity-user-rows tr,#identity-admin-rows tr').forEach(row=>{const matchText=row.innerText.toLowerCase().includes(q),matchStatus=row.parentElement.id==='identity-admin-rows'||!st||row.innerText.includes(st);row.hidden=!(matchText&&matchStatus)})}
 $('identity-search')?.addEventListener('input',filterRows);$('identity-status')?.addEventListener('change',filterRows);
 $('identity-reset')?.addEventListener('click',()=>{$('identity-search').value='';$('identity-status').value='';filterRows()});
 })();
 </script><script src="../assets/kpm-category-motion.js?v=1" defer></script><script>
-/* Create customer/admin accounts — local preview only */
+
 (()=>{
 const key='kpm-admin-created-accounts-v1';
 const $=id=>document.getElementById(id);
@@ -644,7 +645,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;
 function render(){
 const users=$('identity-user-rows'),admins=$('identity-admin-rows');
 document.querySelectorAll('[data-created-account-row]').forEach(x=>x.remove());
-created.forEach(a=>{
+created.filter(a=>a.type==='user').forEach(a=>{
 const tr=document.createElement('tr');tr.dataset.createdAccountRow=a.id;
 const action='<button class="btn light identity-created-open" type="button" data-created-id="'+esc(a.id)+'">View details</button>';
 if(a.type==='admin'){
@@ -654,9 +655,9 @@ tr.innerHTML='<td><b>'+esc(a.name)+'</b><br>'+esc(a.id)+'</td><td>'+esc(a.email)
 }
 });
 }
-$('new-account-type')?.addEventListener('change',e=>{$('new-admin-role-wrap').hidden=e.target.value!=='admin';});
+
 $('create-identity-account')?.addEventListener('click',()=>{
-const type=$('new-account-type').value,name=$('new-account-name').value.trim(),email=$('new-account-email').value.trim().toLowerCase(),mobile=$('new-account-mobile').value.trim(),role=type==='admin'?$('new-admin-role').value:'Customer';
+if($('new-account-type').value!=='user')return;const type=$('new-account-type').value,name=$('new-account-name').value.trim(),email=$('new-account-email').value.trim().toLowerCase(),mobile=$('new-account-mobile').value.trim(),role='Customer';
 if(!name||!email||!mobile){toast('Enter the full name, email address and mobile number.');return;}
 if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){toast('Enter a valid email address.');return;}
 if(created.some(a=>a.email.toLowerCase()===email)||document.body.innerText.toLowerCase().includes(email)){toast('An account with this email already appears to exist.');return;}
@@ -680,6 +681,77 @@ $('identity-login-rows').innerHTML='<tr><td colspan="5" class="empty">No login h
 $('identity-profile').scrollIntoView({behavior:'smooth',block:'start'});
 });
 render();
+})();
+(()=>{
+ const by=id=>document.getElementById(id), type=by('new-account-type'),list=by('identity-admin-rows'),feedback=by('create-identity-feedback'),modal=by('admin-confirm'),pass=by('admin-confirm-password'),submit=by('admin-submit');
+ let operation=null,epoch=0;
+ function clearLink(){by('admin-link').value='';by('admin-invite-result').hidden=true;}
+ function switchType(){
+  const admin=type.value==='admin';
+  by('new-admin-role-wrap').hidden=!admin;by('new-admin-role-wrap').style.display=admin?'':'none';
+  by('new-account-mobile').parentElement.style.display=admin?'none':'';
+  by('admin-guidance').style.display=admin?'':'none';
+  by('create-identity-account').textContent=admin?'Create admin':'Create preview customer';
+  clearLink();feedback.textContent='';
+ }
+ type.onchange=switchType;switchType();by('admin-dismiss').onclick=clearLink;
+ async function api(path='',method='GET',body){
+  const r=await window.KPMAuth.request('/api/auth/account/admins'+path,{method,cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+  if(!r.ok)throw Error(({400:'Check the name, username and email.',401:'Check your password or sign in again.',403:'This action is not permitted.',409:'That username or email is already in use.',429:'Too many attempts. Try again later.'})[r.status]||'Could not complete the request.');
+  return r.json();
+ }
+ function ask(method,data){
+  operation={method,data};clearLink();pass.value='';by('admin-error').textContent='';
+  const title=method==='POST'?'Create admin':method==='DELETE'?'Delete admin':'Generate new link';
+  by('admin-operation').textContent=title;submit.textContent=title;
+  by('admin-target').textContent=data.username+' · '+data.email+(method==='DELETE'?' will lose access immediately. All sessions will end.':method==='PATCH'?' will have a new private link for you to share. Previous links will stop working.':' will have full admin access after email verification.');
+  modal.showModal();pass.focus();
+ }
+ async function load(){
+  if(window.KPMAuth?.getUser()?.role!=='admin')return;
+  const seq=++epoch;list.replaceChildren();
+  try{const {data}=await api();if(seq!==epoch)return;
+   for(const p of data){
+    const tr=list.insertRow();
+    for(const value of [p.name,p.username,p.email,p.status==='pending'?'Invited':'Active'])tr.insertCell().textContent=value;
+    const actions=tr.insertCell();
+    if(p.self){actions.textContent='You';continue;}
+    for(const method of (p.enrolled?['DELETE']:['PATCH','DELETE'])){
+      const b=document.createElement('button');b.type='button';b.className='btn light';b.textContent=method==='DELETE'?'Delete admin':p.status==='pending'?'New invite link':'Reset link';
+      b.onclick=()=>ask(method,p);actions.append(b);
+    }
+   }
+   by('identity-search').dispatchEvent(new Event('input'));
+  }catch(e){if(seq===epoch)list.insertRow().insertCell().textContent=e.message;}
+ }
+ by('create-identity-account').addEventListener('click',()=>{
+  if(type.value!=='admin')return;
+  const name=by('new-account-name').value.trim(),email=by('new-account-email').value.trim(),username=by('admin-username').value.trim();
+  if(!name||!email||!by('new-account-email').checkValidity()||!/^[a-z0-9][a-z0-9_.-]{2,63}$/i.test(username)){feedback.textContent='Enter a name, valid email and username starting with a letter or number.';return;}
+  ask('POST',{name,email,username});
+ });
+ by('admin-cancel').onclick=()=>modal.close();modal.onclose=()=>{pass.value='';operation=null;};
+ by('admin-confirm-form').onsubmit=async e=>{
+  e.preventDefault();if(!operation||submit.disabled)return;
+  const {method,data}=operation,seq=epoch;
+  submit.disabled=true;by('admin-cancel').disabled=true;modal.oncancel=e=>e.preventDefault();
+  try{
+   const result=await api(method==='POST'?'':'/'+encodeURIComponent(data.id),method,{...(method==='POST'?data:{}),password:pass.value});
+   if(seq!==epoch)return;
+   modal.close();feedback.textContent=method==='DELETE'?'Admin deleted and sessions revoked.':'Share this link privately with '+data.username+' at '+data.email+'. No email was sent.';
+   if(result.code){
+    by('admin-link').value=new URL('./',location.href).href+'#invite='+result.code;by('admin-invite-result').hidden=false;
+    by('create-identity-panel').scrollIntoView({block:'start'});
+   }
+   if(method==='POST')for(const id of ['new-account-name','new-account-email','admin-username'])by(id).value='';
+   await load();
+  }catch(err){by('admin-error').textContent=err.message;}
+  finally{pass.value='';submit.disabled=false;by('admin-cancel').disabled=false;modal.oncancel=null;}
+ };
+ document.querySelector('button[data-tab="users"]').addEventListener('click',load);
+ window.addEventListener('kpm-signed-in',()=>{if(by('tab-users').classList.contains('active'))load();});
+ window.addEventListener('kpm-signed-out',()=>{epoch++;modal.close();clearLink();list.replaceChildren();feedback.textContent='';});
+ document.querySelectorAll('button[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.tab!=='users'){clearLink();feedback.textContent='';}}));
 })();
 /* Custom admin access role builder — browser preview only */
 (()=>{

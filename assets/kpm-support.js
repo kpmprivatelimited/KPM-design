@@ -125,7 +125,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       });
       const data=await r.json();
       if(!current())throw Error('Session changed');
-      if(r.status===401||r.status===403){
+      if(r.status===401||(r.status===403&&!path.startsWith('calls/'))){
         reset();
         note.textContent=r.status===401?'Please sign in again.':'Request inbox access from a Super Admin.';
         if(connect)connect.textContent=note.textContent;
@@ -201,7 +201,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const currentCall=call;
       if(!call || call.pc)return;
       try{
-        const pc=call.pc=new RTCPeerConnection();
+        const pc=call.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});
         controls();
         const stream=await navigator.mediaDevices.getUserMedia({audio:true});
         if(call!==currentCall){stream.getTracks().forEach(t=>t.stop());return}
@@ -223,16 +223,20 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       }
     }
     async function pollCall(){
-      if(busy||!state.cid||!current())return;
+      if(busy||!current())return;
       busy=true;
       try{
         if(!call){
-          if(!panel.classList.contains('open'))return;
-          const cid=state.cid;
-          const result=await api('calls?conversationId='+encodeURIComponent(cid));
-          if(!call&&state.cid===cid&&result.call?.callee_id===user.id&&result.call.status==='ringing'){
+          const result=await api('incoming');
+          if(!call && result.call?.callee_id===user.id && result.call.status==='ringing'){
             call=result.call;
+            if(state.cid!==call.conversation_id)input.value='';
+            state.cid=call.conversation_id;
+            if(workspace&&!document.getElementById('tab-support').classList.contains('active'))document.querySelector('[data-tab="support"]')?.click();
+            show(true);
             controls();
+            status.textContent='Incoming voice call';
+            await refresh();
           }
           return;
         }
@@ -343,6 +347,10 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     refresh().catch(report);
   }
 
+  if(supportOrigin){
+    window.addEventListener('kpm-signed-in',start);
+    if(window.KPMAuth?.getUser())start();
+  }
   form.addEventListener('submit',e=>{
     e.preventDefault();
     if(!active)return;

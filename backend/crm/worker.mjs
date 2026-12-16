@@ -30,9 +30,9 @@ function moduleFor(cfg,id,u,p){const m=cfg.modules.find(x=>x.id===id&&!x.archive
 async function authenticate(req,fetcher=fetch){
  const token=req.headers.get('Authorization')||'';
  if(!/^Bearer [a-f0-9]{64}$/.test(token))fail(401,'Sign in to your KPM Admin account.');
- let r;try{r=await fetcher(AUTH,{headers:{Authorization:token},redirect:'error',signal:AbortSignal.timeout(8000)});}catch{fail(503,'KPM authentication is unavailable.');}
+ let r;try{r=await fetcher(AUTH,{headers:{Authorization:token},redirect:'manual'});}catch(e){console.error(JSON.stringify({event:'crm_auth_unavailable',stage:'binding',name:e.name}));fail(503,'KPM authentication is unavailable.');}
  if(r.status===401||r.status===403)fail(401,'Your KPM session is not valid.');
- if(!r.ok)fail(503,'KPM authentication is unavailable.');
+ if(!r.ok){console.error(JSON.stringify({event:'crm_auth_unavailable',stage:'upstream',status:r.status}));fail(503,'KPM authentication is unavailable.');}
  const {user}=await r.json();if(user?.role!=='admin'||!username(user.username)||typeof user.id!=='string'||!user.id)fail(403,'Admin access required.');
  return user;
 }
@@ -95,7 +95,7 @@ function projected(row,m,u,detail=false){const values=JSON.parse(row.values_json
  if(f.type==='Attachment'&&v&&!detail)v={name:v.name};out[f.id]=v;}
  return {id:row.id,created:row.created,updated:row.updated,values:out};
 }
-async function getStaff(req,fetcher){const r=await fetcher(AUTH.replace(/me$/,'admins'),{headers:{Authorization:req.headers.get('Authorization')},redirect:'error',signal:AbortSignal.timeout(8000)});if(!r.ok)fail(503,'Admin directory unavailable.');const data=(await r.json()).data;assert(Array.isArray(data),'Invalid admin directory.');return data.filter(x=>typeof x.id==='string'&&username(x.username)).map(x=>({id:x.id,username:x.username,name:x.name,superAdmin:x.superAdmin===true}));}
+async function getStaff(req,fetcher){const r=await fetcher(AUTH.replace(/me$/,'admins'),{headers:{Authorization:req.headers.get('Authorization')},redirect:'manual'});if(!r.ok)fail(503,'Admin directory unavailable.');const data=(await r.json()).data;assert(Array.isArray(data),'Invalid admin directory.');return data.filter(x=>typeof x.id==='string'&&username(x.username)).map(x=>({id:x.id,username:x.username,name:x.name,superAdmin:x.superAdmin===true}));}
 async function handler(req,env,fetcher=fetch){
  const origin=req.headers.get('Origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'};
  if(origin===ORIGIN){headers['Access-Control-Allow-Origin']=origin;headers['Access-Control-Allow-Headers']='Authorization, Content-Type';headers['Access-Control-Allow-Methods']='GET, POST, PUT, DELETE, OPTIONS';}
@@ -154,4 +154,9 @@ async function handler(req,env,fetcher=fetch){
  }catch(e){if(e instanceof HttpError)return json({error:e.message},e.status);console.error(JSON.stringify({event:'crm_error',name:e.name}));return json({error:'CRM service temporarily unavailable.'},500);}
 }
 export {DEFAULT,TYPES,checkConfig,validate,projected,handler};
-export default {fetch(request,env){return handler(request,env);}};
+// Workers in the same account must communicate through a service binding.
+// Do not fall back to unauthenticated requests or route session tokens elsewhere.
+export default {fetch(request,env){
+ const authFetch=(url,init)=>env.AUTH_SERVICE.fetch(new Request(url,{method:'GET',headers:init.headers,redirect:'manual'}));
+ return handler(request,env,authFetch);
+}};

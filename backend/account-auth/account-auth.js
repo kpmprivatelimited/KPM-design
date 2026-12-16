@@ -270,6 +270,52 @@ async function manageAdmins(req,env,h,a,helpers,path){
   return result[0].results.length?response(h,{ok:true}):invalid(h);
  }catch{return response(h,{error:'ACCOUNT_CONFLICT'},409);}
 }
+// Administrative customer roster. Closed accounts retain their original identity and references
+// to orders, invoices and payments, but cannot authenticate or register again with the same identity.
+async function manageCustomers(req,env,h,a,helpers,path){
+ const db=env.DB,base='/api/auth/account/customers';
+ if(a.role!=='admin')return response(h,{error:'FORBIDDEN'},403);
+ const customerOnly=`EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='customer')
+ AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code<>'customer')
+ AND NOT EXISTS(SELECT 1 FROM account_super_admin sa WHERE sa.user_id=u.id)`;
+ if(path===base&&req.method==='GET'){
+  const params=new URL(req.url).searchParams,q=(params.get('q')||'').trim().toLowerCase().slice(0,254),status=params.get('status')||'';
+  if(status&&!['active','pending','suspended'].includes(status))return response(h,{error:'INVALID_FIELDS'},400);
+  const offset=Math.min(1000000,Math.max(0,parseInt(params.get('offset'),10)||0));
+  const list=await db.prepare(`SELECT u.id,u.email,u.phone,u.status,u.created_at,c.username,c.full_name AS name,
+    (SELECT COUNT(*) FROM orders o WHERE o.customer_id=u.id) AS orders,
+    (SELECT COUNT(*) FROM orders o WHERE o.customer_id=u.id AND LOWER(o.status) IN ('cancelled','canceled')) AS cancelled,
+    (SELECT MAX(s.created_at) FROM auth_sessions s WHERE s.user_id=u.id) AS last_login
+    FROM users u LEFT JOIN account_credentials c ON c.user_id=u.id
+    WHERE u.status<>'closed' AND ${customerOnly} AND (?='' OR u.status=?)
+    AND (?='' OR instr(lower(coalesce(u.id,'')||' '||coalesce(u.email,'')||' '||coalesce(u.phone,'')||' '||coalesce(c.username,'')||' '||coalesce(c.full_name,'')),?)>0)
+    ORDER BY u.created_at DESC,u.id LIMIT 101 OFFSET ?`).bind(status,status,q,q,offset).all();
+  const rows=list.results||[];
+  return response(h,{data:rows.slice(0,100),nextOffset:rows.length>100?offset+100:null,canDelete:await isSuperAdmin(db,a.id,a.role)});
+ }
+ const id=path.slice(base.length+1);
+ if(req.method!=='DELETE'||!idOK(id))return response(h,{error:'NOT_FOUND'},404);
+ if(!await isSuperAdmin(db,a.id,a.role))return response(h,{error:'FORBIDDEN'},403);
+ const b=await helpers.body(req),cfg=helpers.configuration(env);
+ if(!cfg||!validPassword(b?.password))return invalid(h);
+ if(!await rate(db,cfg,req,'customer-management:'+a.id,10))return response(h,{error:'TRY_LATER'},429);
+ const current=await db.prepare('SELECT password_hash FROM account_credentials WHERE user_id=?').bind(a.id).first();
+ if(!current||!await verifyPassword(b.password,cfg.secret,current.password_hash))return invalid(h);
+ const token=await digest(helpers.bearer(req)),stamp=now(),event=crypto.randomUUID();
+ const guard=`EXISTS(SELECT 1 FROM commerce_staff_sessions s JOIN users actor ON actor.id=s.user_id JOIN account_super_admin sa ON sa.user_id=actor.id AND sa.singleton=1 JOIN account_credentials ac ON ac.user_id=actor.id JOIN user_roles ar ON ar.user_id=actor.id JOIN roles rr ON rr.id=ar.role_id WHERE s.token_hash=? AND actor.id=? AND ac.password_hash=? AND s.role='admin' AND rr.code='admin' AND actor.status='active' AND s.revoked_at IS NULL AND s.expires_at>unixepoch() AND s.mfa_verified_at>unixepoch()-43200 AND NOT EXISTS(SELECT 1 FROM user_roles z JOIN roles y ON y.id=z.role_id WHERE z.user_id=actor.id AND y.code<>'admin'))`;
+ const eventGuard="EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND actor_user_id=? AND action='customer_deleted' AND entity_id=?)";
+ const args=[event,a.id,id];
+ const result=await db.batch([
+  db.prepare(`UPDATE users AS u SET status='closed',password_hash='account-closed' WHERE u.id=? AND u.status<>'closed' AND ${customerOnly} AND ${guard} RETURNING id`).bind(id,token,a.id,current.password_hash),
+  db.prepare("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'customer_deleted','customer',? WHERE changes()=1").bind(...args),
+  ...['auth_sessions','commerce_staff_sessions'].map(t=>db.prepare("UPDATE "+t+" SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+eventGuard).bind(stamp,id,...args)),
+  db.prepare("UPDATE account_credentials SET password_hash='account-closed',updated_at=MAX(updated_at+1,?) WHERE user_id=? AND "+eventGuard).bind(stamp,id,...args),
+  db.prepare("UPDATE account_challenges SET status='failed',password_hash=NULL WHERE (user_id=? OR email=(SELECT email FROM users WHERE id=?)) AND status IN ('pending','sent') AND "+eventGuard).bind(id,id,...args),
+  db.prepare("UPDATE auth_challenges SET status='failed' WHERE status IN ('pending','sent') AND ((channel='email' AND destination=(SELECT email FROM users WHERE id=?)) OR (channel='sms' AND destination=(SELECT phone FROM users WHERE id=?))) AND "+eventGuard).bind(id,id,...args),
+  ...['account_tfa_changes','account_email_tfa'].map(t=>db.prepare("DELETE FROM "+t+" WHERE user_id=? AND "+eventGuard).bind(id,...args))
+ ]);
+ return result[0].results.length?response(h,{ok:true}):response(h,{error:'NOT_FOUND_OR_CLOSED'},409);
+}
 async function adminPartners(req,env,h,path,user,helpers){
   if(user.role!=='admin')return response(h,{error:'FORBIDDEN'},403);
   if(path==='/api/auth/account/partners'&&req.method==='GET'){
@@ -301,6 +347,7 @@ export async function handleAccount(req,env,h,helpers){
     if(match&&m==='POST')return match[2]==='request'?await requestCode(req,env,h,helpers,match[1]):await verifyCode(req,env,h,helpers,match[1]);
     const a=await actor(req,env);
     if(!a)return invalid(h);
+    if(path==='/api/auth/account/customers'||path.startsWith('/api/auth/account/customers/'))return await manageCustomers(req,env,h,a,helpers,path);
     if(path==='/api/auth/account/admins'||path.startsWith('/api/auth/account/admins/'))return await manageAdmins(req,env,h,a,helpers,path);
     if(path==='/api/auth/account/tfa'||path.startsWith('/api/auth/account/tfa/'))return await security(req,env,h,helpers,a,path);
     if(path==='/api/auth/account/me'&&m==='GET'){

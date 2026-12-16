@@ -15,13 +15,29 @@ const errors = [];
 const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
 const sessions = new Map();
 const admins=[{id:"root",username:"kpm",name:"KPM",email:"owner@example.test",status:"active",self:true,superAdmin:true}];
-let pendingRole = null;
+let pendingRole = null,pendingUsername=null;
+const mockCustomer={id:'22222222-2222-4222-8222-222222222222',name:'Registered Test Customer',username:'real-test-user',email:'customer@example.test',phone:null,status:'active',created_at:'2026-12-01 12:00:00',orders:2,cancelled:1,last_login:1797336000};
+let customers=[mockCustomer];
 const applicant={id:'12345678-1234-4000-8000-000000000000',name:'Test seller',full_name:'Test Partner',username:'test-seller',email:'seller@example.test',status:'submitted'};
 await page.route(accountPrefix + "**", async route => {
   const req = route.request(), path = req.url().slice(accountPrefix.length);
   const headers = {"access-control-allow-origin":base,"access-control-allow-methods":"GET, POST, PATCH, DELETE, OPTIONS","access-control-allow-headers":"content-type, authorization"};
   const json = (status, body) => route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+  if(path.startsWith("customers")){
+    const actor=sessions.get((req.headers().authorization||"").slice(7));
+    if(actor?.role!=="admin")return json(403,{});
+    if(req.method()==="GET"){
+      const q=(new URL(req.url()).searchParams.get('q')||'').toLowerCase();
+      return json(200,{data:customers.filter(p=>[p.name,p.email,p.username,p.id].join(' ').toLowerCase().includes(q)),nextOffset:null,canDelete:actor.superAdmin===true});
+    }
+    if(req.method()==="DELETE"&&path==="customers/"+mockCustomer.id){
+      if(!actor.superAdmin)return json(403,{});
+      if(req.postDataJSON().password!=="Test-only-password-123")return json(401,{});
+      customers=[];return json(200,{ok:true});
+    }
+    return json(404,{});
+  }
   if(path.startsWith("admins")){
     if(sessions.get((req.headers().authorization||"").slice(7))?.superAdmin!==true)return json(403,{});
     if(req.method()==="GET")return json(200,{data:admins});
@@ -47,7 +63,7 @@ await page.route(accountPrefix + "**", async route => {
   if(path==="login/request"){
     const body=req.postDataJSON();
     if(body.password!=="Test-only-password-123")return json(401,{error:"INVALID_DETAILS"});
-    pendingRole=body.role;
+    pendingRole=body.role;pendingUsername=body.username;
     if(pendingRole==="customer"){
       const token="c".repeat(64),user={id:"test-user",role:pendingRole,username:"test-customer"};
       sessions.set(token,user);return json(200,{token,expiresInSeconds:3600,user});
@@ -57,7 +73,7 @@ await page.route(accountPrefix + "**", async route => {
   if(path==="login/verify"){
     if(req.postDataJSON().code!=="123456")return json(401,{error:"INVALID_DETAILS"});
     const token=({admin:"a",partner:"b",customer:"c"}[pendingRole]||"d").repeat(64);
-    const user={id:"test-user",role:pendingRole,username:"test-"+pendingRole,name:"Test account",superAdmin:pendingRole==="admin"};
+    const user={id:"test-user",role:pendingRole,username:"test-"+pendingRole,name:"Test account",superAdmin:pendingRole==="admin"&&pendingUsername!=="ordinary-admin"};
     sessions.set(token,user);return json(200,{token,expiresInSeconds:3600,user});
   }
   if(path==="me"){
@@ -67,10 +83,10 @@ await page.route(accountPrefix + "**", async route => {
   if(path==="logout"){sessions.delete((req.headers().authorization||"").slice(7));return json(200,{ok:true});}
   return json(404,{error:"NOT_FOUND"});
 });
-async function signIn(role){
+async function signIn(role,username="test-"+role){
   await page.locator("#kpm-login-gate").waitFor({state:"visible"});
   if(!await page.locator("#kpm-login-gate").innerText().then(t=>t.includes(role.toUpperCase()+" PORTAL")))throw new Error("Unexpected login portal role");
-  await page.locator("#kpm-username").fill("test-"+role);
+  await page.locator("#kpm-username").fill(username);
   await page.locator("#kpm-password").fill("Incorrect-password-123");
   await page.getByRole("button",{name:role==="admin"?"Send OTP":"Log in",exact:true}).click();
   await page.getByText("Incorrect details or verification code.",{exact:false}).waitFor();
@@ -165,6 +181,26 @@ try {
   await page.locator('#identity-admin-rows').getByText('updatedmanager').waitFor({state:'detached',timeout:5000});
   await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
   if(admins.length!==1)throw Error("Unexpected admin count");
+  if(await page.locator('#identity-user-rows,#new-account-type').count())throw Error('Customer management remains in Users & roles');
+  await page.locator('button[data-tab="customers"]').click();
+  await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
+  if((await page.locator('#customer-admin-rows').innerText()).includes('Priya S.'))throw Error('Sample customer remains');
+  await page.locator('#customer-admin-rows').getByText('View details',{exact:true}).click();
+  await page.locator('#customer-admin-name').getByText(mockCustomer.name,{exact:true}).waitFor();
+  if(await page.locator('#customer-admin-orders').innerText()!=='2')throw Error('Live order count missing');
+  await page.locator('#customer-admin-delete').click();
+  await page.locator('#customer-delete-cancel').click();
+  if(customers.length!==1)throw Error('Cancel deleted account');
+  await page.locator('#customer-admin-delete').click();
+  await page.locator('#customer-delete-password').fill('Wrong-test-password-123');
+  await page.locator('#customer-delete-submit').click();
+  await page.locator('#customer-delete-error').getByText('Check your Super Admin password or sign in again.',{exact:true}).waitFor();
+  if(customers.length!==1)throw Error('Wrong password deleted account');
+  await page.locator('#customer-delete-password').fill('Test-only-password-123');
+  await page.locator('#customer-delete-submit').click();
+  await page.getByText('No customers registered yet.',{exact:true}).waitFor();
+  if(customers.length!==0)throw Error('Customer deletion did not persist');
+
   if(await page.locator(".kpm-account-controls").count())throw Error("Floating account bar remains");
   await page.locator("header .kpm-header-logout").waitFor();
   await page.locator('button[data-tab="partners"]').click();
@@ -186,6 +222,19 @@ try {
   // A refresh restores the verified admin session; logout returns to the gate.
   await page.reload({waitUntil:"domcontentloaded"});
   await page.getByRole("button",{name:"Logout",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Logout",exact:true}).click();
+  await page.locator("#kpm-login-gate").waitFor({state:"visible"});
+
+  // Ordinary administrators can view customers but cannot delete them.
+  customers=[mockCustomer];
+  await signIn("admin","ordinary-admin");
+  await page.locator('button[data-tab="customers"]').click();
+  await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
+  if(await page.locator('.customer-delete-action').count())throw Error('Ordinary admin has customer delete action');
+  await page.locator('#customer-admin-rows').getByText('View details',{exact:true}).click();
+  if(await page.locator('#customer-admin-delete').isVisible())throw Error('Ordinary admin has profile delete action');
+  await page.locator('button[data-tab="users"]').click();
+  if(await page.locator('#create-identity-panel').isVisible())throw Error('Ordinary admin can create administrators');
   await page.getByRole("button",{name:"Logout",exact:true}).click();
   await page.locator("#kpm-login-gate").waitFor({state:"visible"});
 

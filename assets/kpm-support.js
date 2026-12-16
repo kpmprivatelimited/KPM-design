@@ -34,4 +34,156 @@ function answer(q){const s=q.toLowerCase();if(/agent|human|person|representative
 function send(q){if(!q.trim())return;say(q,'user');input.value='';setTimeout(()=>say(answer(q),'bot'),300)}
 form.addEventListener('submit',e=>{e.preventDefault();send(input.value)});panel.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.q)));launcher.addEventListener('click',()=>panel.classList.toggle('open'));panel.querySelector('.kpm-chat-close').addEventListener('click',()=>panel.classList.remove('open'));
 if(/(^|\/)(customer|partner|admin)(\/index\.html)?\/?$/.test(location.pathname)){panel.querySelector('.kpm-header-call').classList.add('kpm-visible');const isAdmin=/(^|\/)admin(\/index\.html)?\/?$/.test(location.pathname);const callPreview=document.createElement('section');callPreview.id='kpm-call-preview';callPreview.innerHTML=isAdmin?'<strong>Connect with customer or partner</strong><p>Admin voice calling will let you contact a customer or business partner from their support conversation. Incoming and outgoing calls will be enabled after secure WebRTC and call routing are connected. This is a frontend preview; no call is placed.</p><button type="button">Close</button>':'<strong>Call KPM Support</strong><p>Internet voice calling will be available after KPM secure WebRTC calling is connected. This preview does not place a call yet.</p><button type="button">Close</button>';document.body.appendChild(callPreview);panel.querySelector('.kpm-header-call').addEventListener('click',()=>{panel.classList.remove('open');callPreview.classList.add('open')});callPreview.querySelector('button').addEventListener('click',()=>callPreview.classList.remove('open'))}
+
+// Only enable the authenticated inbox on the explicitly configured staging host.
+const supportOrigin = 'https://kpm-support-staging.kpmprivatelimited.workers.dev';
+if(location.origin===supportOrigin){
+  const original=[...messages.childNodes];
+  const note=panel.querySelector('.kpm-footnote');
+  const previewNote=note.textContent;
+  const box=document.createElement('div');
+  box.hidden=true;
+  box.style.cssText='padding:8px;max-height:140px;overflow:auto';
+  panel.insertBefore(box,form);
+  let active=null;
+  function reset(){
+    if(!active)return;
+    active.controller.abort();
+    clearInterval(active.timer);
+    active=null;
+    box.hidden=true;
+    box.replaceChildren();
+    messages.replaceChildren(...original);
+    input.value='';
+    input.disabled=false;
+    note.textContent=previewNote;
+    panel.classList.remove('open');
+  }
+  window.addEventListener('kpm-signed-out',reset);
+  function start(){
+    const user=window.KPMAuth?.getUser();
+    if(!user||active)return;
+    const session=JSON.parse(sessionStorage.getItem('kpm-account-session-'+user.role)||'null');
+    if(!session||session.user.id!==user.id||session.expiresAt<=Date.now())return;
+    const staff=user.role==='admin';
+    const state=active={controller:new AbortController(),cid:null};
+    const current=()=>active===state && window.KPMAuth.getUser()?.id===user.id;
+    async function api(path,method='GET',body){
+      if(!current())throw Error('Session changed');
+      const r=await fetch(supportOrigin+'/api/support/'+path,{
+        method,redirect:'error',signal:state.controller.signal,
+        headers:{Authorization:'Bearer '+session.token,'Content-Type':'application/json'},
+        body:JSON.stringify(body)
+      });
+      const data=await r.json();
+      if(!current())throw Error('Session changed');
+      if(r.status===401||r.status===403){
+        reset();
+        note.textContent='Sign in or request support access from a Super Admin';
+        throw Error('Access unavailable');
+      }
+      if(!r.ok)throw Error(data.error||'Support unavailable');
+      return data;
+    }
+    function report(e){
+      if(!current())return;
+      messages.replaceChildren();
+      note.textContent=e.message;
+    }
+    const list=document.createElement('select');
+    note.textContent='Loading support inbox…';
+    list.setAttribute('aria-label','Support conversations');
+    list.style.maxWidth='100%';
+    box.replaceChildren(list);
+    box.hidden=false;
+    messages.replaceChildren();
+    input.disabled=true;
+    const thread=()=> 'conversations/'+state.cid+'/';
+    function button(label,fn){
+      const el=document.createElement('button');
+      el.type='button';
+      el.textContent=label;
+      el.onclick=async()=>{
+        el.disabled=true;
+        try{await fn()}catch(e){report(e)}finally{el.disabled=false}
+      };
+      box.append(el);
+      return el;
+    }
+    async function refresh(){
+      const request=state.request=(state.request||0)+1;
+      const {conversations}=await api('conversations');
+      if(request!==state.request)return;
+      list.replaceChildren(...conversations.map(c=>new Option(
+        (staff?c.customer_name+' · ':'')+c.subject+' · '+c.created_at+(c.unread?' ('+c.unread+')':''),c.id)));
+      if(!conversations.some(c=>c.id===state.cid))state.cid=conversations[0]?.id;
+      list.value=state.cid||'';
+      input.disabled=!state.cid;
+      if(!state.cid){
+        messages.replaceChildren();
+        note.textContent=staff?'No support requests':'Choose New request to contact support';
+        return;
+      }
+      const path=thread();
+      const data=await api(path+'messages');
+      if(request!==state.request||path!==thread())return;
+      messages.replaceChildren();
+      for(const m of data.messages)say(m.body,m.message_type!=='system'&&m.sender_id===user.id?'user':'bot');
+      note.textContent='Staging · Messages saved in the support inbox';
+      const seq=data.messages.at(-1)?.seq;
+      if(seq && panel.classList.contains('open') && !document.hidden && state.read!==seq){
+        await api(path+'read','POST',{seq});
+        state.read=seq;
+      }
+    }
+    list.onchange=()=>{state.cid=list.value;input.value='';refresh().catch(report)};
+    if(!staff)button('New request',async()=>{
+      state.cid=(await api('conversations','POST',{})).id;
+      input.value='';
+      await refresh();
+    });
+    else {
+      button('Assign to me',async()=>{if(state.cid){await api(thread()+'assign','PATCH',{});await refresh()}});
+      button('Create ticket',async()=>{if(state.cid)note.textContent='Ticket '+(await api(thread()+'ticket','POST',{})).ticket.id});
+      if(user.superAdmin===true){
+        const grants=document.createElement('div');
+        button('Admin permissions',async()=>{
+          if(grants.childElementCount){grants.replaceChildren();return}
+          const {users}=await api('access');
+          for(const u of users){
+            const toggle=button('',async()=>{
+              const result=await api('access','PATCH',{userId:u.id,enabled:!u.enabled});
+              u.enabled=result.enabled;
+              label();
+            });
+            function label(){toggle.textContent=(u.enabled?'Revoke ':'Grant ')+u.display_name+' · '+u.id}
+            label();
+            grants.append(toggle);
+          }
+          box.append(grants);
+          if(!users.length)note.textContent='No administrators have requested support access';
+        });
+      }
+    }
+    state.send=async()=>{
+      const body=input.value.trim(),cid=state.cid;
+      if(!body||!cid||state.sending)return;
+      state.sending=true;
+      try{
+        await api(thread()+'messages','POST',{body});
+        if(current()&&state.cid===cid&&input.value.trim()===body)input.value='';
+        await refresh();
+      }catch(e){report(e)}finally{state.sending=false}
+    };
+    state.timer=setInterval(()=>{if(!document.hidden&&panel.classList.contains('open'))refresh().catch(report)},5000);
+    refresh().catch(report);
+  }
+  launcher.addEventListener('click',()=>{if(panel.classList.contains('open'))start()});
+  form.addEventListener('submit',e=>{
+    if(!active)return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    active.send();
+  },true);
+}
 })();

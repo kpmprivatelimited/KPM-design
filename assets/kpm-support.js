@@ -110,10 +110,116 @@ if(location.origin===supportOrigin){
       box.append(el);
       return el;
     }
+    const audio=document.createElement('audio');
+    audio.autoplay=true;
+    box.append(audio);
+    let call=null, busy=false;
+    const endpoint=()=> 'calls/'+call.id+'/';
+    const dial=button('Voice call',async()=>{
+      if(!state.cid || call)return;
+      const result=await api('calls','POST',{conversationId:state.cid,type:'voice'});
+      call={id:result.id,caller_id:user.id};
+      await connect(true);
+    });
+    const accept=button('Answer',()=>connect(false));
+    const hangup=button('End call',()=>finish('ended'));
+    function controls(){
+      dial.hidden=!!call;
+      accept.hidden=!call||call.caller_id===user.id||!!call.pc;
+      hangup.hidden=!call;
+      list.disabled=!!call;
+    }
+    function cleanup(){
+      const old=call;
+      call=null;
+      old?.pc?.close();
+      old?.stream?.getTracks().forEach(t=>t.stop());
+      audio.srcObject=null;
+      controls();
+    }
+    state.controller.signal.addEventListener('abort',cleanup);
+    panel.querySelector('.kpm-chat-close').addEventListener('click',()=>{if(call)finish('ended').catch(report)},{signal:state.controller.signal});
+    launcher.addEventListener('click',()=>{if(call&&!panel.classList.contains('open'))finish('ended').catch(report)},{signal:state.controller.signal});
+    async function finish(status){
+      if(!call)return;
+      const path=endpoint();
+      cleanup();
+      await api(path+'status','POST',{status});
+    }
+    async function connect(outgoing){
+      const currentCall=call;
+      if(!call || call.pc)return;
+      try{
+        const pc=call.pc=new RTCPeerConnection();
+        controls();
+        const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+        if(call!==currentCall){stream.getTracks().forEach(t=>t.stop());return}
+        call.stream=stream;
+        stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+        const path=endpoint();
+        pc.ontrack=e=>{if(call===currentCall){audio.srcObject=e.streams[0];audio.play().catch(()=>{audio.controls=true})}};
+        pc.onicecandidate=e=>{if(e.candidate&&call===currentCall)api(path+'signal','POST',{type:'ice',data:e.candidate.toJSON()}).catch(report)};
+        pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&call===currentCall)finish('failed').catch(report)};
+        if(outgoing){
+          await pc.setLocalDescription(await pc.createOffer());
+          await api(path+'signal','POST',{type:'offer',data:pc.localDescription});
+        }else await api(path+'status','POST',{status:'accepted'});
+        currentCall.ready=true;
+        currentCall.pending=[];
+      }catch(e){
+        if(call===currentCall)await finish('failed').catch(()=>{});
+        throw e;
+      }
+    }
+    async function pollCall(){
+      if(busy||!state.cid||!current())return;
+      busy=true;
+      try{
+        if(!call){
+          if(!panel.classList.contains('open'))return;
+          const cid=state.cid;
+          const result=await api('calls?conversationId='+encodeURIComponent(cid));
+          if(!call&&state.cid===cid&&result.call?.callee_id===user.id&&result.call.status==='ringing'){
+            call=result.call;
+            controls();
+          }
+          return;
+        }
+        const c=call,path=endpoint();
+        const result=await api(path+'signal?after='+(c.seq||0));
+        if(call!==c||!c.ready)return;
+        for(const event of result.events){
+          if(call!==c)return;
+          const data=JSON.parse(event.details_json);
+          if(event.event_type==='ice')c.pending.push(data);
+          else{
+            await c.pc.setRemoteDescription(data);
+            if(event.event_type==='offer'){
+              await c.pc.setLocalDescription(await c.pc.createAnswer());
+              await api(path+'signal','POST',{type:'answer',data:c.pc.localDescription});
+            }
+          }
+          c.seq=event.seq;
+          while(c.pc.remoteDescription && c.pending.length)await c.pc.addIceCandidate(c.pending.shift());
+        }
+      }catch(e){
+        if(call){cleanup();note.textContent='Call ended or connection lost'}
+      }finally{busy=false}
+    }
+    controls();
+    const timer=setInterval(pollCall,2500);
+    state.controller.signal.addEventListener('abort',()=>clearInterval(timer));
+    window.addEventListener('pagehide',cleanup,{once:true,signal:state.controller.signal});
+    panel.querySelector('.kpm-header-call').addEventListener('click',e=>{
+      e.stopImmediatePropagation();
+      if(call)note.textContent='Use the call controls below';
+      else dial.click();
+    },{capture:true,signal:state.controller.signal});
     async function refresh(){
       const request=state.request=(state.request||0)+1;
       const {conversations}=await api('conversations');
       if(request!==state.request)return;
+      if(call&&!conversations.some(c=>c.id===state.cid))cleanup();
       list.replaceChildren(...conversations.map(c=>new Option(
         (staff?c.customer_name+' · ':'')+c.subject+' · '+c.created_at+(c.unread?' ('+c.unread+')':''),c.id)));
       if(!conversations.some(c=>c.id===state.cid))state.cid=conversations[0]?.id;
@@ -138,6 +244,7 @@ if(location.origin===supportOrigin){
     }
     list.onchange=()=>{state.cid=list.value;input.value='';refresh().catch(report)};
     if(!staff)button('New request',async()=>{
+      if(call)return;
       state.cid=(await api('conversations','POST',{})).id;
       input.value='';
       await refresh();

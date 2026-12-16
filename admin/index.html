@@ -10,7 +10,7 @@
 </style><style>
 .customer-profile-head{display:flex;align-items:center;gap:14px}.customer-avatar{width:76px;height:76px;border-radius:50%;background:#edf3eb;color:var(--g);display:grid;place-items:center;font:26px "Playfair Display";overflow:hidden;border:2px solid #e6eadf;flex:none}.customer-avatar img{width:100%;height:100%;object-fit:cover}.customer-profile-head b,.customer-profile-head small{display:block}.customer-profile-head small{color:var(--muted);margin-top:4px;font-size:10px}.customer-view-item{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:9px 0;font-size:11px}.customer-view-item b{color:var(--g)}
 </style></head><body>
-<header class="top"><a class="brand" href="../" id="admin-header-brand">KPM<small>ADMINISTRATION PORTAL</small></a><div class="top-right"><span class="admin-tag">CONTROL CENTRE</span><span style="font-size:11px">Admin preview</span><a href="../" style="font-size:11px">Storefront ↗</a></div></header>
+<header class="top"><a class="brand" href="../" id="admin-header-brand">KPM<small>ADMINISTRATION PORTAL</small></a><div class="top-right"><span class="admin-tag">CONTROL CENTRE</span><span style="font-size:11px"><span id="active-admin-role">Admin</span></span><a href="../" style="font-size:11px">Storefront ↗</a></div></header>
 <div class="shell"><aside><div class="side-label">OVERVIEW</div><nav class="nav" aria-label="Admin navigation">
 <button class="active" data-tab="dashboard"><span>⌂</span>Dashboard</button><button data-tab="partners"><span>♙</span>Business partners</button><button data-tab="customers"><span>♡</span>Customers</button><button data-tab="products"><span>▦</span>Products & categories</button><button data-tab="orders"><span>▤</span>Orders</button><button data-tab="delivery"><span>↗</span>Delivery & returns</button><button data-tab="payments"><span>₹</span>Payments & settlements</button><button data-tab="campaigns"><span>✳</span>Offers & banners</button><button data-tab="whatsapp"><span>◉</span>WhatsApp</button><button data-tab="support"><span>✉</span>Customer support inbox</button><button data-tab="reviews"><span>☆</span>Reviews & complaints</button><button data-tab="loyalty"><span>✧</span>Loyalty</button><button data-tab="reports"><span>▥</span>Reports</button><button data-tab="users"><span>♧</span>Users & roles</button><button data-tab="settings"><span>⚙</span>Settings & audit</button><button type="button" onclick="location.href='integrations/'"><span>⌘</span>Integrations & API keys</button><button type="button" onclick="location.href='crm/'"><span>▣</span>KPM Own CRM</button><button type="button" onclick="location.href='invoices/'"><span>▤</span>Invoice templates</button>
 </nav></aside><main>
@@ -223,23 +223,32 @@
 <section class="panel"><div class="panel-head"><div><h2>4. Preview & export</h2><p id="report-result-count" style="margin:5px 0 0;color:var(--muted);font-size:10px">0 records</p></div><div class="toolbar" style="margin:0"><button class="btn light" id="report-export-csv" type="button">Export CSV</button><button class="btn" id="report-export-json" type="button">Export JSON</button></div></div><div class="table-wrap"><table style="min-width:700px"><thead id="report-preview-head"></thead><tbody id="report-preview-body"></tbody></table></div><div id="report-empty" class="empty" hidden>No records match the selected filters.</div></section>
 </section>
 <section id="tab-users" class="tab">
-<div class="pagehead"><div><h1>Users &amp; roles</h1><p>Manage administrator access and invitations.</p></div></div>
+<div class="pagehead"><div><h1>Users &amp; roles</h1><p>Manage administrator accounts and access.</p></div></div>
 
 <section class="panel" id="create-identity-panel" style="margin-bottom:14px">
 <div class="panel-head"><h2>Create account</h2></div>
 <div class="cols" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
 <div>
-<div class="field"><label for="new-account-type">Account type</label><select id="new-account-type"><option value="user">Customer user (preview)</option><option value="admin" selected>Administrator</option></select></div>
+<div class="field"><label for="new-account-type">Account type</label><select id="new-account-type"><option value="user">Customer user (preview)</option><option value="admin" disabled hidden>Administrator</option></select></div>
 <div class="field"><label for="new-account-name">Full name</label><input id="new-account-name" maxlength="100" placeholder="Enter full name" autocomplete="name"></div>
 <div class="field"><label for="new-account-email">Email address</label><input id="new-account-email" type="email" maxlength="160" placeholder="name@example.com" autocomplete="email"></div>
 <div class="field"><label for="new-account-mobile">Mobile number</label><input id="new-account-mobile" type="tel" maxlength="20" placeholder="+91 ..." autocomplete="tel"></div>
 <div class="field" id="new-admin-role-wrap"><label for="admin-username">Username</label><input autocomplete="off" maxlength="64" id="admin-username" placeholder="3–64 letters, digits, dots, dashes or underscores"></div>
 <button class="btn" type="button" id="create-identity-account">Create account</button>
 </div>
-<div class="notice" style="margin:0" id="admin-guidance">New administrators have full admin access, including permission to manage other admins. Share the private link and username directly with the intended recipient. They must verify their email before signing in.</div>
+<div class="notice" style="margin:0" id="admin-guidance">Only the KPM Super Admin can create, edit or delete administrators. Set the new administrator’s password directly. Email OTP is required at every admin login.</div>
 </div>
-<div id="create-identity-feedback" style="font-size:10px;color:var(--g);margin-top:10px" aria-live="polite"></div><div id="admin-invite-result" hidden><label class="field">Private link · expires in 24 hours<input readonly id="admin-link"></label><button class="btn light" id="admin-dismiss">Hide link</button></div>
-<dialog id="admin-confirm" style="width:min(410px,90vw);border:0;border-radius:16px;padding:24px;color:var(--g)"><form id="admin-confirm-form"><h2 id="admin-operation"></h2><p id="admin-target" style="overflow-wrap:anywhere"></p><div class="field"><label for="admin-confirm-password">Your current admin password</label><input type="password" required id="admin-confirm-password" autocomplete="current-password"></div><p id="admin-error" role="alert"></p><button type="submit" class="btn" id="admin-submit">Confirm</button> <button type="button" class="btn light" id="admin-cancel">Cancel</button></form></dialog>
+<div id="create-identity-feedback" style="font-size:10px;color:var(--g);margin-top:10px" aria-live="polite"></div><dialog id="admin-confirm" style="width:min(410px,90vw);max-height:90vh;overflow:auto;border:0;border-radius:16px;padding:24px;color:var(--g)"><form id="admin-confirm-form"><h2 id="admin-operation"></h2><p id="admin-target" style="overflow-wrap:anywhere"></p>
+<div id="admin-edit-fields" hidden style="display:none">
+<div class="field"><label for="admin-edit-name">Full name</label><input id="admin-edit-name" maxlength="100" autocomplete="off"></div>
+<div class="field"><label for="admin-edit-email">Email address</label><input id="admin-edit-email" type="email" maxlength="254" autocomplete="off"></div>
+<div class="field"><label for="admin-edit-username">Username</label><input id="admin-edit-username" minlength="3" maxlength="64" autocomplete="off"></div>
+</div>
+<div id="admin-new-password-fields" hidden style="display:none">
+<div class="field"><label for="admin-new-password">Administrator password (minimum 12 characters)</label><input type="password" id="admin-new-password" minlength="12" maxlength="128" autocomplete="new-password"></div>
+<div class="field"><label for="admin-new-confirm">Confirm administrator password</label><input type="password" id="admin-new-confirm" minlength="12" maxlength="128" autocomplete="new-password"></div>
+</div>
+<div class="field"><label for="admin-confirm-password">Your current Super Admin password</label><input type="password" required id="admin-confirm-password" autocomplete="current-password"></div><p id="admin-error" role="alert"></p><button type="submit" class="btn" id="admin-submit">Confirm</button> <button type="button" class="btn light" id="admin-cancel">Cancel</button></form></dialog>
 </section>
 <div class="toolbar"><input id="identity-search" placeholder="Search name, email, mobile or account ID"><select id="identity-status"><option value="">All presence statuses</option><option value="Online">Online</option><option value="Offline">Offline</option></select><button class="btn light" id="identity-reset" type="button">Reset filters</button></div>
 <div class="panel" style="margin-bottom:14px">
@@ -250,15 +259,15 @@
 <tr><td><b>Meena R.</b><br>KPM1026</td><td>meena@example.test<br>+91 90000 00026</td><td>15 Nov 2026</td><td>13 Dec 2026 · 08:05</td><td>192.0.2.26</td><td><span class="pill online">Online</span></td><td><button class="btn light identity-open" data-kind="user" data-id="u3">View details</button></td></tr>
 </tbody></table></div>
 </div>
-<div class="panel" style="margin-bottom:14px">
+<div class="panel" id="live-admin-panel" style="margin-bottom:14px;display:none">
 <div class="panel-head"><h2>Admin accounts</h2><span class="pill">Internal team</span></div>
-<div class="table-wrap"><table><thead><tr><th>Administrator</th><th>Username</th><th>Email</th><th>Status</th><th>Action</th></tr></thead><tbody id="identity-admin-rows">
+<div class="table-wrap"><table><thead><tr><th>Administrator</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody id="identity-admin-rows">
 
 
 </tbody></table></div>
 </div>
-<section class="panel" id="custom-admin-access" style="margin-bottom:14px">
-<div class="panel-head"><div><h2>Custom admin access</h2><p style="margin:5px 0 0;color:var(--muted);font-size:11px">Create a custom permission set and assign it to an administrator.</p></div><span class="pill pending">Role builder preview</span></div>
+<section class="panel" id="custom-admin-access" style="margin-bottom:14px;display:none">
+<div class="panel-head"><div><h2>Custom admin access</h2><p style="margin:5px 0 0;color:var(--muted);font-size:11px">Preview only. These settings do not enforce live administrator permissions.</p></div><span class="pill pending">Role builder preview</span></div>
 <div class="cols" style="grid-template-columns:minmax(220px,.8fr) minmax(0,1.5fr)">
 <div>
 <div class="field"><label for="custom-access-admin">Administrator account</label><select id="custom-access-admin"><option value="a1">Primary administrator · ADM001</option><option value="a2">Operations team · ADM002</option></select></div>
@@ -569,7 +578,7 @@ document.querySelector('button[data-tab="partners"]').addEventListener('click',l
 window.addEventListener('kpm-signed-in',()=>{if(document.getElementById('tab-partners').classList.contains('active'))load();});
 window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('list-rows').replaceChildren();el('kyc-notes').value='';});
 })();
-</script><script src="../assets/kpm-support.js?v=8" defer></script><script src="../assets/kpm-login.js?v=7" defer></script><script>
+</script><script src="../assets/kpm-support.js?v=8" defer></script><script src="../assets/kpm-login.js?v=8" defer></script><script>
 (function(){
 const $=id=>document.getElementById(id);
 const draftKey='kpm-wa-account-draft-v1';
@@ -683,41 +692,57 @@ $('identity-profile').scrollIntoView({behavior:'smooth',block:'start'});
 render();
 })();
 (()=>{
- const by=id=>document.getElementById(id), type=by('new-account-type'),list=by('identity-admin-rows'),feedback=by('create-identity-feedback'),modal=by('admin-confirm'),pass=by('admin-confirm-password'),submit=by('admin-submit');
+ const by=id=>document.getElementById(id), type=by('new-account-type'),list=by('identity-admin-rows'),feedback=by('create-identity-feedback'),modal=by('admin-confirm'),pass=by('admin-confirm-password'),submit=by('admin-submit'),newPass=by('admin-new-password'),confirmPass=by('admin-new-confirm');
  let operation=null,epoch=0;
- function clearLink(){by('admin-link').value='';by('admin-invite-result').hidden=true;}
+ const isOwner=()=>window.KPMAuth?.getUser()?.superAdmin===true;
+ const show=(id,visible)=>{by(id).hidden=!visible;by(id).style.display=visible?'':'none';};
  function switchType(){
-  const admin=type.value==='admin';
-  by('new-admin-role-wrap').hidden=!admin;by('new-admin-role-wrap').style.display=admin?'':'none';
+  const admin=type.value==='admin'&&isOwner();
+  if(!admin)type.value='user';
+  show('new-admin-role-wrap',admin);
   by('new-account-mobile').parentElement.style.display=admin?'none':'';
   by('admin-guidance').style.display=admin?'':'none';
   by('create-identity-account').textContent=admin?'Create admin':'Create preview customer';
-  clearLink();feedback.textContent='';
+  feedback.textContent='';
  }
- type.onchange=switchType;switchType();by('admin-dismiss').onclick=clearLink;
+ function sync(){
+  const owner=isOwner(),option=type.querySelector('option[value="admin"]');
+  option.hidden=!owner;option.disabled=!owner;
+  type.value=owner?'admin':'user';
+  show('live-admin-panel',owner);show('custom-admin-access',owner);
+  by('active-admin-role').textContent=owner?'KPM · Super Admin':'Admin';
+  switchType();
+ }
+ type.onchange=switchType;sync();
  async function api(path='',method='GET',body){
   const r=await window.KPMAuth.request('/api/auth/account/admins'+path,{method,cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
-  if(!r.ok)throw Error(({400:'Check the name, username and email.',401:'Check your password or sign in again.',403:'This action is not permitted.',409:'That username or email is already in use.',429:'Too many attempts. Try again later.'})[r.status]||'Could not complete the request.');
+  if(!r.ok)throw Error(({400:'Check the name, username, email and matching passwords (12+ characters).',401:'Check your password or sign in again.',403:'Only the Super Admin can perform this action.',409:'That username or email is already in use.',429:'Too many attempts. Try again later.'})[r.status]||'Could not complete the request.');
   return r.json();
  }
+ function clearPasswords(){pass.value='';newPass.value='';confirmPass.value='';}
  function ask(method,data){
-  operation={method,data};clearLink();pass.value='';by('admin-error').textContent='';
-  const title=method==='POST'?'Create admin':method==='DELETE'?'Delete admin':'Generate new link';
+  if(!isOwner()||data.superAdmin||data.self)return;
+  operation={method,data};clearPasswords();by('admin-error').textContent='';
+  const title=method==='POST'?'Create admin':method==='DELETE'?'Delete admin':'Edit & set password';
   by('admin-operation').textContent=title;submit.textContent=title;
-  by('admin-target').textContent=data.username+' · '+data.email+(method==='DELETE'?' will lose access immediately. All sessions will end.':method==='PATCH'?' will have a new private link for you to share. Previous links will stop working.':' will have full admin access after email verification.');
-  modal.showModal();pass.focus();
+  by('admin-target').textContent=data.username+' · '+data.email+(method==='DELETE'?' will lose access immediately. All sessions will end.':method==='PATCH'?' will be signed out and must use the new password.':' can log in with the assigned password and email OTP. No invitation link is needed.');
+  const editing=method==='PATCH',setting=method!=='DELETE';
+  show('admin-edit-fields',editing);show('admin-new-password-fields',setting);
+  for(const [id,key] of [['admin-edit-name','name'],['admin-edit-email','email'],['admin-edit-username','username']]){by(id).value=editing?data[key]:'';by(id).required=editing;by(id).disabled=!editing;}
+  for(const field of [newPass,confirmPass]){field.required=setting;field.disabled=!setting;}
+  modal.showModal();(editing?by('admin-edit-name'):setting?newPass:pass).focus();
  }
  async function load(){
-  if(window.KPMAuth?.getUser()?.role!=='admin')return;
+  if(!isOwner())return;
   const seq=++epoch;list.replaceChildren();
-  try{const {data}=await api();if(seq!==epoch)return;
+  try{const {data}=await api();if(seq!==epoch||!isOwner())return;
    for(const p of data){
     const tr=list.insertRow();
-    for(const value of [p.name,p.username,p.email,p.status==='pending'?'Invited':'Active'])tr.insertCell().textContent=value;
+    for(const value of [p.name,p.username,p.email,p.superAdmin?'Super Admin':'Admin',p.status==='pending'?'Password required':'Active'])tr.insertCell().textContent=value;
     const actions=tr.insertCell();
-    if(p.self){actions.textContent='You';continue;}
-    for(const method of (p.enrolled?['DELETE']:['PATCH','DELETE'])){
-      const b=document.createElement('button');b.type='button';b.className='btn light';b.textContent=method==='DELETE'?'Delete admin':p.status==='pending'?'New invite link':'Reset link';
+    if(p.self||p.superAdmin){actions.textContent=p.self?'You':'Protected';continue;}
+    for(const method of ['PATCH','DELETE']){
+      const b=document.createElement('button');b.type='button';b.className='btn light';b.textContent=method==='DELETE'?'Delete admin':'Edit & set password';
       b.onclick=()=>ask(method,p);actions.append(b);
     }
    }
@@ -725,33 +750,31 @@ render();
   }catch(e){if(seq===epoch)list.insertRow().insertCell().textContent=e.message;}
  }
  by('create-identity-account').addEventListener('click',()=>{
-  if(type.value!=='admin')return;
+  if(type.value!=='admin'||!isOwner())return;
   const name=by('new-account-name').value.trim(),email=by('new-account-email').value.trim(),username=by('admin-username').value.trim();
-  if(!name||!email||!by('new-account-email').checkValidity()||!/^[a-z0-9][a-z0-9_.-]{2,63}$/i.test(username)){feedback.textContent='Enter a name, valid email and username starting with a letter or number.';return;}
+  if(!name||!email||!by('new-account-email').checkValidity()||!/^[a-z0-9][a-z0-9_.-]{2,63}$/i.test(username)||username.toLowerCase()==='kpm'){feedback.textContent='Enter a name, valid email and unique username starting with a letter or number.';return;}
   ask('POST',{name,email,username});
  });
- by('admin-cancel').onclick=()=>modal.close();modal.onclose=()=>{pass.value='';operation=null;};
+ by('admin-cancel').onclick=()=>modal.close();modal.onclose=()=>{clearPasswords();operation=null;};
  by('admin-confirm-form').onsubmit=async e=>{
-  e.preventDefault();if(!operation||submit.disabled)return;
+  e.preventDefault();if(!operation||submit.disabled||!isOwner())return;
   const {method,data}=operation,seq=epoch;
+  const identity=method==='POST'?{name:data.name,email:data.email,username:data.username}:method==='PATCH'?{name:by('admin-edit-name').value.trim(),email:by('admin-edit-email').value.trim(),username:by('admin-edit-username').value.trim()}:{};
+  if(method!=='DELETE'&&(newPass.value.length<12||newPass.value!==confirmPass.value)){by('admin-error').textContent='Enter matching new passwords of at least 12 characters.';return;}
   submit.disabled=true;by('admin-cancel').disabled=true;modal.oncancel=e=>e.preventDefault();
   try{
-   const result=await api(method==='POST'?'':'/'+encodeURIComponent(data.id),method,{...(method==='POST'?data:{}),password:pass.value});
-   if(seq!==epoch)return;
-   modal.close();feedback.textContent=method==='DELETE'?'Admin deleted and sessions revoked.':'Share this link privately with '+data.username+' at '+data.email+'. No email was sent.';
-   if(result.code){
-    by('admin-link').value=new URL('./',location.href).href+'#invite='+result.code;by('admin-invite-result').hidden=false;
-    by('create-identity-panel').scrollIntoView({block:'start'});
-   }
+   await api(method==='POST'?'':'/'+encodeURIComponent(data.id),method,{...identity,password:pass.value,...(method!=='DELETE'?{newPassword:newPass.value,confirmPassword:confirmPass.value}:{})});
+   if(seq!==epoch||!isOwner())return;
+   modal.close();feedback.textContent=method==='DELETE'?'Admin deleted and sessions revoked.':method==='POST'?'Admin created. They can log in with their username, assigned password and email OTP.':'Admin updated. Existing sessions have ended.';
    if(method==='POST')for(const id of ['new-account-name','new-account-email','admin-username'])by(id).value='';
    await load();
   }catch(err){by('admin-error').textContent=err.message;}
-  finally{pass.value='';submit.disabled=false;by('admin-cancel').disabled=false;modal.oncancel=null;}
+  finally{clearPasswords();submit.disabled=false;by('admin-cancel').disabled=false;modal.oncancel=null;}
  };
  document.querySelector('button[data-tab="users"]').addEventListener('click',load);
- window.addEventListener('kpm-signed-in',()=>{if(by('tab-users').classList.contains('active'))load();});
- window.addEventListener('kpm-signed-out',()=>{epoch++;modal.close();clearLink();list.replaceChildren();feedback.textContent='';});
- document.querySelectorAll('button[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.tab!=='users'){clearLink();feedback.textContent='';}}));
+ window.addEventListener('kpm-signed-in',()=>{sync();if(by('tab-users').classList.contains('active'))load();});
+ window.addEventListener('kpm-signed-out',()=>{epoch++;modal.close();clearPasswords();list.replaceChildren();sync();feedback.textContent='';});
+ document.querySelectorAll('button[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.tab!=='users'){feedback.textContent='';}}));
 })();
 /* Custom admin access role builder — browser preview only */
 (()=>{

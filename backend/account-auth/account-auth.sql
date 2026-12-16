@@ -45,3 +45,15 @@ CREATE TABLE IF NOT EXISTS admin_invitations (
  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
  code_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL
 );
+
+
+-- Exactly one designated owner; preserve the existing account's password and role.
+CREATE TABLE IF NOT EXISTS account_super_admin (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT
+);
+INSERT OR IGNORE INTO account_super_admin(singleton,user_id)
+SELECT 1,u.id FROM users u JOIN account_credentials c ON c.user_id=u.id
+ JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+WHERE c.username='kpm' COLLATE NOCASE AND u.status='active' AND r.code='admin'
+ AND NOT EXISTS(SELECT 1 FROM user_roles z JOIN roles y ON y.id=z.role_id WHERE z.user_id=u.id AND y.code<>'admin');

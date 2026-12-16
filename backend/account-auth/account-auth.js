@@ -45,6 +45,7 @@ const getExistingStaff = (db,email,role) => db.prepare(`SELECT u.id,u.email,u.st
  FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id JOIN staff_credentials s ON s.user_id=u.id
  LEFT JOIN account_credentials c ON c.user_id=u.id LEFT JOIN partner_profiles p ON p.user_id=u.id
  WHERE u.email=? AND u.status='active' AND r.code=? AND NOT EXISTS(SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.id=ur2.role_id WHERE ur2.user_id=u.id AND r2.code<>r.code)`).bind(email,role).first();
+const isSuperAdmin = async (db,id,role) => role==='admin' && !!await db.prepare('SELECT user_id FROM account_super_admin WHERE singleton=1 AND user_id=?').bind(id).first();
 const eligible = (account,role) => !!account && account.status==='active' && (role!=='partner'||account.approval_status==='approved');
 async function rate(db,cfg,req,identity,max=5){
   const stamp=now(),k=await sign(cfg.secret,'kpm:account:identity:'+identity),ip=await sign(cfg.secret,'kpm:account:ip:'+(req.headers.get('CF-Connecting-IP')||'unknown'));
@@ -64,12 +65,8 @@ async function requestCode(req,env,h,helpers,operation){
   let user=null, email=null, fullname=null, passHash=null, version=null;
   if(operation==='login'||operation==='reset'){
     user=await getAccount(env.DB,username,role);
-    if(operation==='reset'&&role==='admin'&&user&&['active','pending'].includes(user.status)&&typeof b.invite==='string'&&/^[a-f0-9]{64}$/.test(b.invite)){
-      const key=await digest(b.invite);
-      if(!await env.DB.prepare('SELECT user_id FROM admin_invitations WHERE user_id=? AND code_hash=? AND expires_at>?').bind(user.id,key,now()).first())return invalid(h);
-      fullname=key;
-    }
-    if(!fullname&&!eligible(user,role)){
+    if(operation==='reset'&&role==='admin'&&b.invite)return invalid(h);
+    if(!eligible(user,role)){
       if(operation==='login'&&user?.status==='active'&&role==='partner'&&user.approval_status!=='approved'&&await verifyPassword(b.password,cfg.secret,user.password_hash))return response(h,{error:'APPROVAL_REQUIRED',message:'Your partner account is awaiting approval.'},403);
       return invalid(h);
     }
@@ -80,10 +77,11 @@ async function requestCode(req,env,h,helpers,operation){
     }else{
       if(normalizeEmail(b.email)!==email)return invalid(h);
       // Existing staff recovery must not allow an email account alone to reset a privileged password.
-      if(role==='admin' && !fullname && !(await getExistingStaff(env.DB,email,role))?.seed_cipher)return invalid(h);
+      if(role==='admin' && !(await getExistingStaff(env.DB,email,role))?.seed_cipher)return invalid(h);
       passHash=await passwordHash(b.password,cfg.secret);
     }
   }else{
+    if(username==='kpm')return invalid(h);
     email=normalizeEmail(b.email);fullname=typeof b.name==='string'?b.name.trim().slice(0,100):'';
     if(!email||!fullname)return response(h,{error:'INVALID_FIELDS'},400);
     if(operation==='setup'){
@@ -119,7 +117,8 @@ async function verifyCode(req,env,h,helpers,operation){
   if(operation==='setup'&&role!=='partner')return invalid(h);
   // Staff first enrollment requires the already enrolled authenticator in addition to email OTP.
   let staff=null, step=-1;
-  if(operation==='setup'||(operation==='reset'&&role==='admin'&&!row.full_name)){
+  if(operation==='reset'&&role==='admin'&&row.full_name)return invalid(h);
+  if(operation==='setup'||(operation==='reset'&&role==='admin')){
     staff=await getExistingStaff(db,row.email,role);
     if(!eligible(staff,role)||staff.id!==row.user_id||!staff.seed_cipher||(operation==='setup'&&staff.credential_id)||!codeOK(b.authenticatorCode))return invalid(h);
     const seed=await helpers.openSeed(staff.seed_cipher,cfg,staff.id),current=Math.floor(stamp/30);
@@ -151,17 +150,6 @@ async function verifyCode(req,env,h,helpers,operation){
     return response(h,{ok:true},201);
   }
   const user=await getAccount(db,row.username,role);
-  if(operation==='reset'&&role==='admin'&&row.full_name){
-    if(!user||user.id!==row.user_id||user.email!==row.email||!['pending','active'].includes(user.status)||user.updated_at!==row.credential_version)return invalid(h);
-    const result=await db.batch([
-      db.prepare('UPDATE account_credentials SET password_hash=?,updated_at=updated_at+1 WHERE user_id=? AND updated_at=? AND EXISTS(SELECT 1 FROM admin_invitations WHERE user_id=? AND code_hash=? AND expires_at>unixepoch()) RETURNING user_id').bind(row.password_hash,user.id,user.updated_at,user.id,row.full_name),
-      db.prepare("UPDATE users SET status='active' WHERE id=? AND changes()=1").bind(user.id),
-      db.prepare('DELETE FROM admin_invitations WHERE user_id=? AND changes()=1').bind(user.id),
-      db.prepare("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'admin_password_set','admin',? WHERE changes()=1").bind(crypto.randomUUID(),user.id,user.id),
-      db.prepare('UPDATE commerce_staff_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND changes()=1').bind(stamp,user.id)
-    ]);
-    return result[0].results.length?response(h,{ok:true}):invalid(h);
-  }
   if(!eligible(user,role)||user.id!==row.user_id||user.email!==row.email||user.updated_at!==row.credential_version)return invalid(h);
   if(operation==='reset'){
     if(role==='admin'){
@@ -188,7 +176,7 @@ async function issueSession(db,h,user,role,stamp,verified){
     ?db.prepare('INSERT INTO auth_sessions(token_hash,user_id,created_at,expires_at) SELECT ?,user_id,?,? FROM account_credentials WHERE user_id=? AND updated_at=? RETURNING user_id').bind(hash,stamp,stamp+lifetime,user.id,user.updated_at)
     :db.prepare('INSERT INTO commerce_staff_sessions(token_hash,user_id,role,mfa_verified_at,expires_at) SELECT ?,user_id,?,?,? FROM account_credentials WHERE user_id=? AND updated_at=? RETURNING user_id').bind(hash,role,verified?stamp:0,stamp+lifetime,user.id,user.updated_at);
   if(!await session.first())return invalid(h);
-  return response(h,{token,expiresInSeconds:lifetime,user:{id:user.id,role,username:user.username,name:user.full_name}});
+  return response(h,{token,expiresInSeconds:lifetime,user:{id:user.id,role,username:user.username,name:user.full_name,superAdmin:await isSuperAdmin(db,user.id,role)}});
 }
 async function security(req,env,h,helpers,a,path){
   if(!['customer','partner'].includes(a.role))return response(h,{error:'FORBIDDEN'},403);
@@ -225,54 +213,62 @@ async function security(req,env,h,helpers,a,path){
 }
 async function manageAdmins(req,env,h,a,helpers,path){
  const db=env.DB,base='/api/auth/account/admins';
- if(a.role!=='admin')return response(h,{error:'FORBIDDEN'},403);
+ if(!await isSuperAdmin(db,a.id,a.role))return response(h,{error:'FORBIDDEN'},403);
  const roster=` FROM users u JOIN account_credentials c ON c.user_id=u.id JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
- WHERE r.code='admin' AND u.status IN ('active','pending')`;
+ WHERE r.code='admin' AND u.status IN ('active','pending') AND NOT EXISTS(SELECT 1 FROM user_roles z JOIN roles y ON y.id=z.role_id WHERE z.user_id=u.id AND y.code<>'admin')`;
  if(path===base&&req.method==='GET'){
-  const list=await db.prepare('SELECT u.id,u.email,u.status,c.username,c.full_name AS name,c.updated_at AS version,EXISTS(SELECT 1 FROM staff_credentials sc WHERE sc.user_id=u.id AND sc.seed_cipher IS NOT NULL) AS enrolled'+roster+' ORDER BY c.username').all();
-  return response(h,{data:list.results.map(x=>({...x,self:x.id===a.id}))});
+  const list=await db.prepare('SELECT u.id,u.email,u.status,c.username,c.full_name AS name,c.updated_at AS version,EXISTS(SELECT 1 FROM account_super_admin sa WHERE sa.user_id=u.id) AS super_admin'+roster+' ORDER BY super_admin DESC,c.username').all();
+  return response(h,{data:list.results.map(({super_admin,...x})=>({...x,self:x.id===a.id,superAdmin:!!super_admin}))});
  }
  const target=path.slice(base.length+1);
- const create=path===base&&req.method==='POST',remove=req.method==='DELETE'&&idOK(target),renew=req.method==='PATCH'&&idOK(target);
- if(!create&&!remove&&!renew)return response(h,{error:'NOT_FOUND'},404);
+ const create=path===base&&req.method==='POST',remove=req.method==='DELETE'&&idOK(target),edit=req.method==='PATCH'&&idOK(target);
  if(!create&&target===a.id)return response(h,{error:'SELF_PROTECTED'},403);
+ if(!create&&!remove&&!edit)return response(h,{error:'NOT_FOUND'},404);
  const b=await helpers.body(req),cfg=helpers.configuration(env);
  if(!cfg||!validPassword(b?.password))return invalid(h);
  if(!await rate(db,cfg,req,'admin-management:'+a.id,10))return response(h,{error:'TRY_LATER'},429);
  const current=await db.prepare('SELECT password_hash FROM account_credentials WHERE user_id=?').bind(a.id).first();
  if(!current||!await verifyPassword(b.password,cfg.secret,current.password_hash))return invalid(h);
  const token=await digest(helpers.bearer(req)),stamp=now();
- const guard=`EXISTS(SELECT 1 FROM commerce_staff_sessions s JOIN users actor ON actor.id=s.user_id JOIN user_roles ar ON ar.user_id=actor.id JOIN roles rr ON rr.id=ar.role_id WHERE s.token_hash=? AND actor.id=? AND s.role='admin' AND rr.code='admin' AND actor.status='active' AND s.revoked_at IS NULL AND s.expires_at>unixepoch() AND s.mfa_verified_at>unixepoch()-43200)`;
- const id=create?crypto.randomUUID():target;
- const event=crypto.randomUUID();
+ const guard=`EXISTS(SELECT 1 FROM commerce_staff_sessions s JOIN users actor ON actor.id=s.user_id JOIN account_super_admin sa ON sa.user_id=actor.id AND sa.singleton=1 JOIN account_credentials ac ON ac.user_id=actor.id JOIN user_roles ar ON ar.user_id=actor.id JOIN roles rr ON rr.id=ar.role_id WHERE s.token_hash=? AND actor.id=? AND ac.password_hash=? AND s.role='admin' AND rr.code='admin' AND actor.status='active' AND s.revoked_at IS NULL AND s.expires_at>unixepoch() AND s.mfa_verified_at>unixepoch()-43200)`;
+ const auth=[token,a.id,current.password_hash],id=create?crypto.randomUUID():target,event=crypto.randomUUID();
+ const targetGuard=`id IN (SELECT u.id${roster}) AND NOT EXISTS(SELECT 1 FROM account_super_admin WHERE user_id=users.id) AND ${guard}`;
  const audit=action=>db.prepare("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,?,'admin',? WHERE changes()=1").bind(event,a.id,action,id);
+ const eventGuard='EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND actor_user_id=? AND entity_id=?)';
+ const eventArgs=[event,a.id,id];
+ const revoke=()=>['commerce_staff_sessions','auth_sessions'].map(t=>db.prepare("UPDATE "+t+" SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+eventGuard).bind(stamp,id,...eventArgs));
  if(remove){
   const result=await db.batch([
-   db.prepare(`UPDATE users SET status='closed',email=NULL,phone=NULL WHERE id=? AND id<>? AND id IN (SELECT u.id${roster}) AND NOT EXISTS(SELECT 1 FROM user_roles z JOIN roles y ON y.id=z.role_id WHERE z.user_id=users.id AND y.code<>'admin') AND ${guard} RETURNING id`).bind(id,a.id,token,a.id),
-   audit('admin_deleted'),
-   ...['commerce_staff_sessions','auth_sessions'].map(t=>db.prepare("UPDATE "+t+" SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND action='admin_deleted')").bind(stamp,id,event)),
-   ...['admin_invitations','staff_credentials','account_credentials','user_roles'].map(t=>db.prepare("DELETE FROM "+t+" WHERE user_id=? AND EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND action='admin_deleted')").bind(id,event))
+   db.prepare(`UPDATE users SET status='closed',email=NULL,phone=NULL WHERE id=? AND ${targetGuard} RETURNING id`).bind(id,...auth),
+   audit('admin_deleted'),...revoke(),
+   ...['admin_invitations','staff_credentials','account_credentials','user_roles'].map(t=>db.prepare("DELETE FROM "+t+" WHERE user_id=? AND "+eventGuard).bind(id,...eventArgs))
   ]);
   return result[0].results.length?response(h,{ok:true}):invalid(h);
  }
- const code=random(32),hash=await digest(code),expiry=stamp+86400;
- if(create){
-  const name=typeof b.name==='string'?b.name.trim():'',email=normalizeEmail(b.email),username=normalizeUsername(b.username);
-  if(!name||name.length>100||!email||!username)return response(h,{error:'INVALID_FIELDS'},400);
-  try{await db.batch([
-    db.prepare(`INSERT INTO users(id,email,password_hash,status) SELECT ?,?,'account-auth:external-verifier','pending' WHERE ${guard} AND NOT EXISTS(SELECT 1 FROM users WHERE email=? COLLATE NOCASE)`).bind(id,email,token,a.id,email),
-    db.prepare("INSERT INTO user_roles(user_id,role_id) VALUES(?,(SELECT id FROM roles WHERE code='admin'))").bind(id),
-    db.prepare("INSERT INTO account_credentials(user_id,username,full_name,password_hash,updated_at) VALUES(?,?,?,'invitation-pending',?)").bind(id,username,name,stamp),
-    db.prepare('INSERT INTO admin_invitations VALUES(?,?,?)').bind(id,hash,expiry),audit('admin_invited')
-  ]);}catch{return response(h,{error:'ACCOUNT_CONFLICT'},409);}
- }else{
+ const name=typeof b.name==='string'?b.name.trim():'',email=normalizeEmail(b.email),username=normalizeUsername(b.username);
+ // Only this endpoint can create ordinary administrators; no caller may assign super-admin.
+ if(!name||name.length>100||!email||!username||username==='kpm'||b.role!==undefined||b.superAdmin!==undefined||!validPassword(b.newPassword)||b.newPassword!==b.confirmPassword)return response(h,{error:'INVALID_FIELDS'},400);
+ const verifier=await passwordHash(b.newPassword,cfg.secret);
+ try{
+  if(create){
+   const result=await db.batch([
+    db.prepare(`INSERT INTO users(id,email,password_hash,status) SELECT ?,?,'account-auth:external-verifier','active' WHERE ${guard} RETURNING id`).bind(id,email,...auth),
+    db.prepare("INSERT INTO user_roles(user_id,role_id) SELECT id,(SELECT id FROM roles WHERE code='admin') FROM users WHERE id=?").bind(id),
+    db.prepare("INSERT INTO account_credentials(user_id,username,full_name,password_hash,updated_at) SELECT id,?,?,?,? FROM users WHERE id=?").bind(username,name,verifier,stamp,id),
+    audit('admin_created')
+   ]);
+   if(!result[0].results.length)return invalid(h);
+   return response(h,{ok:true},201);
+  }
   const result=await db.batch([
-    db.prepare(`INSERT OR REPLACE INTO admin_invitations(user_id,code_hash,expires_at) SELECT u.id,?,?${roster} AND u.id=? AND NOT EXISTS(SELECT 1 FROM staff_credentials sc WHERE sc.user_id=u.id AND sc.seed_cipher IS NOT NULL) AND ${guard} RETURNING user_id`).bind(hash,expiry,id,token,a.id),
-    audit('admin_invitation_reissued')
+   db.prepare(`UPDATE users SET email=?,status='active' WHERE id=? AND ${targetGuard} RETURNING id`).bind(email,id,...auth),
+   audit('admin_updated'),
+   db.prepare('UPDATE account_credentials SET username=?,full_name=?,password_hash=?,updated_at=MAX(updated_at+1,?) WHERE user_id=? AND '+eventGuard).bind(username,name,verifier,stamp,id,...eventArgs),
+   ...revoke(),
+   db.prepare('DELETE FROM admin_invitations WHERE user_id=? AND '+eventGuard).bind(id,...eventArgs)
   ]);
-  if(!result[0].results.length)return invalid(h);
- }
- return response(h,{code,expiresAt:expiry},create?201:200);
+  return result[0].results.length?response(h,{ok:true}):invalid(h);
+ }catch{return response(h,{error:'ACCOUNT_CONFLICT'},409);}
 }
 async function adminPartners(req,env,h,path,user,helpers){
   if(user.role!=='admin')return response(h,{error:'FORBIDDEN'},403);
@@ -310,7 +306,7 @@ export async function handleAccount(req,env,h,helpers){
     if(path==='/api/auth/account/me'&&m==='GET'){
       const c=await env.DB.prepare('SELECT username,full_name FROM account_credentials WHERE user_id=?').bind(a.id).first();
       if(!c)return invalid(h);
-      return response(h,{user:{id:a.id,role:a.role,username:c.username,name:c.full_name}});
+      return response(h,{user:{id:a.id,role:a.role,username:c.username,name:c.full_name,superAdmin:await isSuperAdmin(env.DB,a.id,a.role)}});
     }
     if(path==='/api/auth/account/logout'&&m==='POST'){
       const hash=await digest(helpers.bearer(req));const table=a.role==='customer'?'auth_sessions':'commerce_staff_sessions';

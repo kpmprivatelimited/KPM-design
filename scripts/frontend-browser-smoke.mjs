@@ -14,7 +14,7 @@ const errors = [];
 // Test-only API interception: no live account, password or email is used.
 const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
 const sessions = new Map();
-const admins=[{id:"root",username:"owner",name:"Owner",email:"owner@example.test",status:"active",self:true}];
+const admins=[{id:"root",username:"kpm",name:"KPM",email:"owner@example.test",status:"active",self:true,superAdmin:true}];
 let pendingRole = null;
 const applicant={id:'12345678-1234-4000-8000-000000000000',name:'Test seller',full_name:'Test Partner',username:'test-seller',email:'seller@example.test',status:'submitted'};
 await page.route(accountPrefix + "**", async route => {
@@ -23,13 +23,15 @@ await page.route(accountPrefix + "**", async route => {
   const json = (status, body) => route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
   if(path.startsWith("admins")){
-    if(sessions.get((req.headers().authorization||"").slice(7))?.role!=="admin")return json(403,{});
+    if(sessions.get((req.headers().authorization||"").slice(7))?.superAdmin!==true)return json(403,{});
     if(req.method()==="GET")return json(200,{data:admins});
     if(req.method()==="POST"){
-      const {username,email,name}=req.postDataJSON();
-      admins.push({id:"test-id",username,email,name,status:"pending"});
-      return json(201,{code:"d".repeat(64)});
+      const {username,email,name,newPassword,confirmPassword,password}=req.postDataJSON();
+      if(newPassword!=="Assigned-test-password-123"||confirmPassword!==newPassword||password!=="Test-only-password-123")return json(400,{});
+      admins.push({id:"test-id",username,email,name,status:"active",superAdmin:false});
+      return json(201,{ok:true});
     }
+    if(req.method()==="PATCH"&&path==="admins/test-id"){const {username,email,name,newPassword,confirmPassword}=req.postDataJSON();if(newPassword!=="Updated-test-password-456"||newPassword!==confirmPassword)return json(400,{});Object.assign(admins[1],{username,email,name});return json(200,{ok:true});}
     if(req.method()==="DELETE"&&path==="admins/test-id"){admins.pop();return json(200,{ok:true});}
     return json(400,{});
   }
@@ -55,7 +57,7 @@ await page.route(accountPrefix + "**", async route => {
   if(path==="login/verify"){
     if(req.postDataJSON().code!=="123456")return json(401,{error:"INVALID_DETAILS"});
     const token=({admin:"a",partner:"b",customer:"c"}[pendingRole]||"d").repeat(64);
-    const user={id:"test-user",role:pendingRole,username:"test-"+pendingRole,name:"Test account"};
+    const user={id:"test-user",role:pendingRole,username:"test-"+pendingRole,name:"Test account",superAdmin:pendingRole==="admin"};
     sessions.set(token,user);return json(200,{token,expiresInSeconds:3600,user});
   }
   if(path==="me"){
@@ -144,14 +146,23 @@ try {
   await page.locator('#new-account-email').fill('demo@example.test');
   await page.locator('#admin-username').fill('testmanager');
   await page.locator('#create-identity-account').click();
+  await page.locator('#admin-new-password').fill('Assigned-test-password-123');
+  await page.locator('#admin-new-confirm').fill('Assigned-test-password-123');
   await page.locator('#admin-confirm-password').fill('Test-only-password-123');
   await page.locator('#admin-submit').click();
-  await page.locator('#admin-link').waitFor({timeout:5000});
-  if(!(await page.locator('#admin-link').inputValue()).includes('#invite='))throw Error('Missing invite link');
+  await page.locator('#identity-admin-rows').getByText('testmanager',{exact:true}).waitFor({timeout:5000});
+  if(await page.locator('#admin-link').count())throw Error('Invitation link remains');
+  await page.locator('#identity-admin-rows').getByText('Edit & set password').click();
+  await page.locator('#admin-edit-username').fill('updatedmanager');
+  await page.locator('#admin-new-password').fill('Updated-test-password-456');
+  await page.locator('#admin-new-confirm').fill('Updated-test-password-456');
+  await page.locator('#admin-confirm-password').fill('Test-only-password-123');
+  await page.locator('#admin-submit').click();
+  await page.locator('#identity-admin-rows').getByText('updatedmanager',{exact:true}).waitFor({timeout:5000});
   await page.locator('#identity-admin-rows').getByText('Delete admin').click({timeout:5000});
   await page.locator('#admin-confirm-password').fill('Test-only-password-123');
   await page.locator('#admin-submit').click();
-  await page.locator('#identity-admin-rows').getByText('testmanager').waitFor({state:'detached',timeout:5000});
+  await page.locator('#identity-admin-rows').getByText('updatedmanager').waitFor({state:'detached',timeout:5000});
   await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
   if(admins.length!==1)throw Error("Unexpected admin count");
   if(await page.locator(".kpm-account-controls").count())throw Error("Floating account bar remains");

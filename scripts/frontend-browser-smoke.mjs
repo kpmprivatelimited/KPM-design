@@ -201,10 +201,13 @@ try {
   await page.locator('button[data-tab="dashboard"]').click();
   await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
   if(await page.locator('#kpi-confirmed').textContent()!=='1'||await page.locator('#kpi-refund-pending').textContent()!=='1')throw Error('Incorrect dashboard data');
+  await page.waitForFunction(()=>document.getElementById('monitor-state').textContent.startsWith('Updated '),null,{timeout:5000});
   const beforeTick=monitorHits;
+  await page.locator('#dashboard-order-rows').getByText('monitor-'+beforeTick).waitFor({timeout:5000});
   await page.clock.fastForward(61000);
   await page.locator('#dashboard-order-rows').getByText('monitor-'+(beforeTick+1)).waitFor({timeout:5000});
   await page.locator('#order-period').selectOption('month');
+  await page.waitForFunction(()=>document.getElementById('monitor-state').textContent.startsWith('Updated '),null,{timeout:5000});
   await page.locator('#dashboard-order-search').fill('absent');
   await page.locator('#dashboard-order-empty').waitFor({timeout:5000});
   await page.locator('#dashboard-order-search').fill('');

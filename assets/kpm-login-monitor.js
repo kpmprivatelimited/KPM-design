@@ -2,6 +2,7 @@
 'use strict';
 const $=id=>document.getElementById(id),nav=$('login-monitor-nav'),panel=$('tab-login-monitor');
 if(!nav||!panel)return;
+const shortcut=$('login-monitor-shortcut'),openButton=$('lm-open'),shortcutState=$('lm-shortcut-state');
 const BASE='/api/auth/account/login-monitor',labels={live:'Live sessions',history:'Login and logout history',activity:'Audit activity',alerts:'Security events',ip:'View IP addresses',location:'View approximate locations',export:'Export displayed records',revoke:'Terminate sessions',block:'Manage blocked login IPs',suspend:'Suspend accounts'};
 const sections=['live','history','activity','alerts'];
 let rights=[],owner=false,page=0,rows=[],cols=[],timer=0,epoch=0,accessTimer=0,activeUser=null;
@@ -15,18 +16,22 @@ async function api(path='',method='GET',body){
  return r.json();
 }
 function wipe(){rows=[];cols=[];$('lm-body').replaceChildren();$('lm-head').replaceChildren();$('lm-counts').style.display='none';}
-function hide(){rights=[];owner=false;nav.style.display='none';wipe();clearTimeout(timer);if(panel.classList.contains('active'))document.querySelector('[data-tab="dashboard"]').click();}
+function setShortcut(show,ready,message=''){
+ shortcut.hidden=!show;openButton.disabled=!ready;shortcutState.textContent=message;
+}
+function hide(){epoch++;rights=[];owner=false;nav.style.display='none';setShortcut(false,false);wipe();clearTimeout(timer);if(panel.classList.contains('active'))document.querySelector('[data-tab="dashboard"]').click();}
 async function access(){
  if(user()?.role!=='admin'){hide();return;}
- const who=user().id;
+ const who=user().id,root=user().superAdmin===true;
+ if(root&&!rights.length)setShortcut(true,false,'Checking access…');
  try{
   const d=await api('/access');if(user()?.id!==who)return;
   rights=d.permissions||[];owner=d.owner===true;
   const available=sections.filter(allowed);
-  if(!available.length){hide();return;}
-  nav.style.display='';$('lm-export').style.display=allowed('export')?'':'none';$('lm-blocks').style.display=allowed('block')?'':'none';
+  if(!available.length){hide();if(root)setShortcut(true,false,'Login Monitor access could not be confirmed. Sign out and sign in again.');return;}
+  nav.style.display='';setShortcut(true,true,'View account sessions, login history and permitted IP/location details.');$('lm-export').style.display=allowed('export')?'':'none';$('lm-blocks').style.display=allowed('block')?'':'none';
   const select=$('lm-section'),prev=select.value;select.replaceChildren(...available.map(k=>new Option(labels[k],k)));if(available.includes(prev))select.value=prev;
- }catch(e){if(e.status===401||e.status===403)hide();else if(!rights.length)state('Access unavailable');}
+ }catch(e){if(user()?.id!==who)return;if(e.status===401||e.status===403)hide();else if(!rights.length)state('Access unavailable');if(root&&!rights.length)setShortcut(true,false,'Access could not be verified. Sign out and back in, or wait for automatic retry.');}
 }
 function browser(ua){
  if(!ua)return '—';
@@ -49,8 +54,8 @@ function render(){
  cols=columns(view);const tr=document.createElement('tr');for(const [name] of cols){const th=document.createElement('th');th.textContent=name;tr.append(th)}
  const actions=view==='live'&&(allowed('revoke')||allowed('suspend')||allowed('block'));if(actions){const th=document.createElement('th');th.textContent='Actions';tr.append(th)}head.append(tr);
  const data=filtered();
- for(const r of data){const row=body.insertRow();for(const [name,val] of cols){const td=row.insertCell();td.textContent=fmt(val(r));if(name==='Status'){td.style.color=r.status==='online'?'#24643b':'#778075';td.style.fontWeight='700'}}
- if(actions){const td=row.insertCell(),protectedUser=r.role==='superadmin'||r.user_id===user()?.id||(!owner&&r.role==='admin');if(!protectedUser&&allowed('revoke')&&!r.ended_at&&r.expires_at*1000>Date.now())actionButton(td,'Force logout',async()=>{if(confirm('Terminate this session?')){await api('/revoke','POST',{id:r.id});await refresh();}});
+ for(const r of data){const row=body.insertRow();for(const [name,val] of cols){const td=row.insertCell();td.dataset.label=name;td.textContent=fmt(val(r));if(name==='Status'){td.style.color=r.status==='online'?'#24643b':'#778075';td.style.fontWeight='700'}}
+ if(actions){const td=row.insertCell();td.dataset.label='Actions';const protectedUser=r.role==='superadmin'||r.user_id===user()?.id||(!owner&&r.role==='admin');if(!protectedUser&&allowed('revoke')&&!r.ended_at&&r.expires_at*1000>Date.now())actionButton(td,'Force logout',async()=>{if(confirm('Terminate this session?')){await api('/revoke','POST',{id:r.id});await refresh();}});
  if(!protectedUser&&allowed('suspend')&&['active','suspended'].includes(r.account_status)){const restore=r.account_status==='suspended';actionButton(td,restore?'Restore':'Suspend',async()=>{if(confirm(restore?'Restore this account?':'Suspend this account and revoke its sessions?')){await api(restore?'/restore':'/suspend','POST',{id:r.user_id});await refresh();}});}
  if(allowed('block')&&allowed('ip')&&r.ip&&r.role!=='superadmin')actionButton(td,'Block IP',async()=>{if(confirm('Block future sign-ins from this IP address? Shared networks may affect several users.')){await api('/blocks','POST',{ip:r.ip,blocked:true});await refresh();}});
  }}
@@ -85,7 +90,9 @@ async function permissions(target){
 window.KPMLoginMonitor={permissions};
 $('lm-blocks').onclick=async()=>{const {d,msg}=dialog('Blocked login IPs');try{const result=await api('/blocks');for(const row of result.rows){const line=document.createElement('p');line.textContent=row.ip+' · '+date(row.created_at)+' ';d.append(line);actionButton(line,'Unblock',async()=>{await api('/blocks','POST',{ip:row.ip,blocked:false});line.remove();});}if(!result.rows.length)msg.textContent='No blocked IP addresses.';}catch(e){msg.textContent=e.message;}actionButton(d,'Close',()=>d.close());};
 $('lm-export').onclick=csv;$('lm-refresh').onclick=refresh;$('lm-search').oninput=()=>{if(cols.length)render()};for(const key of ['section','role','from','to'])$('lm-'+key).onchange=()=>{page=0;refresh()};
-$('lm-prev').onclick=()=>{page=Math.max(0,page-1);refresh()};$('lm-next').onclick=()=>{page++;refresh()};nav.addEventListener('click',()=>{page=0;refresh()});document.querySelectorAll('[data-tab]').forEach(b=>{if(b!==nav)b.addEventListener('click',()=>{epoch++;clearTimeout(timer);wipe();});});
+$('lm-prev').onclick=()=>{page=Math.max(0,page-1);refresh()};$('lm-next').onclick=()=>{page++;refresh()};openButton.addEventListener('click',()=>{if(allowed($('lm-section').value))nav.click();});
+let active=panel.classList.contains('active');
+new MutationObserver(()=>{const next=panel.classList.contains('active');if(next===active)return;active=next;if(next){page=0;refresh();}else{epoch++;clearTimeout(timer);wipe();}}).observe(panel,{attributes:true,attributeFilter:['class']});
 async function start(){clearInterval(accessTimer);await access();if(visible())refresh();accessTimer=setInterval(async()=>{if(!document.hidden&&user()?.role==='admin'){const old=rights.join(',');await access();if(old!==rights.join(',')&&visible()){wipe();refresh();}}},15000);}
 window.addEventListener('kpm-signed-in',start);window.addEventListener('kpm-signed-out',()=>{epoch++;clearInterval(accessTimer);hide();document.querySelectorAll('dialog').forEach(d=>{if(d.open&&d.querySelector('h2')?.textContent?.startsWith('Login Monitor'))d.close()})});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){epoch++;clearTimeout(timer)}else if(user())start()});

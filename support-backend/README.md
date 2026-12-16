@@ -12,8 +12,8 @@ This is a deployment foundation, not a live service. It does not change the stor
 2. Replace the placeholder database_id in wrangler.toml with its real ID.
 3. Apply the schema: wrangler d1 execute kpm-support --remote --file=./schema.sql
 4. The Worker is configured to verify existing KPM portal sessions by calling the current account API endpoint /api/auth/account/me. Confirm that endpoint is available from the Worker and returns user.id, user.role and user details. The configured origin is the one currently used by assets/kpm-login.js; change it if KPM authentication is moved to another host.
-5. Configure ALLOWED_ORIGINS with the exact KPM storefront, customer, partner and admin portal origins.
-6. Deploy from this directory using wrangler deploy and verify /health.
+5. Deploy from this directory using wrangler deploy and verify /health.
+6. The current foundation permits cross-origin requests using bearer tokens (not cookies). Before public production, narrow CORS to the exact KPM storefront, customer, partner and admin portal origins. Never enable wildcard credentialed requests.
 7. Connect the portal UI to this API using the existing role-specific session token from sessionStorage (kpm-account-session-customer, kpm-account-session-partner or kpm-account-session-admin). Never trust a role sent in request JSON. If account API introspection is unavailable, configure SUPPORT_JWT_SECRET and issue short-lived HS256 tokens containing sub, role and exp.
 
 ## Endpoints

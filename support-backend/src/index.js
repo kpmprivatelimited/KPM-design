@@ -17,7 +17,7 @@ async function handle(req,env) {
   let user;
   try{
     const url=origin+"/api/auth/account/me";
-    const options={headers:{authorization,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)};
+    const options={headers:{authorization,accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(8000)};
     const auth=env.ACCOUNTS
       ? await env.ACCOUNTS.fetch(new Request(url,options))
       : await fetch(url,options);
@@ -113,7 +113,7 @@ async function handle(req,env) {
       if(!issued.meta.changes)return fail(429,"Relay already requested");
       try{
         const response=await fetch("https://rtc.live.cloudflare.com/v1/turn/keys/"+encodeURIComponent(key)+"/credentials/generate-ice-servers",{
-          method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
+          method:"POST",redirect:"manual",signal:AbortSignal.timeout(5000),
           headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
           body:JSON.stringify({ttl:7500})
         });

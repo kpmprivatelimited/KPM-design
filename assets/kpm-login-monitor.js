@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id),nav=$('login-monitor-nav'),panel=$('tab-login-monitor');
 if(!nav||!panel)return;
 const shortcut=$('login-monitor-shortcut'),openButton=$('lm-open'),shortcutState=$('lm-shortcut-state');
-const BASE='/api/auth/account/login-monitor',labels={live:'Live sessions',history:'Login and logout history',activity:'Audit activity',alerts:'Security events',ip:'View IP addresses',location:'View approximate locations',device:'View KPM Device IDs',export:'Export displayed records',revoke:'Terminate sessions',block:'Manage blocked login IPs',suspend:'Suspend accounts'};
+const BASE='/api/auth/account/login-monitor',labels={live:'Live sessions',history:'Login and logout history',activity:'Audit activity',alerts:'Security events',ip:'View IP addresses',location:'View approximate locations',device:'View reported device model',hostname:'View user-entered hostname',export:'Export displayed records',revoke:'Terminate sessions',block:'Manage blocked login IPs',suspend:'Suspend accounts'};
 const sections=['live','history','activity','alerts'];
 let rights=[],owner=false,page=0,rows=[],cols=[],timer=0,epoch=0,accessTimer=0,activeUser=null;
 const user=()=>window.KPMAuth?.getUser();
@@ -34,10 +34,24 @@ async function access(){
  }catch(e){if(user()?.id!==who)return;if(e.status===401||e.status===403)hide();else if(!rights.length)state('Access unavailable');if(root&&!rights.length)setShortcut(true,false,'Access could not be verified. Sign out and back in, or wait for automatic retry.');}
 }
 function browser(ua){
- if(!ua)return '—';
- const os=/Android/i.test(ua)?'Android':/iPhone|iPad/i.test(ua)?'iOS':/Windows/i.test(ua)?'Windows':/Mac OS/i.test(ua)?'macOS':/Linux/i.test(ua)?'Linux':'Other';
- const b=/Edg\//.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'Other';
- return os+' · '+b+(/Mobile|Android|iPhone|iPad/i.test(ua)?' · Mobile/tablet':' · Desktop/other');
+ if(!ua)return 'Not reported';
+ const candidates=[['Edge',/(?:EdgA|EdgiOS|Edg|Edge)\/([\d.]+)/],['Opera',/(?:OPR|OPT|Opera)\/([\d.]+)/],['Samsung Internet',/SamsungBrowser\/([\d.]+)/],['Firefox',/(?:FxiOS|Firefox)\/([\d.]+)/],['Chrome',/(?:CriOS|Chrome)\/([\d.]+)/],['Safari',/Version\/([\d.]+).*Safari/]];
+ for(const [name,pattern] of candidates){const m=ua.match(pattern);if(m)return name+' '+m[1];}
+ return 'Other / not reported';
+}
+function deviceModel(r){
+ if(r.device_model)return r.device_model;
+ const ua=r.agent||'';
+ // Legacy Android UAs may contain a model; reduced UAs often use "K".
+ const android=ua.match(/Android [^;)]+;\s*([^;)]+?)(?:\s+Build\/[^;)]+)?[;)]/i);
+ if(android&&android[1].trim()&&!/^(?:K|wv|[a-z]{2}(?:[-_][a-z]{2})?)$/i.test(android[1].trim()))return android[1].trim();
+ if(/iPhone/i.test(ua))return 'iPhone (model not reported)';
+ if(/iPad/i.test(ua))return 'iPad (model not reported)';
+ if(/Android/i.test(ua))return 'Android (model not reported)';
+ if(/Windows/i.test(ua))return 'Windows PC (model not reported)';
+ if(/Mac OS/i.test(ua))return 'Mac (model not reported)';
+ if(/Linux/i.test(ua))return 'Linux (model not reported)';
+ return 'Not reported';
 }
 const loc=r=>[r.city,r.region,r.country].filter(Boolean).join(', ');
 const isIPv4=ip=>typeof ip==='string'&&/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(ip)&&ip.split('.').every(part=>Number(part)<=255);
@@ -45,7 +59,7 @@ const ipv4=r=>isIPv4(r.ip)?r.ip:typeof r.ip==='string'&&r.ip.includes(':')?'Not 
 const ipv6=r=>typeof r.ip==='string'&&r.ip.includes(':')?r.ip:null;
 function columns(view){
  const who=[['Account',r=>r.name||r.username||r.user_id],['Role',r=>r.role==='superadmin'?'Super Admin':r.role]];
- const network=[...(allowed('ip')?[['IPv4 address',ipv4],['IPv6 address',ipv6]]:[]),...(allowed('location')?[['Location',loc]]:[]),...(allowed('device')?[['KPM Device ID',r=>r.device_id]]:[]),['Device / browser',r=>browser(r.agent)]];
+ const network=[...(allowed('ip')?[['IPv4 address',ipv4],['IPv6 address',ipv6]]:[]),...(allowed('location')?[['Location',loc]]:[]),...(allowed('device')?[['Device model',deviceModel]]:[]),['Browser',r=>browser(r.agent)],...(allowed('hostname')?[['Hostname (user-entered)',r=>r.hostname||'Not provided']]:[])];
  if(view==='live')return [...who,['Status',r=>r.status],['Account status',r=>r.account_status],...network,['Login / observed',r=>date(r.started_at)],['Last active',r=>date(r.seen_at)],['Ended',r=>date(r.ended_at||(r.expires_at*1000<Date.now()?r.expires_at:null))],['Session duration',r=>Math.max(0,Math.round(((r.ended_at||Math.min(r.seen_at,r.expires_at))-r.started_at)/60))+' min'],['Login method',r=>r.method],['Email TFA',r=>r.email_tfa?'On':'Off'],['Authenticator',r=>r.app_tfa?'On':'Off']];
  if(view==='activity')return [['Time',r=>date(r.created_at)],['Actor ID',r=>r.actor_user_id],['Action',r=>r.action],['Entity',r=>r.entity_type],['Entity ID',r=>r.entity_id]];
  return [...who,['Event',r=>r.event?.replaceAll('_',' ')],['Time',r=>date(r.created_at)],...network];

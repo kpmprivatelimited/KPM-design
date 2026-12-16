@@ -1,21 +1,30 @@
 (()=>{"use strict";
 if(document.getElementById("kpm-login-gate"))return;
 const role=/(^|\/)admin(\/|$)/.test(location.pathname)?"admin":/(^|\/)partner(\/|$)/.test(location.pathname)?"partner":"customer";
-const style=document.createElement("style");style.textContent="#kpm-login-gate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#102f22,#1c5238 58%,#d1b16e);display:grid;place-items:center;padding:20px;font-family:Arial,sans-serif;color:#243328}#kpm-login-gate *{box-sizing:border-box}.kpm-login-card{width:min(440px,100%);background:#fffdf8;border:1px solid #e8dfca;border-radius:22px;padding:30px;box-shadow:0 24px 80px #061c1266}.kpm-login-brand{text-align:center;color:#123f2b;font:700 30px Georgia,serif;letter-spacing:1px}.kpm-login-brand small{display:block;font:700 9px Arial;letter-spacing:2.5px;margin-top:4px;color:#96783e}.kpm-login-card h1{text-align:center;font:600 25px Georgia,serif;color:#183d2b;margin:24px 0 7px}.kpm-login-sub{text-align:center;color:#788276;font-size:12px;line-height:1.5;margin:0 0 22px}.kpm-login-role{display:block;text-align:center;color:#8c713c;background:#f7f1e4;border:1px solid #eadfc7;border-radius:20px;padding:7px 12px;font-size:10px;font-weight:700;letter-spacing:1px;margin:0 auto 18px;width:max-content;max-width:100%}.kpm-login-field{display:block;font-size:11px;font-weight:700;color:#455448;margin:13px 0 7px}.kpm-login-input{width:100%;height:46px;border:1px solid #dce3d9;border-radius:10px;background:#fff;padding:0 13px;font:13px Arial;color:#26352b;outline:none}.kpm-login-input:focus{border-color:#9ab397;box-shadow:0 0 0 3px #174b3210}.kpm-login-help{font-size:10px;color:#8a9589;line-height:1.5;margin:8px 0 0}.kpm-login-submit{width:100%;border:0;border-radius:11px;background:#174b32;color:#fff;padding:14px;margin-top:20px;font-size:13px;font-weight:700;cursor:pointer}.kpm-login-secondary{width:100%;border:1px solid #d9dfd4;border-radius:11px;background:#fff;color:#23452f;padding:12px;margin-top:9px;font-size:12px;font-weight:700;cursor:pointer}.kpm-login-legal{text-align:center;font-size:9px;color:#929b90;line-height:1.6;margin:17px 0 0}.kpm-login-error{display:none;background:#fff0ed;color:#a13f35;padding:9px 11px;border-radius:8px;font-size:11px;margin-top:12px}.kpm-login-step{font-size:10px;color:#9b7a3d;font-weight:700;letter-spacing:1px;margin:0 0 5px}.kpm-login-choices{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}.kpm-login-choices button{border:1px solid #dce3d9;background:#fff;border-radius:10px;padding:12px 8px;color:#23452f;font-size:11px;font-weight:700;cursor:pointer}.kpm-login-choices button.active{background:#eaf1e9;border-color:#174b32}.kpm-login-preview-note{text-align:center;font-size:10px;color:#8b7851;margin:12px 0 0}@media(max-width:480px){.kpm-login-card{padding:24px 19px;border-radius:18px}.kpm-login-card h1{font-size:23px}}"+"#kpm-login-gate{overflow:auto}.kpm-login-card{margin:auto}#kpm-login-gate [hidden]{display:none!important}#kpm-login-gate button:disabled{opacity:.55;cursor:wait}.kpm-header-logout{background:transparent;color:inherit;border:1px solid currentColor;border-radius:7px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}";document.head.append(style);
+const style=document.createElement("style");style.textContent="#kpm-login-gate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#102f22,#1c5238 58%,#d1b16e);display:grid;place-items:center;padding:20px;font-family:Arial,sans-serif;color:#243328}#kpm-login-gate *{box-sizing:border-box}.kpm-login-card{width:min(440px,100%);background:#fffdf8;border:1px solid #e8dfca;border-radius:22px;padding:30px;max-height:calc(100dvh - 40px);overflow:auto;box-shadow:0 24px 80px #061c1266}.kpm-login-brand{text-align:center;color:#123f2b;font:700 30px Georgia,serif;letter-spacing:1px}.kpm-login-brand small{display:block;font:700 9px Arial;letter-spacing:2.5px;margin-top:4px;color:#96783e}.kpm-login-card h1{text-align:center;font:600 25px Georgia,serif;color:#183d2b;margin:24px 0 7px}.kpm-login-sub{text-align:center;color:#788276;font-size:12px;line-height:1.5;margin:0 0 22px}.kpm-login-role{display:block;text-align:center;color:#8c713c;background:#f7f1e4;border:1px solid #eadfc7;border-radius:20px;padding:7px 12px;font-size:10px;font-weight:700;letter-spacing:1px;margin:0 auto 18px;width:max-content;max-width:100%}.kpm-login-field{display:block;font-size:11px;font-weight:700;color:#455448;margin:13px 0 7px}.kpm-login-input{width:100%;height:46px;border:1px solid #dce3d9;border-radius:10px;background:#fff;padding:0 13px;font:13px Arial;color:#26352b;outline:none}.kpm-login-input:focus{border-color:#9ab397;box-shadow:0 0 0 3px #174b3210}.kpm-login-help{font-size:10px;color:#8a9589;line-height:1.5;margin:8px 0 0}.kpm-login-submit{width:100%;border:0;border-radius:11px;background:#174b32;color:#fff;padding:14px;margin-top:20px;font-size:13px;font-weight:700;cursor:pointer}.kpm-login-secondary{width:100%;border:1px solid #d9dfd4;border-radius:11px;background:#fff;color:#23452f;padding:12px;margin-top:9px;font-size:12px;font-weight:700;cursor:pointer}.kpm-login-legal{text-align:center;font-size:9px;color:#929b90;line-height:1.6;margin:17px 0 0}.kpm-login-error{display:none;background:#fff0ed;color:#a13f35;padding:9px 11px;border-radius:8px;font-size:11px;margin-top:12px}.kpm-login-step{font-size:10px;color:#9b7a3d;font-weight:700;letter-spacing:1px;margin:0 0 5px}.kpm-login-choices{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}.kpm-login-choices button{border:1px solid #dce3d9;background:#fff;border-radius:10px;padding:12px 8px;color:#23452f;font-size:11px;font-weight:700;cursor:pointer}.kpm-login-choices button.active{background:#eaf1e9;border-color:#174b32}.kpm-login-preview-note{text-align:center;font-size:10px;color:#8b7851;margin:12px 0 0}@media(max-width:480px){.kpm-login-card{padding:24px 19px;border-radius:18px}.kpm-login-card h1{font-size:23px}}"+"#kpm-login-gate{overflow:auto}.kpm-login-card{margin:auto}#kpm-login-gate [hidden]{display:none!important}#kpm-login-gate button:disabled{opacity:.55;cursor:wait}.kpm-header-logout{background:transparent;color:inherit;border:1px solid currentColor;border-radius:7px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}";document.head.append(style);
 const gate=document.createElement("div");gate.id="kpm-login-gate";gate.setAttribute("aria-label","KPM account");document.body.append(gate);
 const origin="https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev";
 const sessionKey="kpm-account-session-"+role;
-// Random, origin-scoped browser ID; not a hardware serial or authentication credential.
-const deviceKey="kpm-marketplace-browser-id-v1";
-let currentDeviceId=null;
-function deviceId(){
- if(currentDeviceId)return currentDeviceId;
- const valid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
- try{const saved=localStorage.getItem(deviceKey);if(valid(saved))return currentDeviceId=saved.toLowerCase();
-  if(typeof crypto.randomUUID!=="function")return null;
-  const id=crypto.randomUUID();localStorage.setItem(deviceKey,id);return currentDeviceId=id;
- }catch{return null;}
+// Retire the legacy browser identifier; only request the device model hint when supported.
+try{localStorage.removeItem("kpm-marketplace-browser-id-v1")}catch{}
+let modelPromise=null;
+function readModel(){
+ if(!modelPromise)modelPromise=(async()=>{
+  try{
+   const agent=navigator.userAgentData;
+   if(typeof agent?.getHighEntropyValues!=="function")return null;
+   const result=await Promise.race([agent.getHighEntropyValues(["model"]),new Promise(resolve=>setTimeout(()=>resolve(null),400))]);
+   return typeof result?.model==="string"?result.model.trim().slice(0,100)||null:null;
+  }catch{return null;}
+ })();
+ return modelPromise;
 }
+let enteredHostname="";
+function normalizedHostname(value){
+ const text=String(value||"").trim();
+ return text.length<=128&&text.split(".").every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))?text:"";
+}
+async function loginDetails(){return {deviceModel:await readModel(),hostname:enteredHostname||null};}
 let mode="login",challenge=null,busy=false,session=null,expiryTimer=null,controls=null,locked=new Map(),otpTimer=null;
 if(role==="admin"&&location.hash.startsWith("#invite="))history.replaceState(null,"",location.pathname+location.search);
 const field=(id,label,attrs="")=>'<label class="kpm-login-field" for="kpm-'+id+'">'+label+'</label><input class="kpm-login-input" id="kpm-'+id+'" '+attrs+'>';
@@ -25,7 +34,7 @@ function unlock(){for(const [node,previous] of locked)node.inert=previous;locked
 function say(message,success=false){const status=q("status");if(status){status.textContent=message;status.style.display="block";status.style.background=success?"#e8f4e9":"#fff0ed";status.style.color=success?"#174b32":"#a13f35";}}
 const messages={INVALID_FIELDS:"Enter a valid username, email and password.",INVALID_DETAILS:"Incorrect details or verification code. Check and try again.",APPROVAL_REQUIRED:"Your partner account is awaiting KPM approval.",TRY_LATER:"Too many requests. Please wait and try again.",FORBIDDEN:"This account action is not allowed.",ACCOUNT_CONFLICT:"The username or email is already registered.",AUTH_UNAVAILABLE:"Authentication is temporarily unavailable. No verification was completed.",NOT_FOUND_OR_REVIEWED:"This request has already been reviewed."};
 async function api(path,data,method="POST",token=null){
-  if(data&&method==="POST"&&/^login\/(request|verify)$/.test(path))data={...data,deviceId:deviceId()};
+  if(data&&method==="POST"&&/^login\/(request|verify)$/.test(path))data={...data,...await loginDetails()};
   const r=await fetch(origin+"/api/auth/account/"+path,{method,headers:{...(data!==undefined?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},...(data!==undefined?{body:JSON.stringify(data)}:{}),cache:"no-store",signal:AbortSignal.timeout(20000)});
   let result={};try{result=await r.json()}catch{}
   if(!r.ok){const e=new Error(messages[result.error]||result.message||(r.status===404?"Account authentication endpoint is unavailable.":"Unable to complete the request."));e.status=r.status;throw e;}
@@ -35,7 +44,11 @@ function render(message="",success=false){
   clearInterval(otpTimer);challenge=null;lock();
   const create=mode==="signup"||mode==="setup",nonlogin=mode!=="login",setup=mode==="setup";
   gate.innerHTML='<main class="kpm-login-card"><div class="kpm-login-brand">KPM<small>PRIVATE LIMITED</small></div><h1>'+({login:"Welcome back",signup:"Create your account",reset:"Reset password",setup:"Set up your staff account"}[mode])+'</h1><p class="kpm-login-sub">'+(setup?"Use your authorized staff email.":mode==="reset"&&role==="admin"?"Use your existing authenticator. If you do not have one, contact the KPM Super Admin to set a new password.":"Continue to your KPM account.")+'</p><span class="kpm-login-role">'+role.toUpperCase()+' PORTAL</span><form><section id="kpm-credentials">'+(create?field("name","Full name",'autocomplete="name" maxlength="100" required'):"")+(nonlogin?field("email","Email address",'type="email" autocomplete="email" maxlength="254" required'):"")+field("username","Username",'autocomplete="username" minlength="3" maxlength="64" required')+field("password",mode==="reset"?"New password":"Password",'type="password" autocomplete="'+(nonlogin?"new-password":"current-password")+'" minlength="12" maxlength="128" required')+(nonlogin?field("confirm","Confirm password",'type="password" autocomplete="new-password" required maxlength="128"')+'<p class="kpm-login-help">Use at least 12 characters.</p>':"")+'</section><section id="kpm-otp-section" hidden>'+field("otp","Email verification OTP",'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled')+((setup||(mode==="reset"&&role==="admin"))?field("totp","Existing authenticator code",'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" disabled'):"")+'<p id="kpm-expiry" class="kpm-login-help"></p><button class="kpm-login-secondary" type="button" id="kpm-resend">Start again to request a new OTP</button></section><div id="kpm-status" class="kpm-login-error" role="status" aria-live="polite"></div><button class="kpm-login-submit" type="submit">'+(mode==="login"?"Log in":"Send OTP")+'</button></form><button class="kpm-login-secondary" id="kpm-switch" type="button">'+(mode==="login"?"Forgot password?":"Back to login")+'</button>'+(mode==="login"&&role!=="admin"?'<button class="kpm-login-secondary" id="kpm-signup" type="button">Create account</button>':"")+(mode==="login"&&role==="partner"?'<button class="kpm-login-secondary" id="kpm-setup" type="button">First-time staff setup</button>':"")+'<p class="kpm-login-legal">Never share your password or verification code.</p></main>';
-  const privacyNotice=document.createElement('p');privacyNotice.className='kpm-login-sub';privacyNotice.style.fontSize='11px';privacyNotice.textContent='For account security, KPM records login attempts, IP-based approximate location, device and session activity, including a random KPM Browser Device ID stored in this browser. Clearing browser storage resets this ID. GPS and hardware serial numbers are not accessed.';gate.querySelector('main').append(privacyNotice);
+  if(mode==="login"){
+    q("credentials").insertAdjacentHTML("beforeend",field("hostname","Device hostname (optional)",'autocomplete="off" maxlength="128" placeholder="e.g. OFFICE-LAPTOP"'));
+    q("hostname").value=enteredHostname;
+  }
+  const privacyNotice=document.createElement('p');privacyNotice.className='kpm-login-sub';privacyNotice.style.fontSize='11px';privacyNotice.textContent='For account security, KPM records login attempts, IP-based approximate location, browser, reported device model and session activity. An optional hostname is provided by you, not detected automatically. GPS, hardware serial numbers and unique browser IDs are not collected.';gate.querySelector('main').append(privacyNotice);
   if(message)say(message,success);
   const form=gate.querySelector("form"),submit=form.querySelector("[type=submit]");
   for(const [id,next] of [["switch",mode==="login"?"reset":"login"],["signup","signup"],["setup","setup"],["resend",mode]])if(q(id))q(id).onclick=()=>{if(!busy){mode=next;render();}};
@@ -44,6 +57,11 @@ function render(message="",success=false){
     const buttons=[...gate.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);q("status").style.display="none";
     try{
       const verifying=!!challenge,password=q("password").value;
+      if(mode==="login"&&!verifying){
+        const raw=q("hostname")?.value.trim()||"";
+        if(raw&&!normalizedHostname(raw))throw new Error("Enter a valid device hostname using letters, numbers, hyphens or dots.");
+        enteredHostname=normalizedHostname(raw);
+      }
       if(!verifying&&q("confirm")&&q("confirm").value!==password)throw new Error("Passwords do not match.");
       const payload=verifying?{challengeId:challenge,code:q("otp").value,...(q("totp")?{authenticatorCode:q("totp").value}:{})}:{role,username:q("username").value.trim(),password,...(q("email")?{email:q("email").value.trim()}:{}),...(q("name")?{name:q("name").value.trim()}:{})};
       const data=await api(mode+"/"+(verifying?"verify":"request"),payload);
@@ -62,11 +80,11 @@ function render(message="",success=false){
         mode="login";render(note,true);return;
       }
       if(data.user?.role!==role||! /^[a-f0-9]{64}$/.test(data.token||"")||!Number.isFinite(data.expiresInSeconds)||data.expiresInSeconds<=0)throw new Error("Invalid session or portal role.");
-      session={token:data.token,role,verified:verifying,expiresAt:Date.now()+data.expiresInSeconds*1000,user:data.user};try{sessionStorage.setItem(sessionKey,JSON.stringify(session))}catch{};enter();
+      session={token:data.token,role,hostname:enteredHostname||null,verified:verifying,expiresAt:Date.now()+data.expiresInSeconds*1000,user:data.user};try{sessionStorage.setItem(sessionKey,JSON.stringify(session))}catch{};enter();
     }catch(err){say(err.name==="TimeoutError"?"Connection timed out. Please try again.":err.message||"Unable to connect.");}finally{busy=false;buttons.forEach(b=>b.disabled=false);if(q("otp-section")&&!q("otp-section").hidden&&!challenge)submit.disabled=true;}
   };
 }
-function clearLocal(){document.getElementById("kpm-action-otp")?.close();session=null;try{sessionStorage.removeItem(sessionKey)}catch{};clearTimeout(expiryTimer);controls?.remove();controls=null;document.querySelectorAll(".kpm-profile-tfa").forEach(x=>x.remove());document.getElementById("kpm-security-dialog")?.remove();window.dispatchEvent(new Event("kpm-signed-out"));}
+function clearLocal(){enteredHostname="";document.getElementById("kpm-action-otp")?.close();session=null;try{sessionStorage.removeItem(sessionKey)}catch{};clearTimeout(expiryTimer);controls?.remove();controls=null;document.querySelectorAll(".kpm-profile-tfa").forEach(x=>x.remove());document.getElementById("kpm-security-dialog")?.remove();window.dispatchEvent(new Event("kpm-signed-out"));}
 async function logout(){const token=session?.token;clearLocal();mode="login";render("Signed out.",true);if(token)try{await api("logout",undefined,"POST",token)}catch{say("Signed out on this device. The server could not confirm revocation; the session will expire.");}}
 function drawQR(uri){
 const modules={"./QR8bitByte":function(module,require){
@@ -1400,7 +1418,7 @@ async function loginHeartbeat(){
   if(!session||document.hidden||heartbeatBusy)return;
   const current=session;heartbeatBusy=true;
   try{
-    const r=await fetch(origin+'/api/auth/account/login-monitor/heartbeat',{method:'POST',headers:{Authorization:'Bearer '+current.token,'Content-Type':'application/json'},body:JSON.stringify({deviceId:deviceId()}),cache:'no-store',signal:AbortSignal.timeout(10000)});
+    const r=await fetch(origin+'/api/auth/account/login-monitor/heartbeat',{method:'POST',headers:{Authorization:'Bearer '+current.token,'Content-Type':'application/json'},body:JSON.stringify(await loginDetails()),cache:'no-store',signal:AbortSignal.timeout(10000)});
     if(r.status===401&&session===current){clearLocal();mode='login';render('Your session has ended. Sign in again.');}
   }catch{}finally{heartbeatBusy=false;}
 }
@@ -1458,5 +1476,5 @@ window.KPMAuth=Object.freeze({profileTFA,getUser:()=>session?.user||null,request
   await verifyAdminAction(JSON.parse(options.body).password);
 }
 return fetch(origin+path,{...options,headers:{...options.headers,Authorization:"Bearer "+session.token}})},logout});
-(async()=>{lock();try{const raw=sessionStorage.getItem(sessionKey);const saved=raw&&JSON.parse(raw);if(saved?.role===role&&saved.expiresAt>Date.now()&&/^[a-f0-9]{64}$/.test(saved.token)){gate.innerHTML='<main class="kpm-login-card">Checking your session…</main>';const data=await api("me",undefined,"GET",saved.token);if(data.user?.role===role){session={...saved,user:data.user};enter();return;}}}catch{}clearLocal();render();})();
+(async()=>{lock();try{const raw=sessionStorage.getItem(sessionKey);const saved=raw&&JSON.parse(raw);if(saved?.role===role&&saved.expiresAt>Date.now()&&/^[a-f0-9]{64}$/.test(saved.token)){gate.innerHTML='<main class="kpm-login-card">Checking your session…</main>';const data=await api("me",undefined,"GET",saved.token);if(data.user?.role===role){session={...saved,user:data.user};enteredHostname=normalizedHostname(saved.hostname);enter();return;}}}catch{}clearLocal();render();})();
 })();

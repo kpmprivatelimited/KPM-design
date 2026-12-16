@@ -44,3 +44,13 @@ CREATE TABLE IF NOT EXISTS login_monitor_event_devices (
  device_id TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS lm_browser_id ON login_monitor_session_devices(device_id);
+
+-- Browser-reported model and optional user-supplied hostname; no unique identifiers.
+CREATE TABLE IF NOT EXISTS login_monitor_session_details (
+ session_id TEXT PRIMARY KEY REFERENCES login_monitor_sessions(id) ON DELETE CASCADE,
+ device_model TEXT, hostname TEXT
+);
+CREATE TABLE IF NOT EXISTS login_monitor_event_details (
+ event_id TEXT PRIMARY KEY REFERENCES login_monitor_events(id) ON DELETE CASCADE,
+ device_model TEXT, hostname TEXT
+);

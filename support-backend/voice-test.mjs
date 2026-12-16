@@ -1,0 +1,86 @@
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import assert from "node:assert/strict";
+import worker from "./src/index.js";
+const db=new DatabaseSync(":memory:");
+db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+const DB={
+  prepare(query){
+    const s=db.prepare(query);
+    let args=[];
+    return {
+      bind(...a){args=a;return this},
+      first:()=>s.get(...args),
+      all:()=>({results:s.all(...args)}),
+      run:()=>({meta:s.run(...args)})
+    };
+  },
+  batch:statements=>statements.map(s=>s.run())
+};
+const origin="https://portal.example";
+const env={DB,ALLOWED_ORIGINS:origin,KPM_AUTH_API_ORIGIN:"https://auth.example"};
+const users={a:"customer",b:"partner",c:"admin",d:"admin",e:"customer"};
+globalThis.fetch=async(url,{headers})=>{
+  assert.equal(url,"https://auth.example/api/auth/account/me");
+  const id=headers.authorization.at(-1);
+  return Response.json({user:{id,role:users[id],superAdmin:id==="d"}});
+};
+import {chromium} from 'playwright';
+const portal='https://kpmprivatelimited.github.io';
+env.ALLOWED_ORIGINS=portal;
+const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+try{
+async function open(id){
+  const role=users[id];
+  const page=await browser.newPage({permissions:['microphone']});
+  page.setDefaultTimeout(25000);
+  page.on("pageerror",e=>console.error(e.message));
+  await page.route('**/*',async route=>{
+    const request=route.request();
+    if(request.isNavigationRequest()){
+      const html=readFileSync('admin/index.html','utf8');
+      const section=html.slice(html.indexOf('<section id="tab-support"'),html.indexOf('<div class="toast" id="toast"'));
+      assert(!/Priya S\.|DEMO DATA|Illustrative count/.test(section));
+      return route.fulfill({contentType:'text/html',body:role==='admin'?'<button data-tab="support">Inbox</button>'+section:'<body></body>'});
+    }
+    if(!request.url().startsWith('https://kpm-support-api.kpmprivatelimited.workers.dev/api/support/'))return route.abort();
+    const r=await worker.fetch(new Request(request.url(),{method:request.method(),headers:{...request.headers(),origin:portal},body:request.postData()||undefined}),env);
+    await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:await r.text()});
+  });
+  await page.goto(portal+'/KPM-design/'+role+'/');
+  await page.evaluate(({id,role})=>{
+    const user={id,role,superAdmin:role==='admin'};
+    window.KPMAuth={getUser:()=>user};
+    sessionStorage.setItem('kpm-account-session-'+role,JSON.stringify({user,token:id.repeat(64),expiresAt:Date.now()+90000}));
+  },{id,role});
+  await page.addScriptTag({path:'assets/kpm-support.js'});
+  await page.locator(role==='admin'?'[data-tab="support"]':'#kpm-support-launcher').click();
+  return page;
+}
+const customer=await open('a');
+await customer.locator('.kpm-chat-form input').fill('Order question');
+await customer.locator('.kpm-chat-form button').click();
+await customer.getByText('Order question',{exact:true}).waitFor();
+const admin=await open('d');
+await admin.getByText('Order question',{exact:true}).waitFor();
+await admin.getByText('Assign to me',{exact:true}).click();
+await admin.locator('.kpm-chat-form input').fill('Support reply');
+await admin.locator('.kpm-chat-form button').click();
+await customer.getByText('Support reply',{exact:true}).waitFor();
+await customer.getByText('Voice call',{exact:true}).click();
+await admin.getByText('Answer',{exact:true}).click();
+for(const page of [customer,admin]){
+ await page.waitForFunction(()=>{const a=document.querySelector('audio');return a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.readyState==='live'});
+}
+await admin.getByText('End call',{exact:true}).click();
+await customer.waitForFunction(()=>!document.querySelector('audio').srcObject);
+await customer.locator('.kpm-chat-close').click();
+await admin.getByText('Voice call',{exact:true}).click();
+await customer.getByText('Answer',{exact:true}).click();
+for(const page of [customer,admin]){
+ await page.waitForFunction(()=>{const a=document.querySelector('audio');return a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.readyState==='live'});
+}
+await customer.getByText('End call',{exact:true}).click();
+await admin.waitForFunction(()=>!document.querySelector('audio').srcObject);
+console.log('Two browser sessions exchanged messages and received simulated microphone audio');
+}finally{await browser.close()}

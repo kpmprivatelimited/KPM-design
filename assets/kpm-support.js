@@ -30,8 +30,105 @@ panel.innerHTML='<div class="kpm-top"><div class="kpm-topline"><div class="kpm-b
 document.body.append(launcher,panel);
 const messages=panel.querySelector('.kpm-chat-messages'),form=panel.querySelector('form'),input=form.querySelector('input');
 function say(t,who){const el=document.createElement('div');el.className='kpm-bubble '+(who==='user'?'kpm-user':'kpm-bot');el.textContent=t;messages.appendChild(el);messages.scrollTop=messages.scrollHeight}
-function answer(q){const s=q.toLowerCase();if(/agent|human|person|representative|staff|team/.test(s))return 'Live agent messaging is not connected. This preview cannot send your message to KPM staff. Do not enter personal or payment information.';if(/deliver|ship|track|courier/.test(s))return 'For delivery help, please keep your order ID ready. Live shipment lookup will be available after KPM order tracking is connected.';if(/refund|return|replace|cancel/.test(s))return 'I can guide you with returns, replacements and refunds. Eligibility depends on the product and order status. Please do not share payment passwords or OTPs.';if(/pay|payment|upi|transaction/.test(s))return 'For payment issues, keep your order ID and payment reference ready. Never share OTPs, UPI PINs or full card details.';if(/order/.test(s))return 'I can help with order questions. Please have your KPM order ID ready. Live order lookup will be enabled after the secure order API is connected.';if(/product|stock|available|price/.test(s))return 'I can help with product questions. Live catalogue information will be available when the KPM product service is connected.';return 'Thank you for contacting KPM. This preview is not connected to the live support service yet. You can choose Talk to our team for the planned agent handover.'}
-function send(q){q=q.trim().slice(0,500);if(!q)return;say(q,'user');input.value='';setTimeout(()=>say(answer(q),'bot'),300)}
-form.addEventListener('submit',e=>{e.preventDefault();send(input.value)});panel.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.q)));function setOpen(open){panel.classList.toggle('open',open);launcher.setAttribute('aria-expanded',String(open));if(open)input.focus();else launcher.focus();}launcher.addEventListener('click',()=>setOpen(!panel.classList.contains('open')));panel.querySelector('.kpm-chat-close').addEventListener('click',()=>setOpen(false));panel.addEventListener('keydown',e=>{if(e.key==='Escape')setOpen(false)});
-if(/\/(customer|partner|admin)(?:\/index\.html|\/)?$/.test(location.pathname)){panel.querySelector('.kpm-header-call').classList.add('kpm-visible');const isAdmin=/\/admin(?:\/index\.html|\/)?$/.test(location.pathname);const callPreview=document.createElement('section');callPreview.id='kpm-call-preview';callPreview.innerHTML=isAdmin?'<strong>Connect with customer or partner</strong><p>Admin voice calling will let you contact a customer or business partner from their support conversation. Incoming and outgoing calls will be enabled after secure WebRTC and call routing are connected. This is a frontend preview; no call is placed.</p><button type="button">Close</button>':'<strong>Call KPM Support</strong><p>Internet voice calling will be available after KPM secure WebRTC calling is connected. This preview does not place a call yet.</p><button type="button">Close</button>';document.body.appendChild(callPreview);panel.querySelector('.kpm-header-call').addEventListener('click',()=>{setOpen(false);callPreview.classList.add('open');callPreview.querySelector('button').focus()});callPreview.querySelector('button').addEventListener('click',()=>{callPreview.classList.remove('open');launcher.focus()})}
+function answer(q) {
+  const s = q.toLowerCase();
+
+  if (/agent|human|person|representative|staff|team/.test(s))
+    return 'Live agent messaging is not connected yet. This preview cannot send your message to KPM staff. Do not enter personal or payment information.';
+
+  if (/deliver|ship|track|courier/.test(s))
+    return 'For delivery help, please keep your order ID ready. Live shipment lookup will be available after KPM order tracking is connected.';
+
+  if (/refund|return|replace|cancel/.test(s))
+    return 'I can guide you with returns, replacements and refunds. Eligibility depends on the product and order status. Please do not share payment passwords or OTPs.';
+
+  if (/pay|payment|upi|transaction/.test(s))
+    return 'For payment issues, keep your order ID and payment reference ready. Never share OTPs, UPI PINs or full card details.';
+
+  if (/order/.test(s))
+    return 'I can help with order questions. Please have your KPM order ID ready. Live order lookup will be enabled after the secure order API is connected.';
+
+  if (/product|stock|available|price/.test(s))
+    return 'I can help with product questions. Live catalogue information will be available when the KPM product service is connected.';
+
+  return 'Thank you for contacting KPM. This preview is not connected to the live support service yet.';
+}
+
+function send(q) {
+  q = String(q || '').trim().slice(0, 500);
+
+  if (!q) return;
+
+  say(q, 'user');
+  input.value = '';
+
+  setTimeout(() => say(answer(q), 'bot'), 300);
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  send(input.value);
+});
+
+panel.querySelectorAll('[data-q]').forEach(b => {
+  b.addEventListener('click', () => send(b.dataset.q));
+});
+
+function setOpen(open) {
+  panel.classList.toggle('open', open);
+  launcher.setAttribute('aria-expanded', String(open));
+
+  if (open) input.focus();
+  else launcher.focus();
+}
+
+launcher.addEventListener('click', () => {
+  setOpen(!panel.classList.contains('open'));
+});
+
+panel.querySelector('.kpm-chat-close')
+  .addEventListener('click', () => setOpen(false));
+
+panel.addEventListener('keydown', e => {
+  if (e.key === 'Escape') setOpen(false);
+});
+
+if (/(^|\/)(customer|partner|admin)(\/index\.html)?\/?$/.test(location.pathname)) {
+
+  const callButton = panel.querySelector('.kpm-header-call');
+
+  if (callButton) {
+    callButton.classList.add('kpm-visible');
+
+    const isAdmin =
+      /(^|\/)admin(\/index\.html)?\/?$/.test(location.pathname);
+
+    const callPreview = document.createElement('section');
+    callPreview.id = 'kpm-call-preview';
+
+    callPreview.innerHTML = isAdmin
+      ? '<strong>Connect with customer or partner</strong><p>Admin voice calling will be available after secure WebRTC and call routing are connected. This is a frontend preview; no call is placed.</p><button type="button">Close</button>'
+      : '<strong>Call KPM Support</strong><p>Internet voice calling will be available after KPM secure WebRTC calling is connected. This preview does not place a call yet.</p><button type="button">Close</button>';
+
+    document.body.appendChild(callPreview);
+
+    const closeCall = () => {
+      callPreview.classList.remove('open');
+      launcher.focus();
+    };
+
+    callButton.addEventListener('click', () => {
+      setOpen(false);
+      callPreview.classList.add('open');
+      callPreview.querySelector('button').focus();
+    });
+
+    callPreview.querySelector('button')
+      .addEventListener('click', closeCall);
+
+    callPreview.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeCall();
+    });
+  }
+}
 })();

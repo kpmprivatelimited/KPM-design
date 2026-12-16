@@ -1,0 +1,183 @@
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+async function api(path="",method="GET",body){
+ const r=await window.KPMAuth.request("/api/commerce/catalogue"+path,{method,cache:"no-store",...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
+ const data=await r.json();
+ if(!r.ok)throw Error(({401:"Sign in again to manage the catalogue.",403:"An admin account is required.",400:"Check all product fields, prices, stock and images.",404:"This listing is no longer available.",409:data.error==="STALE_PRODUCT"?"The listing or its stock changed. Reload before saving.":data.error==="CATEGORY_CONFLICT"?"This name is already in use or the category changed. Refresh and try again.":data.error==="SKU_IN_USE"?"This SKU is in use. Enter a different SKU.":method==="POST"?"Category already exists or is unavailable. Refresh and try again.":"This change is blocked. Check linked products, categories, orders or stock history."})[r.status]||"Catalogue unavailable. Try again later.");
+ return data;
+}
+if($("tab-products")){
+ let state={categories:[],products:[]},epoch=0,busy=false;
+ const note=t=>$("cat-message").textContent=t;
+ function render(){
+  const term=$("cat-search").value.trim().toLowerCase(),filter=$("cat-filter").value;
+  const names=new Map(state.categories.map(c=>[c.id,c.name]));
+  for(const kind of ["products","categories"]){
+   const cat=kind==="categories",table=$(cat?"cat-groups":"cat-items");table.replaceChildren();
+   for(const item of state[kind]){
+    if(!cat&&((filter&&item.status!==filter)||!(item.name+" "+(item.sku||"")).toLowerCase().includes(term)))continue;
+    const row=table.insertRow(),live=cat?!!item.active:item.status==="published";
+    const fields=cat?[item.name,item.used,live?"Active":"Removed"]:[item.name,names.get(item.category)||"—",item.sku||"—",item.price==null?"—":"₹"+(item.price/100).toFixed(2),item.stock,live?"Live":item.status==="archived"?"Removed":item.status];
+    for(const value of fields)row.insertCell().textContent=value;
+    const cell=row.insertCell();
+    const edit=document.createElement("button");edit.type="button";edit.className="btn light";edit.textContent="Edit";edit.style.margin="3px";
+    edit.onclick=()=>{
+     if(busy)return;
+     if(!cat){location.assign("products/add/?edit="+encodeURIComponent(item.id));return;}
+     const input=document.createElement("input");input.value=item.name;input.maxLength=60;
+     input.setAttribute("aria-label","Category name");input.style.cssText="padding:9px;border:1px solid #a7bcae;border-radius:6px;max-width:220px";
+     const submit=document.createElement("button"),cancel=document.createElement("button");
+     submit.type=cancel.type="button";submit.className="btn";cancel.className="btn light";submit.textContent="Save";cancel.textContent="Cancel";
+     const msg=document.createElement("div");msg.setAttribute("role","alert");msg.style.color="#933";
+     submit.onclick=async()=>{
+      const name=input.value.trim();
+      if(!name){msg.textContent="Enter a category name.";input.focus();return;}
+      if(name===item.name){render();return;}
+      if(busy)return;busy=true;submit.disabled=cancel.disabled=input.disabled=true;
+      try{await api("/categories/"+encodeURIComponent(item.id),"PATCH",{name,previousName:item.name});await load("Category updated.");}
+      catch(e){msg.textContent=e.message;}
+      finally{busy=false;submit.disabled=cancel.disabled=input.disabled=false;}
+     };
+     cancel.onclick=render;
+     input.onkeydown=e=>{if(e.key==="Enter")submit.click();if(e.key==="Escape")cancel.click();};
+     row.cells[0].replaceChildren(input,msg);cell.replaceChildren(submit," ",cancel);input.select();
+    };
+    cell.append(edit);
+    function action(label,method,body){
+     const btn=document.createElement("button");btn.className="btn light";btn.type="button";btn.textContent=label;
+     btn.style.margin="3px";if(method==="DELETE")btn.style.color="#a33728";
+     btn.onclick=()=>{if(busy)return;
+      if(!confirm(label+" “"+item.name+"”?"+(method==="DELETE"?" This permanently deletes the record.":live?" You can restore it later.":"")))return;
+      change("/"+kind+"/"+encodeURIComponent(item.id),method,body);
+     };cell.append(btn);
+    }
+    if(cat||item.status!=="draft")action(live?"Remove":cat?"Restore":"Publish","PATCH",{active:!live});
+    else action("Publish","PATCH",{active:true});
+    action("Delete","DELETE");
+   }
+   if(!table.rows.length){const c=table.insertRow().insertCell();c.colSpan=cat?4:7;c.textContent=cat?"No categories yet.":term||filter?"No matching products.":"No KPM products yet. Select Add product to publish your first listing.";}
+  }
+ }
+ async function load(message=""){
+  const n=++epoch;note("Loading catalogue…");
+  try{const next=await api();if(n!==epoch)return;state=next;render();note(message);}
+  catch(e){if(n===epoch)note(e.message);}
+ }
+ async function change(path,method,body){
+  if(busy)return;busy=true;note("Saving…");
+  try{await api(path,method,body);$("cat-form").reset();await load(method==="DELETE"?"Deleted.":"Catalogue updated.");}
+  catch(e){note(e.message);}finally{busy=false;}
+ }
+ $("cat-form").onsubmit=e=>{e.preventDefault();change("/categories","POST",{name:$("cat-name").value.trim()});};
+ $("cat-filter").onchange=render;$("cat-search").oninput=render;$("cat-refresh").onclick=()=>load();
+ document.querySelector('button[data-tab="products"]').addEventListener("click",()=>load());
+ const init=()=>{if($("tab-products").classList.contains("active"))load();};
+ window.addEventListener("kpm-signed-in",init);
+ window.addEventListener("kpm-signed-out",()=>{epoch++;state={categories:[],products:[]};render();note("");});
+ if(window.KPMAuth?.getUser())init();
+ return;
+}
+
+const form=$("product-form"),save=form.querySelector('[type=submit]'),select=$("category");
+let selectedImages=[],imageVersion=0,uploading=false,original=null,photosChanged=false;
+const editId=new URLSearchParams(location.search).get("edit");
+const editing=editId!==null;
+if(editing){
+ form.inert=true;save.disabled=true;
+ document.title="Edit Product · KPM Admin";
+ document.querySelector("main h1").textContent="Edit product";
+ document.querySelector("main h1 + p").textContent="Update this listing’s details, pricing and inventory.";
+ document.querySelector("main .notice").textContent="Live listings update immediately when saved. Choosing new photos replaces the current set.";
+ $("reset").textContent="Undo changes";
+ $("status").add(new Option("Keep removed","archived"));
+}
+function showPhotos(){
+ const box=$("image-previews");box.replaceChildren();
+ selectedImages.forEach((src,i)=>{
+  const wrap=document.createElement("div"),img=new Image(),remove=document.createElement("button");
+  img.src=src;img.alt="Product photo "+(i+1);remove.type="button";remove.className="btn light";remove.textContent="Remove";
+  remove.onclick=()=>{selectedImages.splice(i,1);photosChanged=true;$("images").value="";showPhotos();};
+  wrap.append(img,remove);box.append(wrap);
+ });
+ updatePreview();
+}
+function restoreListing(){
+ imageVersion++;uploading=false;photosChanged=false;$("images").value="";
+ for(const k of ["name","sku","brand","unit","description","stock","status","category"])$(k).value=original[k]??"";
+ for(const k of ["price","mrp"])$(k).value=(original[k]/100).toFixed(2);
+ selectedImages=original.photos.map(x=>"data:image/jpeg;base64,"+x);
+ $("new-category-wrap").style.display="none";save.textContent="Save changes";showPhotos();note("");
+}
+function note(text){$("product-message").textContent=text;}
+function updatePreview(){ $('preview-name').textContent=$('name').value||'Your product name';$('preview-category').textContent=$('category').selectedOptions[0]?.textContent||'CATEGORY';$('preview-description').textContent=$('description').value||'Your product description will appear here.';$('preview-price').textContent='₹'+(Number($('price').value||0).toFixed(2));$('preview-unit').textContent=$('unit').value||'Selling unit';if(selectedImages[0])$('preview-image').src=selectedImages[0];else $('preview-image').removeAttribute('src');}
+async function categories(selected=""){
+ try{
+  const data=await api();select.replaceChildren(new Option("Choose category",""));
+  for(const c of data.categories)if(c.active||original?.category===c.id)select.add(new Option(c.name+(c.active?"":" (removed)"),c.id));
+  select.add(new Option("＋ Add new category","__add_category__"));
+  select.value=selected;$("new-category-wrap").style.display="none";updatePreview();
+ }catch(e){note(e.message);if(editing&&!original)throw e;}
+}
+async function initEditor(){
+ if(!editing)return categories();
+ try{
+  if(!/^[A-Za-z0-9_-]{1,100}$/.test(editId))throw Error("Invalid product.");
+  original=await api("/products/"+encodeURIComponent(editId));
+  if(!original.revision||original.id!==editId)throw Error("Listing unavailable.");
+  await categories(original.category);
+  if(!select.value)throw Error("Cannot load the product category. Refresh and try again.");
+  restoreListing();form.inert=false;save.disabled=false;
+ }catch(e){document.querySelector("main .notice").textContent=e.message;}
+}
+window.addEventListener("kpm-signed-in",initEditor);
+if(window.KPMAuth?.getUser())initEditor();
+select.onchange=()=>{const add=select.value==="__add_category__";$("new-category-wrap").style.display=add?"grid":"none";if(add)$("new-category").focus();};
+$("add-category").onclick=async()=>{
+ const name=$("new-category").value.trim();if(!name)return note("Enter a category name.");
+ $("add-category").disabled=true;
+ try{const c=await api("/categories","POST",{name});$("new-category").value="";note("Category added.");await categories(c.id);}
+ catch(e){note(e.message);}finally{$("add-category").disabled=false;}
+};
+for(const id of ["name","category","description","price","unit"])$(id).addEventListener("input",updatePreview);
+$("status").onchange=()=>save.textContent=editing?"Save changes":$("status").value==="published"?"Publish product":"Save draft";
+async function compress(f){
+ if(!["image/png","image/jpeg","image/webp"].includes(f.type)||f.size>3*1024*1024)throw Error("Use PNG, JPG or WebP images up to 3 MB each.");
+ const image=await createImageBitmap(f);
+ try{
+  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+  for(const width of [1200,900,640,480]){
+   const ratio=Math.min(1,width/Math.max(image.width,image.height));
+   canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio));
+   ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   const data=canvas.toDataURL("image/jpeg",0.83);
+   if(data.length<=320000)return data;
+  }
+  throw Error("Choose a smaller image.");
+ }finally{image.close();}
+}
+$("images").onchange=async e=>{
+ const version=++imageVersion,files=[...e.target.files],next=[];if(!files.length)return;uploading=true;
+ try{
+  if(files.length>6)throw Error("Choose up to six photos.");
+  for(const f of files){
+   const src=await compress(f);if(version!==imageVersion)return;
+   next.push(src);
+  }
+  selectedImages=next;photosChanged=true;showPhotos();note("");
+ }catch(err){if(version===imageVersion){note(err.message);$("images").value="";}}
+ finally{if(version===imageVersion)uploading=false;}
+};
+form.onsubmit=async e=>{
+ e.preventDefault();if(save.disabled||uploading)return note("Wait for your photos to finish processing.");
+ if(!select.value||select.value==="__add_category__")return note("Select or add a category.");
+ const data=Object.fromEntries(["name","sku","category","description","brand","unit","status"].map(k=>[k,$(k).value.trim()]));
+ data.price=Math.round(Number($("price").value)*100);data.mrp=Math.round(Number($("mrp").value)*100);data.stock=Number($("stock").value);
+ if(data.price<1||data.price>data.mrp)return note("Enter a positive selling price up to the MRP.");
+ if(editing)data.revision=original.revision;
+ if(!editing||photosChanged)data.photos=selectedImages.map(src=>src.split(",")[1]);save.disabled=true;note("Saving…");
+ try{await api(editing?"/products/"+encodeURIComponent(editId):"/products",editing?"PATCH":"POST",data);location.replace("../../#tab-products");}
+ catch(err){note(err.message);save.disabled=false;}
+};
+$("reset").onclick=()=>{if(editing)return restoreListing();form.reset();imageVersion++;uploading=false;selectedImages=[];$("image-previews").replaceChildren();$("new-category-wrap").style.display="none";$("status").onchange();updatePreview();note("");};
+})();

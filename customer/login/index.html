@@ -1,75 +1,14 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#123f2b">
-<title>Customer Login | KPM Private Limited</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
-<style>
-:root{--g:#123f2b;--g2:#1e563b;--gold:#bd9650;--ivory:#f7f6f0;--ink:#20291f;--muted:#778075;--line:#e6e8df}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--ivory);font-family:'DM Sans',sans-serif;color:var(--ink);display:flex;flex-direction:column}.top{background:var(--g);color:white;padding:14px 5%;display:flex;justify-content:space-between;align-items:center}.brand{font:26px 'Playfair Display';letter-spacing:1px;color:white;text-decoration:none}.brand small{display:block;font:9px 'DM Sans';letter-spacing:2px}.top a:last-child{color:#f2dfb7;text-decoration:none;font-size:12px}.stage{width:min(100%,980px);margin:auto;padding:38px 20px;display:grid;grid-template-columns:1fr 430px;gap:55px;align-items:center}.story .eyebrow{font-size:10px;letter-spacing:2px;color:#9b7a3d;font-weight:700}.story h1{font:42px/1.12 'Playfair Display';color:var(--g);margin:12px 0}.story p{font-size:14px;color:var(--muted);line-height:1.8}.perks{display:grid;gap:13px;margin-top:28px}.perk{display:flex;gap:12px;align-items:center;font-size:12px;color:#536052}.perk span{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#e8eee5;color:var(--g);font-size:15px}.card{background:white;border:1px solid var(--line);border-radius:18px;padding:28px;box-shadow:0 18px 55px #183d2410}.tabs{display:grid;grid-template-columns:1fr 1fr;padding:4px;background:#f2f4ee;border-radius:9px;margin:20px 0}.tabs button{border:0;background:transparent;padding:11px;border-radius:7px;color:var(--muted);font:700 12px 'DM Sans';cursor:pointer}.tabs button.active{background:white;color:var(--g);box-shadow:0 1px 4px #00000010}.card h2{font:25px 'Playfair Display';margin:0}.sub{font-size:12px;color:var(--muted);line-height:1.6;margin:7px 0 18px}.field{margin:13px 0}.field label{display:block;font-size:11px;font-weight:700;margin-bottom:7px}.field input{width:100%;border:1px solid #dfe3d9;border-radius:8px;padding:13px;font:13px 'DM Sans';outline:none}.field input:focus{border-color:var(--g2);box-shadow:0 0 0 3px #1e563b12}.phone{display:flex;gap:8px}.phone .code{width:76px;background:#f6f7f3;color:#536052}.primary{width:100%;border:0;border-radius:8px;background:var(--g);color:white;padding:14px;font:700 12px 'DM Sans';cursor:pointer;margin-top:10px}.primary:hover{background:var(--g2)}.note{font-size:10px;color:#879083;line-height:1.6;margin-top:15px}.note a{color:var(--g)}.status{display:none;border-radius:8px;background:#edf4e9;color:#315d39;padding:11px;font-size:11px;line-height:1.5;margin-top:13px}.status.show{display:block}.otp{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}.otp input{text-align:center;font-size:18px;font-weight:700;padding:12px 2px}.hidden{display:none!important}.demo{display:inline-block;background:#fbf4e5;border:1px solid #eadbb9;color:#80632e;padding:6px 9px;border-radius:20px;font-size:9px;letter-spacing:1px;font-weight:700}.foot{text-align:center;padding:16px;color:#879083;font-size:10px}
-@media(max-width:760px){.stage{grid-template-columns:1fr;gap:24px;padding:28px 16px}.story{text-align:center}.story h1{font-size:34px}.perks{display:none}.card{padding:22px}.top{padding:12px 16px}}
-</style>
-<link rel="stylesheet" href="../../assets/customer-site-redesign.css?v=1">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer Login | KPM Private Limited</title>
+  <meta http-equiv="refresh" content="0;url=../">
+  <link rel="canonical" href="../">
 </head>
 <body>
-<header class="top"><a class="brand" href="../../">KPM<small>PRIVATE LIMITED</small></a><a href="../">← Customer portal</a></header>
-<main class="stage">
-<section class="story"><div class="eyebrow">WELCOME TO KPM</div><h1>Your KPM account.<br>One simple place.</h1><p>Sign in to follow your orders, manage your addresses and enjoy your KPM customer benefits.</p><div class="perks"><div class="perk"><span>▤</span> Keep your orders and delivery updates together</div><div class="perk"><span>⌖</span> Save addresses for a smoother checkout</div><div class="perk"><span>✳</span> Follow your KPM rewards activity</div></div></section>
-<section class="card">
-<span class="demo">DEMO ONLY · NO OTP WILL BE SENT</span>
-<div class="tabs"><button id="signin-tab" class="active" type="button" aria-pressed="true">Sign in</button><button id="signup-tab" type="button" aria-pressed="false">Create account</button></div>
-<p class="sub">Use fictional information in this demo. <a href="../../commerce/?role=customer">Open secure email verification and order requests</a>.</p><div id="entry">
-<h2 id="form-title">Welcome back</h2><p class="sub" id="form-sub">Enter your mobile number and we'll help you access your account.</p>
-<div id="name-field" class="field hidden"><label for="full-name">Full name</label><input id="full-name" autocomplete="name" placeholder="Enter your full name"></div>
-<div class="field"><label for="mobile">Mobile number</label><div class="phone"><input class="code" value="+91" aria-label="Country code" readonly><input id="mobile" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile number"></div></div>
-<div class="field" id="email-field"><label for="email">Email address <span style="font-weight:400;color:#879083">(optional)</span></label><input id="email" type="email" autocomplete="email" placeholder="you@example.com"></div>
-<button class="primary" id="continue-btn" type="button">Continue with OTP</button>
-<div id="entry-status" class="status" role="status"></div>
-<p class="note">By continuing, you agree to KPM's <a href="../../#terms">Terms of Use</a> and <a href="../../#privacy">Privacy Policy</a>. Your number would be used for account verification.</p>
-</div>
-<div id="verify" class="hidden"><h2>Verify your number</h2><p class="sub">Enter any six fictional digits to try the demo. No message was sent.</p><div class="otp" aria-label="One-time password"><input maxlength="1" inputmode="numeric" aria-label="OTP digit 1"><input maxlength="1" inputmode="numeric" aria-label="OTP digit 2"><input maxlength="1" inputmode="numeric" aria-label="OTP digit 3"><input maxlength="1" inputmode="numeric" aria-label="OTP digit 4"><input maxlength="1" inputmode="numeric" aria-label="OTP digit 5"><input maxlength="1" inputmode="numeric" aria-label="OTP digit 6"></div><button class="primary" id="verify-btn" type="button">Verify & continue</button><button class="primary" id="back-btn" type="button" style="background:#eef2eb;color:#31523b">Change mobile number</button><div id="verify-status" class="status" role="status"></div><p class="note">Preview only: no OTP is sent and no account is created. Secure verification will be enabled after backend integration.</p></div>
-</section></main>
-<footer class="foot">© KPM Private Limited · Secure customer access will be enabled with backend integration.</footer>
-<script>
-let mode='signin';const signin=document.getElementById('signin-tab'),signup=document.getElementById('signup-tab'),entry=document.getElementById('entry'),verify=document.getElementById('verify');
-function setMode(next){mode=next;signin.classList.toggle('active',mode==='signin');signup.classList.toggle('active',mode==='signup');signin.setAttribute('aria-pressed',String(mode==='signin'));signup.setAttribute('aria-pressed',String(mode==='signup'));document.getElementById('form-title').textContent=mode==='signin'?'Welcome back':'Create your KPM account';document.getElementById('form-sub').textContent=mode==='signin'?'Enter your mobile number and we’ll help you access your account.':'A few details to get your KPM customer account started.';document.getElementById('name-field').classList.toggle('hidden',mode==='signin');document.getElementById('continue-btn').textContent=mode==='signin'?'Continue with OTP':'Create account with OTP';document.getElementById('entry-status').classList.remove('show')}
-signin.addEventListener('click',()=>setMode('signin'));signup.addEventListener('click',()=>setMode('signup'));
-document.getElementById('continue-btn').addEventListener('click',()=>{const mobile=document.getElementById('mobile').value.trim();const name=document.getElementById('full-name').value.trim();const status=document.getElementById('entry-status');if(!/^[6-9]\d{9}$/.test(mobile)){status.textContent='Please enter a valid 10-digit Indian mobile number.';status.classList.add('show');return}if(mode==='signup'&&!name){status.textContent='Please enter your full name to continue.';status.classList.add('show');return}entry.classList.add('hidden');verify.classList.remove('hidden');document.querySelector('.otp input').focus()});
-const digits=[...document.querySelectorAll('.otp input')];
-digits.forEach((el,i)=>{
-  el.inputMode='numeric';
-  el.autocomplete=i===0?'one-time-code':'off';
-  el.addEventListener('input',()=>{
-    el.value=el.value.replace(/\D/g,'').slice(-1);
-    if(el.value&&digits[i+1])digits[i+1].focus();
-  });
-  el.addEventListener('keydown',event=>{
-    if(event.key==='Backspace'&&!el.value&&digits[i-1])digits[i-1].focus();
-    if(event.key==='ArrowLeft'&&digits[i-1]){event.preventDefault();digits[i-1].focus()}
-    if(event.key==='ArrowRight'&&digits[i+1]){event.preventDefault();digits[i+1].focus()}
-  });
-  el.addEventListener('paste',event=>{
-    const pasted=(event.clipboardData||window.clipboardData).getData('text').replace(/\D/g,'').slice(0,6);
-    if(!pasted)return;
-    event.preventDefault();
-    pasted.split('').forEach((digit,index)=>{if(digits[index])digits[index].value=digit});
-    digits[Math.min(pasted.length,5)].focus();
-  });
-});
-document.getElementById('verify-btn').addEventListener('click',()=>{
-  const s=document.getElementById('verify-status');
-  const code=digits.map(input=>input.value).join('');
-  s.textContent=code.length===6
-    ?'Preview only: this code has not been checked. OTP delivery and verification are not connected, so no login or registration has taken place.'
-    :'Please enter all 6 digits to continue in this preview.';
-  s.classList.add('show');
-});
-document.getElementById('back-btn').addEventListener('click',()=>{
-  verify.classList.add('hidden');entry.classList.remove('hidden');
-  digits.forEach(input=>input.value='');
-  document.getElementById('verify-status').classList.remove('show');
-  document.getElementById('mobile').focus();
-});
-</script>
-</body></html>
+  <p>Continue to the <a href="../">KPM customer login</a>.</p>
+  <script>location.replace("../");</script>
+</body>
+</html>

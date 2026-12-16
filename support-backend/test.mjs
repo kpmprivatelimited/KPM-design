@@ -71,6 +71,7 @@ env.TURN_CONFIG=JSON.stringify({id:"test-key",token:"server-only"});
 const accountFetch=globalThis.fetch;
 globalThis.fetch=async(url,options)=>{
  if(!url.startsWith("https://rtc.live.cloudflare.com/"))return accountFetch(url,options);
+ assert.equal(options.redirect,"manual");
  assert.equal(options.headers.Authorization,"Bearer server-only");
  assert.equal(JSON.parse(options.body).ttl,7500);
  return Response.json({iceServers:[{urls:["turn:turn.cloudflare.com:3478?transport=udp","turns:turn.cloudflare.com:443?transport=tcp","turn:other.example:3478"],username:"limited",credential:"short-lived"}]});
@@ -94,12 +95,26 @@ await call("c",cp+"signal","GET",undefined,409);
 console.log("Call authorization and signalling checks passed");
 env.SUPPORT_ENV="production";
 assert.equal((await worker.fetch(new Request("https://support.example/api/support/conversations"),env)).status,503);
-env.ACCOUNTS={fetch:async (url,opts)=>{
- assert.equal(url,"https://accounts.internal/api/auth/account/me");
- return globalThis.fetch("https://auth.example/api/auth/account/me",opts);
+env.ACCOUNTS={async fetch(req){
+ assert.equal(this,env.ACCOUNTS);
+ assert(req instanceof Request);
+ assert.equal(req.url,"https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/me");
+ assert.equal(req.redirect,"manual");
+ return globalThis.fetch("https://auth.example/api/auth/account/me",{headers:{authorization:req.headers.get("authorization")}});
 }};
 const back=await call("c","calls","POST",{conversationId:a},201);
 assert.equal((await call("a","incoming")).call.id,back.id);
 assert.equal((await call("b","incoming")).call,null);
 await call("a","calls/"+back.id+"/status","POST",{status:"declined"});
 assert.equal((await call("a","incoming")).call,null);
+
+await call("d","conversations");
+await call("b","conversations");
+env.ACCOUNTS={fetch:async()=>new Response("maintenance",{status:503})};
+await call("a","conversations","GET",undefined,503);
+env.ACCOUNTS={fetch:async()=>new Response("",{status:401})};
+await call("a","conversations","GET",undefined,401);
+env.ACCOUNTS={fetch:async()=>new Response("invalid")};
+await call("d","conversations","GET",undefined,503);
+env.ACCOUNTS={fetch:async()=>Response.redirect("https://example.invalid",302)};
+await call("a","conversations","GET",undefined,503);

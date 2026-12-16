@@ -8,18 +8,24 @@ async function handle(req,env) {
   const path = new URL(req.url).pathname;
   const method = req.method;
   if(path==="/health") return json({service:"kpm-support",mode:env.SUPPORT_ENV||"test"});
-  const origin = env.ACCOUNTS ? "https://accounts.internal" : env.KPM_AUTH_API_ORIGIN;
+  const origin = env.ACCOUNTS ? "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev" : env.KPM_AUTH_API_ORIGIN;
   if(env.SUPPORT_ENV==="production"&&!env.ACCOUNTS)return fail(503,"Account service unavailable");
   if(!env.DB || !origin || new URL(origin).origin!==origin || !origin.startsWith("https://") ||
-     (origin.includes("preview") && env.SUPPORT_ENV!=="staging")) return fail(503,"Support unavailable");
+     (!env.ACCOUNTS && origin.includes("preview") && env.SUPPORT_ENV!=="staging")) return fail(503,"Support unavailable");
   const authorization = req.headers.get("Authorization")||"";
   if(!/^Bearer [a-f0-9]{64}$/.test(authorization)) return fail(401,"Sign in required");
-  const accountFetch=env.ACCOUNTS?env.ACCOUNTS.fetch.bind(env.ACCOUNTS):fetch;
-  const auth = await accountFetch(origin+"/api/auth/account/me",{
-    headers:{authorization,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)
-  });
-  if(!auth.ok) return fail(auth.status>=500?503:401,"Session unavailable");
-  const {user} = await auth.json();
+  let user;
+  try{
+    const url=origin+"/api/auth/account/me";
+    const options={headers:{authorization,accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(8000)};
+    const auth=env.ACCOUNTS
+      ? await env.ACCOUNTS.fetch(new Request(url,options))
+      : await fetch(url,options);
+    if(!auth.ok)return fail([401,403].includes(auth.status)?401:503,"Session unavailable");
+    user=(await auth.json()).user;
+  }catch{
+    return fail(503,"Unable to verify your session. Please retry.");
+  }
   if(!user?.id || !["customer","partner","admin"].includes(user.role)) return denied();
   const uid = String(user.id);
   const admin = user.role==="admin";
@@ -107,7 +113,7 @@ async function handle(req,env) {
       if(!issued.meta.changes)return fail(429,"Relay already requested");
       try{
         const response=await fetch("https://rtc.live.cloudflare.com/v1/turn/keys/"+encodeURIComponent(key)+"/credentials/generate-ice-servers",{
-          method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
+          method:"POST",redirect:"manual",signal:AbortSignal.timeout(5000),
           headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
           body:JSON.stringify({ttl:7500})
         });

@@ -206,7 +206,7 @@ try {
   if(customers.length!==0)throw Error('Customer deletion did not persist');
 
   if(await page.locator(".kpm-account-controls").count())throw Error("Floating account bar remains");
-  await page.locator("header .kpm-header-logout").waitFor();
+  await page.locator("header").getByRole("button",{name:"Logout",exact:true}).waitFor();
   await page.locator('button[data-tab="partners"]').click();
   await page.locator("#partner-list-rows .partner-open").click({timeout:5000});
   await page.locator("#partner-kyc-decision").selectOption("Verified");

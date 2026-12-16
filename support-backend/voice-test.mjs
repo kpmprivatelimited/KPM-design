@@ -46,7 +46,8 @@ async function open(id){
       constructor(config){
         const servers=config.iceServers.filter(s=>s.username).map(s=>({...s,urls:s.urls.map(url=>url.replace('turn.cloudflare.com',ip))}));
         if(!servers.length)throw Error('TURN credentials missing');
-        super({iceServers:servers,iceTransportPolicy:'relay'});
+        if(config.iceTransportPolicy!=='relay')throw Error('Expected forced relay');
+        super({...config,iceServers:servers});
         window.testPeer=this;
       }
     };
@@ -63,7 +64,7 @@ async function open(id){
     const r=await worker.fetch(new Request(request.url(),{method:request.method(),headers:{...request.headers(),origin:portal},body:request.postData()||undefined}),env);
     await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:await r.text()});
   });
-  await page.goto(portal+'/KPM-design/'+role+'/');
+  await page.goto(portal+'/KPM-design/'+role+'/'+(relay?'?relay=verify':''));
   await page.evaluate(({id,role})=>{
     const user={id,role,superAdmin:role==='admin'};
     window.KPMAuth={getUser:()=>user};
@@ -87,6 +88,7 @@ await customer.getByText('Voice call',{exact:true}).click();
 await admin.getByText('Answer',{exact:true}).click();
 for(const page of [customer,admin]){
  await page.waitForFunction(()=>{const a=document.querySelector('audio');return a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.readyState==='live'});
+ if(relay)await page.getByText(/^TURN verified/).waitFor();
  if(relay)await page.waitForFunction(async()=>{
    const stats=await window.testPeer.getStats();
    const pair=Array.from(stats.values()).find(s=>s.type==='candidate-pair'&&s.nominated&&s.state==='succeeded'&&s.bytesReceived>0&&s.bytesSent>0);
@@ -100,6 +102,7 @@ await admin.getByText('Voice call',{exact:true}).click();
 await customer.getByText('Answer',{exact:true}).click();
 for(const page of [customer,admin]){
  await page.waitForFunction(()=>{const a=document.querySelector('audio');return a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.readyState==='live'});
+ if(relay)await page.getByText(/^TURN verified/).waitFor();
  if(relay)await page.waitForFunction(async()=>{
    const stats=await window.testPeer.getStats();
    const pair=Array.from(stats.values()).find(s=>s.type==='candidate-pair'&&s.nominated&&s.state==='succeeded'&&s.bytesReceived>0&&s.bytesSent>0);

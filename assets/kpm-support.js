@@ -163,6 +163,34 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const audio=document.createElement('audio');
     audio.autoplay=true;
     box.append(audio);
+    const relayCheck=new URLSearchParams(location.search).get('relay')==='verify';
+    const diagnostics=document.createElement('div');
+    if(relayCheck){
+      diagnostics.style.cssText='padding:8px 14px;background:#edf4eb;color:#123f2b;font-size:13px';
+      diagnostics.setAttribute('role','status');
+      diagnostics.textContent='TURN test · Direct connections disabled';
+      panel.insertBefore(diagnostics,box);
+      state.controller.signal.addEventListener('abort',()=>diagnostics.remove());
+    }
+    function monitorRelay(c){
+      let previous;
+      c.monitor=setInterval(async()=>{
+        if(call!==c || !c.pc)return;
+        try{
+          const stats=await c.pc.getStats();
+          if(call!==c)return;
+          const rows=Array.from(stats.values());
+          const transport=rows.find(r=>r.type==='transport'&&r.selectedCandidatePairId);
+          const pair=transport?stats.get(transport.selectedCandidatePairId):rows.find(r=>r.type==='candidate-pair'&&r.nominated&&r.state==='succeeded');
+          const local=pair&&stats.get(pair.localCandidateId);
+          const count=(type,key)=>rows.filter(r=>r.type===type&&(r.kind||r.mediaType)==='audio').reduce((total,r)=>total+(r[key]||0),0);
+          const sent=count('outbound-rtp','packetsSent'),received=count('inbound-rtp','packetsReceived');
+          const passing=local?.candidateType==='relay'&&pair.state==='succeeded'&&previous&&sent>previous.sent&&received>previous.received;
+          previous={sent,received};
+          diagnostics.textContent=(passing?'TURN verified':'Checking TURN')+' · Audio packets sent '+sent+' · Received '+received;
+        }catch{if(call===c)diagnostics.textContent='TURN statistics unavailable'}
+      },1500);
+    }
     let call=null, busy=false;
     const endpoint=()=> 'calls/'+call.id+'/';
     const dial=button('Voice call',async()=>{
@@ -183,6 +211,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     function cleanup(){
       const old=call;
       call=null;
+      clearInterval(old?.monitor);
+      if(relayCheck&&old?.monitor&&/^(Checking TURN|TURN verified)/.test(diagnostics.textContent))diagnostics.textContent='Last call · '+diagnostics.textContent;
       old?.pc?.close();
       old?.stream?.getTracks().forEach(t=>t.stop());
       audio.srcObject=null;
@@ -202,16 +232,19 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(!call || call.pc || call.connecting)return;
       call.connecting=true;
       try{
+        if(relayCheck)diagnostics.textContent='Requesting TURN credentials…';
         const iceServers=[{urls:'stun:stun.cloudflare.com:3478'}];
         try{
           const config=await api(endpoint()+'ice-servers','POST',{});
           iceServers.push(...config.iceServers);
         }catch{
           if(call!==currentCall)return;
+          if(relayCheck)throw Error('TURN credentials unavailable');
           note.textContent='Relay unavailable. Trying a direct call.';
         }
         if(call!==currentCall)return;
-        const pc=call.pc=new RTCPeerConnection({iceServers});
+        const pc=call.pc=new RTCPeerConnection({iceServers,iceTransportPolicy:relayCheck?'relay':'all'});
+        if(relayCheck)monitorRelay(currentCall);
         controls();
         const stream=await navigator.mediaDevices.getUserMedia({audio:true});
         if(call!==currentCall){stream.getTracks().forEach(t=>t.stop());return}
@@ -220,7 +253,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const path=endpoint();
         pc.ontrack=e=>{if(call===currentCall){audio.srcObject=e.streams[0];audio.play().catch(()=>{audio.controls=true})}};
         pc.onicecandidate=e=>{if(e.candidate&&call===currentCall)api(path+'signal','POST',{type:'ice',data:e.candidate.toJSON()}).catch(report)};
-        pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&call===currentCall)finish('failed').catch(report)};
+        pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&call===currentCall){if(relayCheck)diagnostics.textContent='TURN connection failed';finish('failed').catch(report)}};
         if(outgoing){
           await pc.setLocalDescription(await pc.createOffer());
           await api(path+'signal','POST',{type:'offer',data:pc.localDescription});
@@ -228,7 +261,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         currentCall.ready=true;
         currentCall.pending=[];
       }catch(e){
-        if(call===currentCall)await finish('failed').catch(()=>{});
+        if(call===currentCall){if(relayCheck)diagnostics.textContent=e.message;await finish('failed').catch(()=>{})}
         throw e;
       }
     }

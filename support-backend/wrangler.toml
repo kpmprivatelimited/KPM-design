@@ -1,15 +1,15 @@
-name = "kpm-support-api"
+name = "kpm-support-staging"
 main = "src/index.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
 
 [vars]
-WELCOME_MESSAGE = "Welcome to KPM Private Limited. How can we assist you today?"
+SUPPORT_ENV = "staging"
+ALLOWED_ORIGINS = "https://kpm-support-staging.kpmprivatelimited.workers.dev"
 KPM_AUTH_API_ORIGIN = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "kpm-support"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
-
-# Set the secret separately: wrangler secret put SUPPORT_JWT_SECRET
-# Add exact portal origins to ALLOWED_ORIGINS before deployment.
+database_name = "kpm-support-staging"
+database_id = "82626f94-cbf3-4f87-9831-650605041f0d"

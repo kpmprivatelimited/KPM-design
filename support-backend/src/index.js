@@ -1,15 +1,121 @@
-const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store","access-control-allow-origin":"*","access-control-allow-methods":"GET,POST,PATCH,OPTIONS","access-control-allow-headers":"Authorization,Content-Type"}});
-const uid=()=>crypto.randomUUID();
-const b64=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4)),c=>c.charCodeAt(0));
-async function identify(req,env){const h=req.headers.get("Authorization")||"";if(!h.startsWith("Bearer "))throw Error("Authentication required");const token=h.slice(7);if(env.KPM_AUTH_API_ORIGIN){const origin=env.KPM_AUTH_API_ORIGIN.endsWith("/")?env.KPM_AUTH_API_ORIGIN.slice(0,-1):env.KPM_AUTH_API_ORIGIN;const r=await fetch(origin+"/api/auth/account/me",{headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error"});if(!r.ok)throw Error("KPM account session could not be verified");const data=await r.json(),x=data.user;if(!x?.id||!x?.role)throw Error("KPM account identity is incomplete");const role=x.superAdmin&&x.role==="admin"?"super_admin":x.role;if(!["customer","partner","agent","admin","super_admin"].includes(role))throw Error("Invalid KPM portal role");return{id:String(x.id),role,name:String(x.name||x.username||"KPM user").slice(0,100),email:x.email||null,phone:x.phone||null};}if(!env.SUPPORT_JWT_SECRET)throw Error("Configure KPM_AUTH_API_ORIGIN or SUPPORT_JWT_SECRET");const p=token.split(".");if(p.length!==3)throw Error("Invalid token");const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.SUPPORT_JWT_SECRET),{name:"HMAC",hash:"SHA-256"},false,["verify"]);if(!await crypto.subtle.verify("HMAC",k,b64(p[2]),new TextEncoder().encode(p[0]+"."+p[1])))throw Error("Invalid token");const c=JSON.parse(new TextDecoder().decode(b64(p[1])));if(!c.sub||!c.role||!c.exp||c.exp<=Date.now()/1000)throw Error("Expired token");if(!["customer","partner","agent","admin","super_admin"].includes(c.role))throw Error("Invalid role");return{id:String(c.sub),role:c.role,name:String(c.name||"KPM user").slice(0,100),email:c.email||null,phone:c.phone||null};}
-const staff=u=>["agent","admin","super_admin"].includes(u.role);
-export default {async fetch(req,env){const url=new URL(req.url),p=url.pathname;if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":"*","access-control-allow-methods":"GET,POST,PATCH,OPTIONS","access-control-allow-headers":"Authorization,Content-Type","access-control-max-age":"86400"}});if(p==="/health")return json({service:"kpm-support-api",status:"ok",mode:"foundation"});if(!p.startsWith("/api/support/"))return json({error:"Not found"},404);try{const u=await identify(req,env),db=env.DB;if(!db)return json({error:"D1 binding DB missing"},503);await db.prepare("INSERT INTO support_users(id,portal_role,display_name,email,phone) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET portal_role=excluded.portal_role,display_name=excluded.display_name,email=COALESCE(excluded.email,support_users.email),phone=COALESCE(excluded.phone,support_users.phone)").bind(u.id,u.role,u.name||"KPM user",u.email||null,u.phone||null).run();
-if(p==="/api/support/conversations"&&req.method==="POST"){if(!["customer","partner"].includes(u.role))return json({error:"Portal role not allowed"},403);const b=await req.json(),id=uid();await db.batch([db.prepare("INSERT OR IGNORE INTO support_users(id,portal_role,display_name) VALUES(?,?,?)").bind(u.id,u.role,String(b.displayName||"KPM user").slice(0,100)),db.prepare("INSERT INTO support_conversations(id,created_by,portal_role,subject) VALUES(?,?,?,?)").bind(id,u.id,u.role,String(b.subject||"KPM support enquiry").slice(0,160)),db.prepare("INSERT INTO support_participants(conversation_id,user_id,participant_role) VALUES(?,?,?)").bind(id,u.id,u.role),db.prepare("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type) VALUES(?,?,?,?,?)").bind(uid(),id,u.id,env.WELCOME_MESSAGE||"Welcome to KPM Private Limited. How can we assist you today?","system")]);return json({id,status:"open"},201);}
-if(p==="/api/support/conversations"&&req.method==="GET"){const r=staff(u)?await db.prepare("SELECT c.*,u.display_name AS customer_name FROM support_conversations c LEFT JOIN support_users u ON u.id=c.created_by ORDER BY c.last_message_at DESC LIMIT 100").all():await db.prepare("SELECT c.* FROM support_conversations c JOIN support_participants x ON x.conversation_id=c.id WHERE x.user_id=? ORDER BY c.last_message_at DESC LIMIT 100").bind(u.id).all();return json({conversations:r.results||[]});}
-const m=p.match(/^\/api\/support\/conversations\/([\w-]+)\/messages$/);if(m){const cid=m[1],isPart=await db.prepare("SELECT 1 FROM support_participants WHERE conversation_id=? AND user_id=?").bind(cid,u.id).first();if(!staff(u)&&!isPart)return json({error:"Conversation access denied"},403);if(req.method==="GET"){const r=await db.prepare("SELECT id,conversation_id,sender_id,body,message_type,attachment_name,attachment_type,attachment_size,created_at FROM support_messages WHERE conversation_id=? ORDER BY created_at LIMIT 300").bind(cid).all();return json({messages:r.results||[]});}if(req.method==="POST"){const b=await req.json(),body=String(b.body||"").trim();if(!body||body.length>5000)return json({error:"Message must be 1–5000 characters"},400);const id=uid();await db.batch([db.prepare("INSERT OR IGNORE INTO support_users(id,portal_role,display_name) VALUES(?,?,?)").bind(u.id,u.role,String(b.displayName||"KPM user").slice(0,100)),db.prepare("INSERT INTO support_messages(id,conversation_id,sender_id,body) VALUES(?,?,?,?)").bind(id,cid,u.id,body),db.prepare("UPDATE support_conversations SET last_message_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,status=CASE WHEN status='resolved' THEN 'open' ELSE status END WHERE id=?").bind(cid)]);return json({id,created:true},201);}}
-const a=p.match(/^\/api\/support\/conversations\/([\w-]+)\/assign$/);if(a&&req.method==="PATCH"){if(!staff(u))return json({error:"Staff permission required"},403);const b=await req.json(),to=String(b.assignedTo||""),valid=await db.prepare("SELECT id FROM support_users WHERE id=? AND portal_role IN('agent','admin','super_admin')").bind(to).first();if(!valid)return json({error:"Assignee is not a support agent"},400);await db.prepare("UPDATE support_conversations SET assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(to,a[1]).run();await db.prepare("INSERT INTO support_audit_log(id,actor_id,action,resource_type,resource_id) VALUES(?,?,?,?,?)").bind(uid(),u.id,"conversation.assigned","conversation",a[1]).run();return json({assignedTo:to});}
-const t=p.match(/^\/api\/support\/conversations\/([\w-]+)\/ticket$/);if(t&&req.method==="POST"){if(!staff(u))return json({error:"Staff permission required"},403);const c=await db.prepare("SELECT * FROM support_conversations WHERE id=?").bind(t[1]).first();if(!c)return json({error:"Conversation not found"},404);await db.prepare("INSERT OR IGNORE INTO support_tickets(id,conversation_id,created_by,assigned_to,subject) VALUES(?,?,?,?,?)").bind(uid(),c.id,u.id,c.assigned_to,c.subject).run();return json({ticket:await db.prepare("SELECT * FROM support_tickets WHERE conversation_id=?").bind(c.id).first()},201);}
-if(p==="/api/support/calls"&&req.method==="POST"){const b=await req.json();if(!b.conversationId&&!b.calleeId)return json({error:"conversationId or calleeId required"},400);const id=uid();await db.prepare("INSERT INTO support_calls(id,conversation_id,caller_id,callee_id,call_type) VALUES(?,?,?,?,?)").bind(id,b.conversationId||null,u.id,b.calleeId||null,b.type==="video"?"video":"voice").run();return json({id,status:"ringing",type:b.type==="video"?"video":"voice",signallingPath:"/api/support/calls/"+id+"/signal"},201);}
-const c=p.match(/^\/api\/support\/calls\/([\w-]+)\/recording-consent$/);if(c&&req.method==="POST"){const b=await req.json(),call=await db.prepare("SELECT * FROM support_calls WHERE id=?").bind(c[1]).first();if(!call||(!staff(u)&&call.caller_id!==u.id&&call.callee_id!==u.id))return json({error:"Call access denied"},403);const field=u.id===call.caller_id?"recording_consent_caller":"recording_consent_callee";if(b.consent!==true){await db.prepare("UPDATE support_calls SET recording_status='rejected' WHERE id=?").bind(c[1]).run();return json({recordingStatus:"rejected",recordingAvailable:false});}await db.prepare("UPDATE support_calls SET "+field+"=1,recording_status=CASE WHEN recording_consent_caller=1 AND recording_consent_callee=1 THEN 'consented' ELSE 'consent_pending' END WHERE id=?").bind(c[1]).run();return json({recordingStatus:"consent_pending_or_complete",recordingAvailable:false,note:"Consent captured; server-side recording service is not configured."});}
-return json({error:"Not found"},404);
-}catch(e){return json({error:e.message||"Request failed"},e.message==="Authentication required"?401:400);}}};
+const id = () => crypto.randomUUID();
+const json = (data,status=200) => Response.json(data,{status,headers:{"Cache-Control":"no-store","Vary":"Origin"}});
+const fail = (status,error) => json({error},status);
+const denied = () => fail(403,"Access denied");
+const welcome = "Welcome to KPM Private Limited. How can we assist you today?";
+
+async function handle(req,env) {
+  const path = new URL(req.url).pathname;
+  const method = req.method;
+  if(path==="/health") return json({service:"kpm-support",mode:"staging"});
+  const origin = env.KPM_AUTH_API_ORIGIN;
+  if(!env.DB || !origin || new URL(origin).origin!==origin || !origin.startsWith("https://") ||
+     (origin.includes("preview") && env.SUPPORT_ENV!=="staging")) return fail(503,"Support unavailable");
+  const authorization = req.headers.get("Authorization")||"";
+  if(!/^Bearer [a-f0-9]{64}$/.test(authorization)) return fail(401,"Sign in required");
+  const auth = await fetch(origin+"/api/auth/account/me",{
+    headers:{authorization,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)
+  });
+  if(!auth.ok) return fail(auth.status>=500?503:401,"Session unavailable");
+  const {user} = await auth.json();
+  if(!user?.id || !["customer","partner","admin"].includes(user.role)) return denied();
+  const uid = String(user.id);
+  const admin = user.role==="admin";
+  const root = admin && user.superAdmin===true;
+  const role = root?"super_admin":user.role;
+  const db = env.DB;
+  const sql = (s,...args) => args.length?db.prepare(s).bind(...args):db.prepare(s);
+  await sql("INSERT INTO support_users(id,portal_role,display_name) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET portal_role=excluded.portal_role,display_name=excluded.display_name",uid,role,String(user.name||user.username||role).slice(0,100)).run();
+  const access = path==="/api/support/access";
+  if(access && !root) return denied();
+  if(admin && !root && !await sql("SELECT 1 FROM support_access WHERE user_id=? AND enabled=1",uid).first()) return denied();
+  let b={};
+  if(["POST","PATCH"].includes(method)){
+    if(!req.headers.get("content-type")?.startsWith("application/json")) return fail(415,"JSON required");
+    const raw=await req.text();
+    if(raw.length>32000) return fail(413,"Payload too large");
+    try{b=JSON.parse(raw)}catch{return fail(400,"Invalid JSON")}
+    if(!b || typeof b!=="object" || Array.isArray(b)) return fail(400,"Invalid request");
+  }
+  const audit=(action,type,target,details)=>sql("INSERT INTO support_audit_log(id,actor_id,action,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,?)",id(),uid,action,type,target,JSON.stringify(details));
+  if(access && method==="GET") return json({users:(await sql("SELECT u.id,u.display_name,COALESCE(a.enabled,0) enabled FROM support_users u LEFT JOIN support_access a ON u.id=a.user_id WHERE u.portal_role='admin' ORDER BY u.display_name").all()).results});
+  if(access && method==="PATCH"){
+    if(typeof b.enabled!=="boolean" || typeof b.userId!=="string" || !await sql("SELECT 1 FROM support_users WHERE id=? AND portal_role='admin'",b.userId).first()) return fail(400,"Invalid administrator");
+    await db.batch([sql("INSERT INTO support_access VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled",b.userId,Number(b.enabled)),audit("support.access","admin",b.userId,{enabled:b.enabled})]);
+    return json({enabled:b.enabled});
+  }
+  const base="/api/support/conversations";
+  if(path===base && method==="POST"){
+    if(admin) return denied();
+    const cid=id();
+    await db.batch([
+      sql("INSERT INTO support_conversations(id,created_by,portal_role,subject) VALUES(?,?,?,?)",cid,uid,role,String(b.subject||"Live support request").slice(0,160)),
+      sql("INSERT INTO support_participants VALUES(?,?,?,CURRENT_TIMESTAMP)",cid,uid,role),
+      sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type) VALUES(?,?,?,?,'system')",id(),cid,uid,env.WELCOME_MESSAGE||welcome)
+    ]);
+    return json({id:cid},201);
+  }
+  const scope=root?"1":admin?"(c.assigned_to IS NULL OR c.assigned_to=?1)":"(c.created_by=?1 AND c.portal_role=?2)";
+  const args=root?[]:admin?[uid]:[uid,role];
+  if(path===base && method==="GET"){
+    const result=await sql(`SELECT c.*,u.display_name AS customer_name,
+      (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id AND m.sender_id<>?
+       AND m.rowid>COALESCE((SELECT last_seq FROM support_reads WHERE user_id=? AND conversation_id=c.id),0)) unread
+      FROM support_conversations c JOIN support_users u ON u.id=c.created_by
+      WHERE ${scope.replace(/\?\d/g,"?")} ORDER BY c.last_message_at DESC,c.rowid DESC LIMIT 100`,uid,uid,...args).all();
+    return json({conversations:result.results});
+  }
+  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read)$/);
+  if(!match) return fail(404,"Not found");
+  const [,cid,action]=match;
+  const conv=await sql("SELECT c.* FROM support_conversations c WHERE "+scope+" AND c.id=?",...args,cid).first();
+  if(!conv) return denied();
+  if(action==="messages" && method==="GET"){
+    const result=await sql("SELECT * FROM (SELECT rowid seq,id,sender_id,body,message_type,created_at FROM support_messages WHERE conversation_id=? ORDER BY rowid DESC LIMIT 300) ORDER BY seq",cid).all();
+    return json({messages:result.results});
+  }
+  if(action==="read" && method==="POST" && Number.isSafeInteger(b.seq)){
+    await sql("INSERT INTO support_reads SELECT ?,?,rowid FROM support_messages WHERE conversation_id=? AND rowid=? ON CONFLICT(user_id,conversation_id) DO UPDATE SET last_seq=MAX(last_seq,excluded.last_seq)",uid,cid,cid,b.seq).run();
+    return json({ok:true});
+  }
+  if(action==="messages" && method==="POST"){
+    const body=typeof b.body==="string"?b.body.trim():"";
+    if(!body || body.length>5000) return fail(400,"Enter 1–5000 characters");
+    const mid=id();
+    await db.batch([
+      sql("INSERT INTO support_messages(id,conversation_id,sender_id,body) VALUES(?,?,?,?)",mid,cid,uid,body),
+      sql("UPDATE support_conversations SET last_message_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,status='open' WHERE id=?",cid)
+    ]);
+    return json({id:mid},201);
+  }
+  if(!admin) return denied();
+  if(action==="assign" && method==="PATCH"){
+    const to=b.assignedTo||uid;
+    if(!root && to!==uid) return denied();
+    if(!await sql("SELECT 1 FROM support_users u LEFT JOIN support_access a ON u.id=a.user_id WHERE u.id=? AND (u.portal_role='super_admin' OR (u.portal_role='admin' AND a.enabled=1))",to).first()) return denied();
+    const result=await sql("UPDATE support_conversations SET assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND (?=1 OR assigned_to IS NULL OR assigned_to=?)",to,cid,Number(root),uid).run();
+    if(!result.meta.changes) return denied();
+    await audit("conversation.assigned","conversation",cid,{to}).run();
+    return json({assignedTo:to});
+  }
+  if(action==="ticket" && method==="POST"){
+    await sql("INSERT OR IGNORE INTO support_tickets(id,conversation_id,created_by,assigned_to,subject) VALUES(?,?,?,?,?)",id(),cid,uid,conv.assigned_to,conv.subject).run();
+    return json({ticket:await sql("SELECT * FROM support_tickets WHERE conversation_id=?",cid).first()});
+  }
+  return fail(405,"Method unavailable");
+}
+
+export default {async fetch(req,env){
+  const origin=req.headers.get("Origin");
+  if(origin && (!origin.startsWith("https://") || !(env.ALLOWED_ORIGINS||"").split(",").map(s=>s.trim()).includes(origin))) return denied();
+  let response;
+  try{response=req.method==="OPTIONS"?new Response(null,{status:204}):await handle(req,env)}
+  catch{response=fail(503,"Support unavailable")}
+  if(origin){
+    response.headers.set("Vary","Origin");
+    response.headers.set("Access-Control-Allow-Origin",origin);
+    response.headers.set("Access-Control-Allow-Headers","Authorization, Content-Type");
+    response.headers.set("Access-Control-Allow-Methods","GET, POST, PATCH, OPTIONS");
+  }
+  return response;
+}};

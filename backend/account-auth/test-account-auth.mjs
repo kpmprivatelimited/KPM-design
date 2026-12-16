@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {handleAccount} from './account-auth.js';
+const sqlite=new DatabaseSync(':memory:');
+sqlite.exec(`PRAGMA foreign_keys=ON;
+CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT UNIQUE,phone TEXT UNIQUE,password_hash TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending');
+CREATE TABLE roles(id INTEGER PRIMARY KEY,code TEXT UNIQUE);
+INSERT INTO roles VALUES (1,'customer'),(2,'partner'),(3,'admin');
+CREATE TABLE user_roles(user_id TEXT REFERENCES users(id),role_id INTEGER REFERENCES roles(id),PRIMARY KEY(user_id,role_id));
+CREATE TABLE partner_profiles(id TEXT PRIMARY KEY,user_id TEXT UNIQUE REFERENCES users(id),legal_name TEXT,display_name TEXT,approval_status TEXT,reviewed_by TEXT,reviewed_at TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE auth_email_quota(id TEXT PRIMARY KEY,created_at INTEGER);
+CREATE TABLE auth_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),created_at INTEGER,expires_at INTEGER,revoked_at INTEGER);
+CREATE TABLE commerce_staff_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),role TEXT,mfa_verified_at INTEGER,expires_at INTEGER,revoked_at INTEGER);
+CREATE TABLE staff_credentials(user_id TEXT PRIMARY KEY,seed_cipher TEXT,last_step INTEGER);
+INSERT INTO users VALUES('test-admin','admin@example.test',NULL,'legacy','active');
+INSERT INTO user_roles VALUES('test-admin',3);
+INSERT INTO staff_credentials VALUES('test-admin','test-seed',-1);
+`);
+sqlite.exec(readFileSync(new URL('./account-auth.sql',import.meta.url),'utf8'));
+class Stmt{
+ constructor(q,args=[]){this.q=q;this.args=args;}
+ bind(...args){return new Stmt(this.q,args)}
+ async first(){return sqlite.prepare(this.q).get(...this.args)||null}
+ async all(){return {results:sqlite.prepare(this.q).all(...this.args)}}
+ async run(){return {success:true,meta:sqlite.prepare(this.q).run(...this.args)}}
+}
+const DB={prepare:q=>new Stmt(q),batch:async list=>{
+ sqlite.exec('BEGIN');try{const out=[];for(const s of list){if(/RETURNING/i.test(s.q))out.push(await s.all());else out.push(await s.run());}sqlite.exec('COMMIT');return out;}catch(e){sqlite.exec('ROLLBACK');throw e;}
+}};
+const env={DB,AUTH_ENABLED:'true',STAFF_AUTH_ENABLED:'true'};
+let lastCode, lastEmail, deliveryOK=true;
+const helpers={configuration:()=>({provider:'brevo',secret:'test-only-secret-abcdefghijklmnopqrstuvwxyz'}),body:req=>req.json(),deliver:async(cfg,channel,email,code)=>{lastCode=code;lastEmail=email;return {ok:deliveryOK,status:deliveryOK?201:503}},recordDeliveryFailure:async()=>{},bearer:r=>r.headers.get('authorization')?.slice(7),openSeed:async()=>new Uint8Array(20),totp:async()=> '123456'};
+let ip=1,ok=0;
+const password='Test-only-strong-password-27';
+async function req(path,body,method='POST',token){const r=await handleAccount(new Request('https://test.example/api/auth/account/'+path,{method,headers:{'CF-Connecting-IP':'192.0.2.'+ip,'Content-Type':'application/json',...(token?{authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{},helpers);return {status:r.status,data:await r.json()}}
+function expect(r,status){assert.equal(r.status,status,JSON.stringify(r));ok++}
+const signup={role:'customer',username:'sampleuser',email:'customer@example.test',name:'Sample Customer',password};
+let r=await req('signup/request',signup);expect(r,202);assert.equal(lastEmail,signup.email);
+const challengeId=r.data.challengeId,code=lastCode;
+expect(await req('signup/verify',{challengeId,code:code==='000000'?'000001':'000000'}),401);
+expect(await req('signup/verify',{challengeId,code}),201);
+expect(await req('signup/verify',{challengeId,code}),401);
+assert.equal(sqlite.prepare('SELECT count(*) count FROM account_credentials').get().count,1);
+assert.ok(!sqlite.prepare('SELECT password_hash FROM account_credentials').get().password_hash.includes(password));
+expect(await req('login/request',{role:'customer',username:signup.username,password:'Wrong-password-123'}),401);
+r=await req('login/request',{role:'customer',username:signup.username,password});expect(r,202);
+let login=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(login,200);assert.equal(login.data.user.role,'customer');
+expect(await req('me',undefined,'GET',login.data.token),200);
+expect(await req('partners',undefined,'GET',login.data.token),403);
+expect(await req('logout',{},'POST',login.data.token),200);
+expect(await req('me',undefined,'GET',login.data.token),401);
+expect(await req('signup/request',{...signup,role:'admin',username:'publicadmin'}),403);
+ip++;
+const partner={role:'partner',username:'partneruser',email:'partner@example.test',name:'Sample Partner',password};
+r=await req('signup/request',partner);expect(r,202);expect(await req('signup/verify',{challengeId:r.data.challengeId,code:lastCode}),201);
+expect(await req('login/request',{role:'partner',username:partner.username,password}),403);
+const admin={role:'admin',username:'kpmadmin',email:'admin@example.test',name:'Admin',password};
+r=await req('setup/request',admin);expect(r,202);
+expect(await req('setup/verify',{challengeId:r.data.challengeId,code:lastCode,authenticatorCode:'000000'}),401);
+expect(await req('setup/verify',{challengeId:r.data.challengeId,code:lastCode,authenticatorCode:'123456'}),201);
+r=await req('login/request',{role:'admin',username:admin.username,password});expect(r,202);
+const adminLogin=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(adminLogin,200);
+r=await req('partners',undefined,'GET',adminLogin.data.token);expect(r,200);assert.equal(r.data.data.length,1);
+expect(await req('partners/'+r.data.data[0].id,{decision:'approved'},'PATCH',adminLogin.data.token),200);
+r=await req('login/request',{role:'partner',username:partner.username,password});expect(r,202);
+const partnerLogin=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(partnerLogin,200);
+expect(await req('partners',undefined,'GET',partnerLogin.data.token),403);
+ip++;
+// Clear simulated rate rows to start an independent reset scenario.
+sqlite.exec('DELETE FROM account_rate');
+r=await req('login/request',{role:'customer',username:signup.username,password});expect(r,202);
+login=await req('login/verify',{challengeId:r.data.challengeId,code:lastCode});expect(login,200);
+const newPassword='New-test-password-only-88';
+r=await req('reset/request',{role:'customer',username:signup.username,email:signup.email,password:newPassword});expect(r,202);
+expect(await req('reset/verify',{challengeId:r.data.challengeId,code:lastCode}),200);
+expect(await req('me',undefined,'GET',login.data.token),401);
+expect(await req('login/request',{role:'customer',username:signup.username,password}),401);
+r=await req('login/request',{role:'customer',username:signup.username,password:newPassword});expect(r,202);
+sqlite.prepare('UPDATE account_challenges SET expires_at=0 WHERE id=?').run(r.data.challengeId);
+expect(await req('login/verify',{challengeId:r.data.challengeId,code:lastCode}),401);
+sqlite.exec('DELETE FROM account_rate');
+deliveryOK=false;
+expect(await req('login/request',{role:'customer',username:signup.username,password:newPassword}),503);
+console.log(ok+' authentication assertions passed: signup, OTP replay, role isolation, partner approval, staff enrollment, login, logout, reset, expiry, and provider failure.');

@@ -21,3 +21,4 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright
       - run: npx playwright install --with-deps chromium
       - run: node support-backend/browser-test.cjs
+      - run: node support-backend/voice-test.mjs

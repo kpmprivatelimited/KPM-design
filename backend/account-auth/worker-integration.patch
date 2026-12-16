@@ -1,0 +1,33 @@
+--- a/auth.js
++++ b/auth.js
+@@ -1,3 +1,4 @@
++import { handleAccount, purgeAccounts } from "./account-auth.js";
+ const encoder = new TextEncoder();
+ const OTP_LIFETIME = 300, SESSION_LIFETIME = 12 * 3600, RATE_WINDOW = 900;
+ const OPTIONAL_LOCAL_PASSWORD_MARKER = "otp-only:no-local-password";
+@@ -187,7 +188,8 @@
+  if(!created?.[0]?.success||!created?.[1]?.success)throw new Error("Unable to register.");
+  return env.DB.prepare(`SELECT u.id,u.email,u.phone FROM users u WHERE u.${field}=? AND u.status='active'
+    AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code='customer')
+-   AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code<>'customer')`).bind(destination).first();
++   AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code<>'customer')
++   AND NOT EXISTS(SELECT 1 FROM account_credentials ac WHERE ac.user_id=u.id)`).bind(destination).first();
+ }
+ async function verify(request,env,cfg,headers) {
+  const data=await body(request),id=data?.challengeId,code=data?.code;
+@@ -223,6 +225,7 @@
+ }
+ export async function handleAuth(request,env,headers) {
+  const path=new URL(request.url).pathname;
++ if(path.startsWith("/api/auth/account/"))return handleAccount(request,env,headers,{configuration,body,bearer,deliver,recordDeliveryFailure,openSeed,totp});
+  const handlers={"POST /api/auth/otp/request":start,"POST /api/auth/otp/verify":verify,"GET /api/auth/me":me,"POST /api/auth/logout":logout};
+  const handler=handlers[request.method+" "+path];
+  if(!handler && !path.startsWith("/api/auth/staff/"))return response({error:"NOT_FOUND"},404,headers);
+@@ -244,6 +247,7 @@
+ // for the entire window; do not retain OTP destinations indefinitely.
+ export async function purgeExpiredAuth(env) {
+  if(!env.DB)return;
++ await purgeAccounts(env);
+  const time=nowSeconds();
+  await env.DB.batch([
+   env.DB.prepare("DELETE FROM auth_challenges WHERE created_at<=?").bind(time-RATE_WINDOW),

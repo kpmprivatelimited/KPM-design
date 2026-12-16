@@ -18,3 +18,6 @@ jobs:
           node-version: "24"
       - run: node --check assets/kpm-support.js
       - run: node support-backend/test.mjs
+      - run: npm install --no-save --no-package-lock playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node support-backend/browser-test.cjs

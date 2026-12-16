@@ -29,10 +29,15 @@ await page.route(accountPrefix + "**", async route => {
     }
     return json(400,{});
   }
+  if(path==="tfa")return json(200,{enabled:pendingRole==="partner"});
   if(path==="login/request"){
     const body=req.postDataJSON();
     if(body.password!=="Test-only-password-123")return json(401,{error:"INVALID_DETAILS"});
     pendingRole=body.role;
+    if(pendingRole==="customer"){
+      const token="c".repeat(64),user={id:"test-user",role:pendingRole,username:"test-customer"};
+      sessions.set(token,user);return json(200,{token,expiresInSeconds:3600,user});
+    }
     return json(202,{challengeId:"00000000-0000-4000-8000-000000000001",expiresInSeconds:300});
   }
   if(path==="login/verify"){
@@ -53,17 +58,24 @@ async function signIn(role){
   if(!await page.locator("#kpm-login-gate").innerText().then(t=>t.includes(role.toUpperCase()+" PORTAL")))throw new Error("Unexpected login portal role");
   await page.locator("#kpm-username").fill("test-"+role);
   await page.locator("#kpm-password").fill("Incorrect-password-123");
-  await page.getByRole("button",{name:"Send OTP",exact:true}).click();
+  await page.getByRole("button",{name:role==="admin"?"Send OTP":"Log in",exact:true}).click();
   await page.getByText("Incorrect details or verification code.",{exact:false}).waitFor();
   await page.locator("#kpm-password").fill("Test-only-password-123");
-  await page.getByRole("button",{name:"Send OTP",exact:true}).click();
+  await page.getByRole("button",{name:role==="admin"?"Send OTP":"Log in",exact:true}).click();
+  if(role!=="customer"){
   await page.locator("#kpm-otp").waitFor({state:"visible"});
   await page.locator("#kpm-otp").fill("111111");
   await page.getByRole("button",{name:"Login",exact:true}).click();
   await page.getByText("Incorrect details or verification code.",{exact:false}).waitFor();
   await page.locator("#kpm-otp").fill("123456");
   await page.getByRole("button",{name:"Login",exact:true}).click();
+  }
   await page.locator("#kpm-login-gate").waitFor({state:"detached"});
+  if(role!=="admin"){
+    await page.getByRole("button",{name:"Security",exact:true}).click();
+    await page.getByText(role==="customer"?"Email 2FA is off.":"Email 2FA is on.",{exact:true}).waitFor({timeout:5000});
+    await page.locator("#kpm-security-dialog .kpm-login-secondary").click();
+  }else if(await page.locator("#kpm-security").count())throw Error("Admin security must remain mandatory");
   await page.getByRole("button",{name:"Logout",exact:true}).waitFor();
 }
 
@@ -97,6 +109,8 @@ try {
   await page.goto(base + "/admin/#whatsapp", { waitUntil: "domcontentloaded" });
   await page.locator("#tab-whatsapp.active").waitFor({ state: "attached" });
 
+  await page.goto(base+"/customer/",{waitUntil:"domcontentloaded"});
+  await signIn("customer");
   // Exercise the existing partner/admin navigation, not just their page loads.
   await page.goto(base + "/partner/", { waitUntil: "domcontentloaded" });
   await signIn("partner");

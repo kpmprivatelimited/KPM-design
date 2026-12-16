@@ -146,7 +146,15 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     box.replaceChildren(list);
     box.hidden=false;
     messages.replaceChildren();
-    input.disabled=true;
+    input.disabled=false;
+    input.placeholder=staff?'Draft a reply…':'Write your message…';
+    const drafts=new Map();
+    function selectThread(next,carry=false){
+      if(next===state.cid)return;
+      drafts.set(state.cid,input.value);
+      state.cid=next;
+      if(!carry)input.value=drafts.get(next)||'';
+    }
     const thread=()=> 'conversations/'+state.cid+'/';
     function button(label,fn){
       const el=document.createElement('button');
@@ -273,8 +281,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           const result=await api('incoming');
           if(!call && result.call?.callee_id===user.id && result.call.status==='ringing'){
             call=result.call;
-            if(state.cid!==call.conversation_id)input.value='';
-            state.cid=call.conversation_id;
+            selectThread(call.conversation_id);
             if(workspace&&!document.getElementById('tab-support').classList.contains('active'))document.querySelector('[data-tab="support"]')?.click();
             show(true);
             controls();
@@ -320,16 +327,20 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(call&&!conversations.some(c=>c.id===state.cid))cleanup();
       list.replaceChildren(...conversations.map(c=>new Option(
         (staff?c.customer_name+' · ':'')+c.subject+' · '+c.created_at+(c.unread?' ('+c.unread+')':''),c.id)));
-      if(!conversations.some(c=>c.id===state.cid))state.cid=conversations[0]?.id;
+      if(!conversations.some(c=>c.id===state.cid)){
+        if(staff&&input.value&&!state.cid&&conversations.length){
+          list.prepend(new Option('Select a conversation',''));
+        }else selectThread(conversations[0]?.id||null,!state.cid);
+      }
       list.value=state.cid||'';
       const selected=conversations.find(c=>c.id===state.cid);
       state.assigned=!!selected?.assigned_to&&(!staff||selected.assigned_to===user.id);
       controls();
       status.textContent=call?(call.pc?.connectionState==='connected'?'Voice connected':call.caller_id===user.id?'Calling…':'Incoming call'):state.assigned?'Agent assigned':staff?'Support inbox':'KPM Care';
-      input.disabled=staff&&!state.cid;
+      input.placeholder=staff&&!state.cid?'Draft a reply…':'Write your message…';
       if(!state.cid){
         messages.replaceChildren();
-        note.textContent=staff?'No support requests':'Send a message to start a conversation.';
+        note.textContent=staff?(conversations.length?'Select a conversation before sending.':'No requests yet. You can draft a reply.'):'Send a message to start a conversation.';
         return;
       }
       const path=thread();
@@ -344,11 +355,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         state.read=seq;
       }
     }
-    list.onchange=()=>{state.cid=list.value;input.value='';refresh().catch(report)};
+    list.onchange=()=>{selectThread(list.value||null,!state.cid);refresh().catch(report)};
     if(!staff)button('New request',async()=>{
       if(call)return;
-      state.cid=(await api('conversations','POST',{})).id;
-      input.value='';
+      selectThread((await api('conversations','POST',{})).id,true);
+      input.focus();
       await refresh();
     });
     else {
@@ -376,13 +387,19 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     state.send=async()=>{
       const body=input.value.trim();
-      if(!body||state.sending||(!state.cid&&staff))return;
+      if(!body||state.sending)return;
+      if(!state.cid&&staff){note.textContent='Select a customer or partner conversation to send this reply.';return}
       state.sending=true;
       try{
-        if(!state.cid)state.cid=(await api('conversations','POST',{})).id;
+        if(!state.cid){
+          const created=await api('conversations','POST',{});
+          if(!current()||state.cid)return;
+          selectThread(created.id,true);
+        }
         const cid=state.cid;
         await api(thread()+'messages','POST',{body});
         if(current()&&state.cid===cid&&input.value.trim()===body)input.value='';
+        if(drafts.get(cid)?.trim()===body)drafts.delete(cid);
         await refresh();
       }catch(e){report(e)}finally{state.sending=false}
     };

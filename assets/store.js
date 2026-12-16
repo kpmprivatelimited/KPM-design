@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const products = [...document.querySelectorAll('.product')];
+  const apiRoot='https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api';
   const searchForm = document.getElementById('search');
   const searchInput = document.getElementById('q');
   const cartCount = document.getElementById('cart-count');
@@ -15,7 +15,7 @@
   let activeCategory = 'all';
 
   const money = value => new Intl.NumberFormat('en-IN', {
-    style: 'currency', currency: 'INR', maximumFractionDigits: 0
+    style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2
   }).format(value);
 
   function toast(message) {
@@ -26,17 +26,52 @@
     toastTimer = window.setTimeout(() => toastNode.classList.remove('show'), 2400);
   }
 
-  function productInfo(card, index) {
-    const title = card.querySelector('h3')?.textContent.trim() || 'Marketplace product';
-    const priceText = card.querySelector('.product-body strong')?.textContent || '';
-    const price = Number(priceText.replace(/[^0-9.]/g, '')) || 0;
-    const seller = card.querySelector('.product-body > small')?.textContent.trim() || 'KPM Marketplace';
-    return { id: 'kpm-' + index, title, price, seller, card };
+  const catalogue=[];
+  async function loadProducts(){
+    const grid=document.querySelector('.product-grid');
+    if(!grid)return;
+    try{
+      const categories=new Map(),items=[];
+      for(let page=1;;page++){
+        const r=await fetch(apiRoot+'/products?limit=100&page='+page,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+        if(!r.ok)throw Error();
+        const {data}=await r.json();
+        for(const product of data){
+          if(product.category)categories.set(product.category.id,product.category.name);
+          for(const variant of product.variants){
+            const attr=variant.attributes||{},price=variant.priceMinor/100;
+            const card=document.createElement('article');card.className='product';
+            card.dataset.category=product.category?.id||'other';card.dataset.sourceIndex=String(items.length);
+            const seller=product.ownershipType==='kpm'?'KPM':'Marketplace partner';
+            const art=document.createElement('div');art.className='product-art art-coconut';
+            const photos=Array.from({length:Math.min(6,Number(attr.photos)||0)},(_,i)=>apiRoot+'/commerce/photos/'+encodeURIComponent(product.id)+'/'+i);
+            if(photos.length){const img=new Image();img.className='product-photo';img.alt=product.name;img.loading='lazy';img.src=photos[0];art.append(img);}
+            else art.textContent=product.category?.name||seller;
+            const body=document.createElement('div');body.className='product-body';
+            const title=product.name+(attr.unit?' · '+attr.unit:'');
+            function tag(name,value,style=''){const el=document.createElement(name);el.textContent=value;el.className=style;body.append(el);return el;}
+            tag('small',[seller,attr.brand,product.category?.name].filter(Boolean).join(' · '));tag('h3',title);
+            tag('p',variant.stockQuantity>0?'In stock':'Out of stock','rating');
+            tag('strong',money(price));const btn=tag('button',variant.stockQuantity>0?'Add to bag +':'Out of stock','add');
+            btn.type='button';btn.disabled=variant.stockQuantity<1;
+            card.append(art,body);
+            items.push({id:variant.id,title,price,seller,card,photos,description:product.description,stock:variant.stockQuantity,unit:attr.unit});
+          }
+        }
+        if(data.length<100)break;
+      }
+      for(const [id,name] of categories){
+        const b=document.createElement('button');b.type='button';b.dataset.category=id;b.className='product-filter';b.textContent=name;b.setAttribute('aria-pressed','false');
+        document.querySelector('.product-filters')?.append(b);
+      }
+      catalogue.push(...items);grid.replaceChildren(...items.map(x=>x.card));
+      catalogue.forEach(bindProduct);filterProducts(searchInput?.value||'');
+    }catch{
+      const count=document.getElementById('product-count');if(count)count.textContent='Products could not load. Refresh to retry.';
+    }
   }
-
-  const catalogue = products.map(productInfo);
   function showProductDetails(item) {
-    const description = 'Product information and availability will be confirmed by the marketplace seller.';
+    const description = item.description || 'Product information and availability will be confirmed by the marketplace seller.';
     const overlay = document.createElement('div');
     overlay.className = 'detail-overlay';
     overlay.addEventListener('click', event => { if (event.target === overlay) overlay.remove(); });
@@ -50,7 +85,12 @@
     close.setAttribute('aria-label', 'Close product details');
     close.addEventListener('click', () => overlay.remove());
     const media = document.createElement('div'); media.className = 'detail-media';
-    media.textContent = '✳';
+    media.textContent = item.seller;
+    if(item.photos.length){
+      const img=new Image();img.src=item.photos[0];img.alt=item.title;img.style.cssText='width:100%;max-height:320px;object-fit:contain';
+      media.replaceChildren(img);
+      if(item.photos.length>1){let i=0;const next=document.createElement('button');next.type='button';next.textContent='Next photo';next.onclick=()=>{i=(i+1)%item.photos.length;img.src=item.photos[i]};media.append(next);}
+    }
     const body = document.createElement('div'); body.className = 'detail-content';
     const tag = document.createElement('p'); tag.className = 'eyebrow'; tag.textContent = item.seller;
     const title = document.createElement('h2'); title.id = 'detail-title'; title.textContent = item.title;
@@ -59,7 +99,7 @@
     const rating = document.createElement('p'); rating.className = 'rating'; rating.textContent = item.card.querySelector('.rating')?.textContent || 'Customer rating not available';
     const variantLabel = document.createElement('label'); variantLabel.className = 'detail-label'; variantLabel.textContent = 'Pack / option';
     const variant = document.createElement('select'); variant.className = 'detail-select';
-    const variants = ['Standard option'];
+    const variants = [item.unit||'Standard option'];
     variants.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value; variant.append(option); });
     const quantityLabel = document.createElement('label'); quantityLabel.className = 'detail-label'; quantityLabel.textContent = 'Quantity';
     const quantity = document.createElement('div'); quantity.className = 'detail-quantity';
@@ -80,6 +120,7 @@
     updateQuantity(selectedQuantity);
     const delivery = document.createElement('p'); delivery.className = 'detail-delivery'; delivery.textContent = 'Delivery estimate and serviceability will be shown after your delivery PIN code is connected.';
     const add = document.createElement('button'); add.type = 'button'; add.className = 'button detail-add'; add.textContent = 'Add to bag';
+    if(item.stock<1){add.disabled=true;add.textContent="Out of stock";}
     add.addEventListener('click', () => {
       const existing = cart.get(item.id);
       if (existing) existing.qty += selectedQuantity;
@@ -113,7 +154,7 @@
     if (empty) {
       empty.hidden = visible > 0;
       if (activeCategory !== 'all' && !term) {
-        const selected = document.querySelector('.product-filter[data-category="' + activeCategory + '"]');
+        const selected = [...document.querySelectorAll('.product-filter')].find(b=>b.dataset.category===activeCategory);
         const categoryName = selected?.textContent.trim() || activeCategory;
         empty.textContent = 'No published products are available in ' + categoryName + ' yet. Check back as KPM and its partners add listings.';
       } else {
@@ -161,7 +202,7 @@
     if (cart.size === 0) {
       const empty = document.createElement('p');
       empty.className = 'cart-empty';
-      empty.textContent = 'Your bag is empty. Add a product from the sample catalogue to get started.';
+      empty.textContent = 'Your bag is empty. Add a product from the catalogue to get started.';
       items.append(empty);
     } else {
       cart.forEach(item => {
@@ -263,7 +304,7 @@
     renderCart();
   }
 
-  catalogue.forEach(item => {
+  function bindProduct(item) {
     const detailsButton = document.createElement('button');
     detailsButton.type = 'button';
     detailsButton.className = 'product-details-link';
@@ -278,7 +319,8 @@
       renderCart();
       toast('Added to your preview bag');
     });
-  });
+  }
+  loadProducts();
 
   searchForm?.addEventListener('submit', event => {
     event.preventDefault();
@@ -303,8 +345,8 @@
   });
 
 
-  document.querySelectorAll('.product-filter').forEach(button => {
-    button.addEventListener('click', () => {
+  document.querySelector('.product-filters')?.addEventListener('click', event => {
+      const button=event.target.closest('.product-filter');if(!button)return;
       activeCategory = button.dataset.category || 'all';
       document.querySelectorAll('.product-filter').forEach(option => {
         const selected = option === button;
@@ -313,8 +355,6 @@
       });
       filterProducts(searchInput?.value || '');
     });
-  });
-
   document.querySelectorAll('.category-button').forEach(button => {
     button.addEventListener('click', () => {
       activeCategory = button.dataset.category || 'all';

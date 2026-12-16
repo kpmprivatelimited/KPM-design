@@ -14,6 +14,20 @@ const errors = [];
 // Test-only API interception: no live account, password or email is used.
 const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
 const sessions = new Map();
+const apiBase=accountPrefix.split('/auth/')[0];
+let groups=[],listings=[];
+await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':base},json:{data:[{id:'one',name:'Fresh Coconut',ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
+await page.route(apiBase+'/commerce/catalogue**',route=>{
+ const req=route.request(),method=req.method(),path=new URL(req.url()).pathname;
+ const headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'content-type,authorization'};
+ if(method==='OPTIONS')return route.fulfill({status:204,headers});
+ if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
+ if(method==='POST'&&path.endsWith('/categories'))groups.push({name:req.postDataJSON().name,id:'group',active:1,used:0});
+ if(method==='POST'&&path.endsWith('/products'))listings.push({...req.postDataJSON(),id:'item'});
+ if(method==='PATCH')listings[0].status=req.postDataJSON().active?'published':'archived';
+ if(method==='DELETE')listings=[];
+ return route.fulfill({headers,json:{products:listings,categories:groups}});
+});
 const admins=[{id:"root",username:"kpm",name:"KPM",email:"owner@example.test",status:"active",self:true,superAdmin:true}];
 let pendingRole = null,pendingUsername=null;
 const mockCustomer={id:'22222222-2222-4222-8222-222222222222',name:'Registered Test Customer',username:'real-test-user',email:'customer@example.test',phone:null,status:'active',created_at:'2026-12-01 12:00:00',orders:2,cancelled:1,last_login:1797336000};
@@ -139,7 +153,8 @@ try {
   await page.goto(base + "/", { waitUntil: "domcontentloaded" });
   if (await page.locator("#bogo").count() !== 0) throw new Error("Removed BOGO campaign section is still visible.");
   if (await page.locator(".category-strip-compact").count() !== 1 || await page.locator(".category-button").count() !== 7) throw new Error("Compact seven-button category strip is missing.");
-  if (await page.locator(".product").count() !== 8) throw new Error("Expected eight KPM catalogue products on the storefront.");
+  await page.locator(".product").first().waitFor({timeout:5000});
+  if(await page.locator(".product").count()!==1)throw Error("Storefront must reflect API listings only");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
   await page.locator(".add").first().click();
   if ((await page.locator("#cart-count").innerText()).trim() !== "1") throw new Error("Add-to-bag did not update cart count.");
@@ -237,6 +252,22 @@ try {
     throw new Error("Admin products and categories workspace is not reachable.");
   }
 
+  await page.locator('#cat-items').getByText(/No KPM products/).waitFor({timeout:5000});
+  await page.locator('#cat-name').fill('Test group');
+  await page.locator('#cat-form button').click();
+  await page.locator('#cat-groups').getByText('Test group').waitFor({timeout:5000});
+  await page.locator('#tab-products a').click();
+  await page.locator('#name').fill('New listing',{timeout:5000});
+  await page.locator('#category').selectOption('group',{timeout:5000});
+  for(const [id,value] of Object.entries({price:'12.50',mrp:'15',stock:'5',description:'Example for testing'}))await page.locator('#'+id).fill(value);
+  await page.getByRole('button',{name:'Publish product'}).click();
+  await page.locator('#cat-items').getByText('Live',{exact:true}).waitFor({timeout:6000});
+  for(const [action,expected] of [['Remove','Removed'],['Publish','Live'],['Delete','No KPM products']]){
+    page.once('dialog',d=>d.accept());
+    await page.locator('#cat-items').getByRole('button',{name:action,exact:true}).click();
+    await page.locator('#cat-items').getByText(expected).waitFor({timeout:5000});
+  }
+
   // A refresh restores the verified admin session; logout returns to the gate.
   await page.reload({waitUntil:"domcontentloaded"});
   await page.getByRole("button",{name:"Logout",exact:true}).waitFor();
@@ -246,6 +277,8 @@ try {
   // Ordinary administrators can view customers but cannot delete them.
   customers=[mockCustomer];
   await signIn("admin","ordinary-admin");
+  await page.locator('button[data-tab="products"]').click();
+  await page.locator('#cat-groups').getByText('Test group').waitFor({timeout:5000});
   await page.locator('button[data-tab="customers"]').click();
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
   if(await page.locator('.customer-delete-action').count())throw Error('Ordinary admin has customer delete action');

@@ -85,7 +85,15 @@
 <p id="customer-delete-error" role="alert"></p><button class="btn danger" id="customer-delete-submit" type="submit">Delete Customer</button> <button type="button" class="btn light" id="customer-delete-cancel">Cancel</button>
 </form></dialog>
 </section>
-<section id="tab-products" class="tab"><div class="pagehead"><div><div class="eyebrow">CATALOG MANAGEMENT</div><h1>Products & categories</h1><p>Moderate seller listings and maintain catalog quality.</p></div><a class="btn" href="products/add/">＋ Add product</a></div><div class="toolbar"><input placeholder="Search product or SKU"><select><option>All listing statuses</option><option>Pending approval</option><option>Published</option><option>Rejected</option></select><select><option>All partners</option><option>Green Valley Foods</option></select></div><div class="panel table-wrap"><table><tr><th>Product</th><th>Partner</th><th>SKU</th><th>Price</th><th>Status</th><th>Action</th></tr><tr><td><b>Organic Forest Honey</b></td><td>Green Valley Foods</td><td>KPM-HNY-01</td><td>₹399</td><td><span class="pill pending">Pending</span></td><td><button class="btn light" data-toast="Listing moderation is a preview only.">Review</button></td></tr><tr><td><b>Handwoven Storage Basket</b></td><td>Urban Harvest</td><td>KPM-HM-14</td><td>₹499</td><td><span class="pill">Published</span></td><td><button class="btn light" data-toast="Product editor will be connected to backend.">Edit</button></td></tr></table></div><div class="panel" style="margin-top:13px"><h2>Category management</h2><div class="module-grid"><div class="module"><b>Home & Living</b><p>Subcategories and visibility controls</p></div><div class="module"><b>Food & Grocery</b><p>Subcategories and visibility controls</p></div><div class="module"><b>Personal Care</b><p>Subcategories and visibility controls</p></div></div></div></section>
+<section id="tab-products" class="tab">
+<div class="pagehead"><div><div class="eyebrow">CATALOGUE MANAGEMENT</div><h1>Products & categories</h1><p>Publish KPM products directly or save them as drafts.</p></div><a class="btn" href="products/add/">＋ Add product</a></div>
+<div class="toolbar"><input type="search" id="cat-search" aria-label="Search products" placeholder="Search product or SKU"><select id="cat-filter" aria-label="Product status"><option value="">All statuses</option><option value="published">Live</option><option value="draft">Draft</option><option value="archived">Removed</option></select><button class="btn light" id="cat-refresh">Refresh</button></div>
+<p role="status" id="cat-message" style="margin:12px 0"></p>
+<div class="panel table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>SKU</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead><tbody id="cat-items"></tbody></table></div>
+<div class="panel" style="margin-top:18px;padding:18px"><h2>Categories</h2>
+<form id="cat-form" class="toolbar"><input id="cat-name" placeholder="New category name" aria-label="New category name" maxlength="60" required><button class="btn">＋ Add category</button></form>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>Products</th><th>Status</th><th>Actions</th></tr></thead><tbody id="cat-groups"></tbody></table></div></div>
+</section>
 <section id="tab-orders" class="tab">
 <div class="pagehead"><div><div class="eyebrow">ORDER OPERATIONS</div><h1>Orders</h1><p>Track confirmation, shipping, delivery, cancellations, returns and refunds.</p></div><span class="preview">ORDER CONTROL</span></div>
 <div class="notice"><b>Demo workspace:</b> Orders, transaction IDs and invoice details below are sample records. Connect the order, payment and tax invoice services to display live customer transactions and legally issued invoices.</div>
@@ -850,4 +858,4 @@ $('invoice-email-save')?.addEventListener('click',()=>{const v={enabled:$('invoi
 loadShip();loadInvoice();
 })();
 </script>
-</body></html>
+<script src="../assets/kpm-catalogue.js?v=1" defer></script></body></html>

@@ -5,10 +5,10 @@ const now=()=>Math.floor(Date.now()/1000);
 const idOK=s=>typeof s==="string" && /^[A-Za-z0-9_-]{1,100}$/.test(s);
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const limitOf=url=>{const n=Number(url.searchParams.get("limit")||30);return integer(n,1,100)?n:30};
-async function body(req){
+async function body(req,maxBytes=8192){
  if(!req.headers.get("content-type")?.split(";")[0].trim().toLowerCase().match(/^application\/json$/)||!req.body)return null;
  const reader=req.body.getReader(),decoder=new TextDecoder();let bytes=0,text="";
- try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>8192){await reader.cancel();return null;}text+=decoder.decode(value,{stream:true});}
+ try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>maxBytes){await reader.cancel();return null;}text+=decoder.decode(value,{stream:true});}
  const obj=JSON.parse(text+decoder.decode());return obj&&typeof obj==="object"&&!Array.isArray(obj)?obj:null;}catch{return null;}finally{reader.releaseLock();}
 }
 export async function actor(req,env){
@@ -109,12 +109,97 @@ async function review(req,db,a,id,headers){
  if(!result)return error("NOT_FOUND_OR_INVALID_TRANSITION",409,headers);
  return json(result,200,headers);
 }
+// Only KPM-owned listings can be directly published. Partner moderation is separate.
+async function catalogue(req,db,a,path,h){
+ if(a.role!=="admin")return error("FORBIDDEN",403,h);
+ const m=req.method,ok=(data,status=200)=>json(data,status,h);
+ const bad=()=>error("INVALID_CATALOGUE_INPUT",400,h);
+ const conflict=()=>error("CATALOGUE_CONFLICT",409,h);
+ const sql=(q,...args)=>args.length?db.prepare(q).bind(...args):db.prepare(q);
+ const clean=(s,max)=>typeof s==="string"&&s.length<=max?s.trim():"";
+ const audit=(action,type,id)=>sql("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,?,?,? WHERE changes()=1",crypto.randomUUID(),a.id,action,type,id);
+ const own="ownership_type='kpm' AND partner_id IS NULL";
+ if(m==="GET"&&path===""){
+   const [cats,items]=await Promise.all([
+    sql("SELECT c.id,c.name,c.is_active active,(SELECT count(*) FROM products WHERE category_id=c.id) used FROM categories c ORDER BY c.name COLLATE NOCASE").all(),
+    sql(`SELECT p.id,p.name,p.status,p.category_id category,v.sku,v.price_minor price,coalesce(i.quantity,0) stock
+      FROM products p LEFT JOIN product_variants v ON v.product_id=p.id LEFT JOIN inventory i ON i.variant_id=v.id
+      WHERE p.ownership_type='kpm' AND p.partner_id IS NULL AND NOT (p.status='archived' AND p.id LIKE 'preview-kpm-%')
+      ORDER BY p.created_at DESC,p.id`).all()]);
+   return ok({categories:cats.results,products:items.results});
+ }
+ const match=/^\/(categories|products)(?:\/([A-Za-z0-9_-]{1,100}))?$/.exec(path);
+ if(!match)return error("NOT_FOUND",404,h);
+ const [,kind,key]=match,cat=kind==="categories",id=key||crypto.randomUUID(),type=cat?"category":"product";
+ const b=m==="DELETE"?{}:await body(req,cat?8192:2100000);
+ if(!b)return bad();
+ try{
+   let change;
+   if(!key&&m==="POST"){
+     const name=clean(b.name,cat?60:120);
+     if(!name)return bad();
+     if(cat){
+       change=sql("INSERT INTO categories(id,name) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM categories WHERE name=? COLLATE NOCASE) RETURNING id",id,name,name);
+     }else{
+       if(!idOK(b.category)||!["draft","published"].includes(b.status)||!integer(b.price,1,1000000000)||!integer(b.mrp,b.price,1000000000)||!integer(b.stock,0,1000000)||!clean(b.description,2000))return bad();
+       const photos=b.photos||[];
+       if(!Array.isArray(photos)||photos.length>6||photos.some(x=>typeof x!=="string"||x.length>320000||!/^\/9j\/[a-zA-Z0-9+/]+=*$/.test(x)))return bad();
+       const variant=crypto.randomUUID(),sku=clean(b.sku,60)||"KPM-"+variant.slice(0,12).toUpperCase();
+       const attrs=JSON.stringify({brand:clean(b.brand,100),unit:clean(b.unit,80),mrpMinor:b.mrp,photos:photos.length});
+       const result=await db.batch([
+         sql(`INSERT INTO products(id,category_id,name,description,status,ownership_type,delivery_mode)
+           SELECT ?,id,?,?,?,'kpm','kpm' FROM categories WHERE id=? AND is_active=1 RETURNING id`,id,name,b.description.trim(),b.status,b.category),
+         sql("INSERT INTO product_variants(id,product_id,sku,attributes_json,price_minor) SELECT ?,id,?,?,? FROM products WHERE id=?",variant,sku,attrs,b.price,id),
+         sql("INSERT INTO inventory(variant_id,quantity) SELECT id,? FROM product_variants WHERE id=?",b.stock,variant),
+         audit("product_"+b.status,type,id),
+         ...photos.map((data,i)=>sql("INSERT INTO kpm_product_photos SELECT id,?,? FROM products WHERE id=?",i,data,id))
+       ]);
+       return result[0].results.length?ok({id,sku,status:b.status},201):conflict();
+     }
+   }else if(key&&m==="PATCH"&&typeof b.active==="boolean"){
+     change=cat?sql(`UPDATE categories SET is_active=? WHERE id=? AND (?=1 OR
+       (NOT EXISTS(SELECT 1 FROM products WHERE category_id=categories.id AND status='published')
+       AND NOT EXISTS(SELECT 1 FROM categories child WHERE child.parent_id=categories.id AND child.is_active=1))) RETURNING id`,+b.active,id,+b.active):
+       sql(`UPDATE products SET status=? WHERE id=? AND ${own} AND
+        (?=0 OR (EXISTS(SELECT 1 FROM categories c WHERE c.id=products.category_id AND c.is_active=1)
+        AND EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=products.id AND v.is_active=1))) RETURNING id`,b.active?"published":"archived",id,+b.active);
+   }else if(key&&m==="DELETE"){
+     if(cat)change=sql("DELETE FROM categories WHERE id=? AND NOT EXISTS(SELECT 1 FROM products WHERE category_id=?) AND NOT EXISTS(SELECT 1 FROM categories WHERE parent_id=?) RETURNING id",id,id,id);
+     else{
+       // Foreign keys roll back the whole batch if a cart, order, offer or inventory log references it.
+       const owned="SELECT id FROM products WHERE id=? AND "+own;
+       const result=await db.batch([
+         sql("DELETE FROM inventory WHERE variant_id IN (SELECT id FROM product_variants WHERE product_id IN ("+owned+"))",id),
+         sql("DELETE FROM product_variants WHERE product_id IN ("+owned+")",id),
+         sql("DELETE FROM products WHERE id=? AND "+own+" RETURNING id",id),
+         audit("product_deleted",type,id)
+       ]);
+       return result[2].results.length?ok({id}):conflict();
+     }
+   }else return bad();
+   const action=m==="POST"?"created":m==="DELETE"?"deleted":b.active?"restored":"removed";
+   const [result]=await db.batch([change,audit(type+"_"+action,type,id)]);
+   return result.results.length?ok({id},m==="POST"?201:200):conflict();
+ }catch(e){
+   if(/UNIQUE constraint failed: product_variants.sku/.test(String(e)))return error("SKU_IN_USE",409,h);
+   if(/constraint failed/i.test(String(e)))return conflict();
+   throw e;
+ }
+}
+
 export async function handleCommerce(req,env,headers){
  // Release gate: staging code may be deployed without enabling real requests.
  if(env.COMMERCE_ENABLED!=="true"||env.AUTH_ENABLED!=="true"||!env.DB)return error("COMMERCE_UNAVAILABLE",503,headers);
  try{
+ const photo=/^\/api\/commerce\/photos\/([A-Za-z0-9_-]{1,100})\/([0-5])$/.exec(new URL(req.url).pathname);
+ if(photo&&req.method==="GET"){
+   const img=await env.DB.prepare(`SELECT f.jpeg FROM kpm_product_photos f JOIN products p ON p.id=f.product_id JOIN categories c ON c.id=p.category_id
+     WHERE p.status='published' AND p.ownership_type='kpm' AND p.partner_id IS NULL AND c.is_active=1 AND f.product_id=? AND f.position=?`).bind(photo[1],Number(photo[2])).first();
+   return img?new Response(Uint8Array.from(atob(img.jpeg),c=>c.charCodeAt(0)),{headers:{...headers,"Content-Type":"image/jpeg","X-Content-Type-Options":"nosniff","Cache-Control":"no-store"}}):error("NOT_FOUND",404,headers);
+ }
  const a=await actor(req,env);if(!a)return error("UNAUTHORIZED",401,headers);
  const url=new URL(req.url),p=url.pathname,m=req.method,db=env.DB;
+ if(p.startsWith("/api/commerce/catalogue"))return await catalogue(req,db,a,p.slice("/api/commerce/catalogue".length),headers);
  if(p==="/api/commerce/inventory"&&m==="GET")return await listInventory(db,a,url,headers);
  if(p==="/api/commerce/inventory"&&m==="PATCH")return await adjust(req,db,a,headers);
  if(p==="/api/commerce/orders"&&m==="GET")return await orders(db,a,url,headers);

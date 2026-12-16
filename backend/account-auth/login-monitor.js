@@ -8,7 +8,7 @@ const meta=req=>[ipOf(req),clean(req.cf?.country,2),clean(req.cf?.region,100),cl
 // Device details are self-reported telemetry; never use them for authentication.
 const modelOf=v=>clean(v,100)?.trim()||null;
 const hostnameOf=v=>typeof v==='string'&&v.length<=128&&v.split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))?v:null;
-const detailsOf=b=>({model:modelOf(b?.deviceModel),hostname:hostnameOf(b?.hostname)});
+const detailsOf=(b,role)=>({model:modelOf(b?.deviceModel),hostname:role==="admin"?hostnameOf(b?.hostname):null});
 const sessionDetails=(db,tokenHash,d)=>db.prepare('INSERT INTO login_monitor_session_details(session_id,device_model,hostname) SELECT id,?,? FROM login_monitor_sessions WHERE token_hash=? AND ended_at IS NULL ON CONFLICT(session_id) DO UPDATE SET device_model=COALESCE(login_monitor_session_details.device_model,excluded.device_model),hostname=COALESCE(login_monitor_session_details.hostname,excluded.hostname)').bind(d.model,d.hostname,tokenHash);
 const eventDetails=(db,eventId,d)=>db.prepare('INSERT OR IGNORE INTO login_monitor_event_details(event_id,device_model,hostname) VALUES(?,?,?)').bind(eventId,d.model,d.hostname);
 const tokenOf=req=>/^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('Authorization')||'')?.[1];
@@ -25,7 +25,7 @@ export async function monitorAccess(db,a){
 }
 async function event(db,req,{id=null,role=null,username=null,event,details={}}){
  const eventId=uuid(),writes=[db.prepare('INSERT INTO login_monitor_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(eventId,id,role,username,...meta(req),event,now())];
- const d=detailsOf(details);if(d.model||d.hostname)writes.push(eventDetails(db,eventId,d));
+ const d=detailsOf(details,role);if(d.model||d.hostname)writes.push(eventDetails(db,eventId,d));
  await db.batch(writes);
 }
 export async function isLoginBlocked(db,req){
@@ -38,7 +38,7 @@ export async function recordLogin(db,req,res,method,verify=false,details=null){
   if(res.status===200){
    const d=await res.clone().json();
    if(!d.token||!d.user?.id||!['admin','customer','partner'].includes(d.user.role))return;
-   const u=d.user,stamp=now(),tokenHash=await hash(d.token),device=detailsOf(details),eventId=uuid();
+   const u=d.user,stamp=now(),tokenHash=await hash(d.token),device=detailsOf(details,u.role),eventId=uuid();
    const prior=await db.prepare('SELECT 1 FROM login_monitor_sessions WHERE user_id=? AND agent=? AND ip IS ? LIMIT 1').bind(u.id,meta(req)[4],ipOf(req)).first();
    const writes=[
     db.prepare('INSERT OR IGNORE INTO login_monitor_sessions(id,token_hash,user_id,role,name,username,ip,country,region,city,agent,started_at,seen_at,expires_at,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -62,7 +62,7 @@ export async function heartbeat(req,db,a,details=null){
  const stamp=now(),user=await db.prepare('SELECT username,full_name FROM account_credentials WHERE user_id=?').bind(a.id).first();
  const writes=[db.prepare('INSERT INTO login_monitor_sessions(id,token_hash,user_id,role,name,username,ip,country,region,city,agent,started_at,seen_at,expires_at,method) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET seen_at=excluded.seen_at WHERE ended_at IS NULL AND seen_at<=excluded.seen_at-10')
  .bind(uuid(),hashValue,a.id,a.role,user?.full_name||null,user?.username||null,...meta(req),stamp,stamp,s.expires_at,'observed_existing_session')];
- const d=detailsOf(details);if(d.model||d.hostname)writes.push(sessionDetails(db,hashValue,d));
+ const d=detailsOf(details,a.role);if(d.model||d.hostname)writes.push(sessionDetails(db,hashValue,d));
  await db.batch(writes);
 }
 export async function recordLogout(req,db,a){

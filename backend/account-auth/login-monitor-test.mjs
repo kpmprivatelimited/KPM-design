@@ -30,11 +30,11 @@ async function call(path,who,expected=200,body,method=body?'POST':'GET'){
  const res=await handleAuth(req,env,{}),d=await res.json();assert.equal(res.status,expected,path+JSON.stringify(d));return d;
 }
 const rootModel='Pixel Test',otherModel='Android Test',rootHost='KPM-ADMIN-PC',otherHost='KPM-CUSTOMER-PC';
-for(const who of Object.keys(users))await call('login-monitor/heartbeat',who,200,who==='root'?{deviceModel:rootModel,hostname:rootHost}:who==='customer'?{deviceModel:otherModel,hostname:otherHost}:{deviceId:'12345678-1234-4123-8123-123456789abc',hostname:'invalid hostname'});
+for(const who of Object.keys(users))await call('login-monitor/heartbeat',who,200,who==='root'?{deviceModel:rootModel,hostname:rootHost}:who==='customer'||who==='partner'?{deviceModel:otherModel,hostname:otherHost}:{deviceId:'12345678-1234-4123-8123-123456789abc',hostname:'invalid hostname'});
 await call('login-monitor/heartbeat','root',200,{deviceModel:otherModel,hostname:otherHost});
 await call('login-monitor?section=live',null,401);
 for(const who of ['admin','customer','partner'])await call('login-monitor?section=live',who,403);
-let d=await call('login-monitor?section=live','root');assert.equal(d.counts.online,4);assert.equal(d.rows.length,4);assert.equal(d.rows.find(r=>r.role==='superadmin').ip,'203.0.113.1');assert(d.rows.every(r=>!('token_hash' in r)));assert.equal(d.rows.find(r=>r.role==='superadmin').device_model,rootModel);assert.equal(d.rows.find(r=>r.role==='superadmin').hostname,rootHost);assert.equal(d.rows.find(r=>r.role==='admin').device_model,null);assert.equal(d.rows.find(r=>r.role==='admin').hostname,null);assert(d.rows.every(r=>!('device_id' in r)));assert.equal(sqlite.prepare('SELECT count(*) n FROM login_monitor_session_devices').get().n,0);
+let d=await call('login-monitor?section=live','root');assert.equal(d.counts.online,4);assert.equal(d.rows.length,4);assert.equal(d.rows.find(r=>r.role==='superadmin').ip,'203.0.113.1');assert(d.rows.every(r=>!('token_hash' in r)));assert.equal(d.rows.find(r=>r.role==='superadmin').device_model,rootModel);assert.equal(d.rows.find(r=>r.role==='superadmin').hostname,rootHost);assert.equal(d.rows.find(r=>r.role==='admin').device_model,null);assert.equal(d.rows.find(r=>r.role==='admin').hostname,null);assert.equal(d.rows.find(r=>r.role==='customer').hostname,null);assert.equal(d.rows.find(r=>r.role==='partner').hostname,null);assert.equal(d.rows.find(r=>r.role==='customer').device_model,otherModel);assert(d.rows.every(r=>!('device_id' in r)));assert.equal(sqlite.prepare('SELECT count(*) n FROM login_monitor_session_devices').get().n,0);
 const route='admins/'+users.admin.id+'/login-monitor';
 await call(route,'admin',403,{permissions:['live'],password},'PATCH');
 await call(route,'root',401,{permissions:['live'],password:'wrong-password-123'},'PATCH');
@@ -47,7 +47,7 @@ await call('login-monitor/revoke','admin',403,{id:d.rows.find(r=>r.role==='super
 await call('login-monitor/revoke','admin',200,{id:c.id});await call('login-monitor/heartbeat','customer',401,{});
 d=await call('login-monitor?section=live','root');assert.equal(d.counts.online,3);assert.equal(d.rows.find(r=>r.id===c.id).status,'offline');
 await call('login/request',null,401,{role:'customer',username:'customer',password:'Wrong-password-12345',deviceModel:otherModel,hostname:otherHost});
-d=await call('login-monitor?section=history','root');assert(d.rows.some(r=>r.event==='login_failed'&&r.device_model===otherModel&&r.hostname===otherHost));assert(d.rows.some(r=>r.event==='revoked'&&r.device_model===otherModel&&r.hostname===otherHost));
+d=await call('login-monitor?section=history','root');assert(d.rows.some(r=>r.event==='login_failed'&&r.device_model===otherModel&&r.hostname===null));assert(d.rows.some(r=>r.event==='revoked'&&r.device_model===otherModel&&r.hostname===null));
 await call('login-monitor?section=activity','root');
 await call(route,'root',200,{permissions:[],password},'PATCH');await call('login-monitor?section=live','admin',403);
 await call('login-monitor/blocks','root',200,{ip:'203.0.113.2',blocked:true});await call('login/request',null,403,{role:'customer',username:'customer',password});
@@ -55,5 +55,5 @@ await call('login-monitor/blocks','root',200,{ip:'203.0.113.2',blocked:false});
 await call('login-monitor/suspend','root',200,{id:users.partner.id});await call('login-monitor/heartbeat','partner',401,{});
 await call('login-monitor/restore','root',200,{id:users.partner.id});
 const success=await call('login/request',null,200,{role:'customer',username:'customer',password,deviceModel:otherModel,hostname:otherHost});assert(success.token);
-d=await call('login-monitor?section=history','root');assert(d.rows.some(r=>(r.event==='new_login_device'||r.event==='login_success')&&r.device_model===otherModel&&r.hostname===otherHost));d=await call('login-monitor?section=alerts','root');assert(d.rows.some(r=>r.event==='login_failed'&&r.device_model===otherModel&&r.hostname===otherHost));
+d=await call('login-monitor?section=history','root');assert(d.rows.some(r=>(r.event==='new_login_device'||r.event==='login_success')&&r.device_model===otherModel&&r.hostname===null));d=await call('login-monitor?section=alerts','root');assert(d.rows.some(r=>r.event==='login_failed'&&r.device_model===otherModel&&r.hostname===null));
 console.log('Login monitor: all roles, heartbeats, IP redaction, permissions, revocation, blocks, history and suspension passed.');

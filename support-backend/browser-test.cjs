@@ -1,0 +1,43 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const origin='https://kpm-support-staging.kpmprivatelimited.workers.dev';
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+ try{
+ for(const role of ['customer','partner','admin']){
+   const page=await browser.newPage();
+   page.setDefaultTimeout(3000);
+   const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   const messages=[];
+   await page.route('**/*',route=>{
+     const req=route.request();
+     const path=new URL(req.url()).pathname;
+     if(req.isNavigationRequest())return route.fulfill({contentType:'text/html',body:'<body></body>'});
+     if(!path.startsWith('/api/support/'))return route.abort();
+     assert.equal(req.headers().authorization,'Bearer '+'a'.repeat(64));
+     if(path.endsWith('/messages')&&req.method()==='POST')messages.push({sender_id:'one',body:req.postDataJSON().body,seq:1});
+     return route.fulfill({json:{conversations:[{id:'first',subject:'Request',created_at:'today',customer_name:'Tester'}],messages,users:[]}});
+   });
+   await page.goto(origin+'/'+role+'/');
+   await page.evaluate(role=>{
+     const user={role,id:'one',superAdmin:role==='admin'};
+     window.KPMAuth={getUser:()=>user};
+     sessionStorage.setItem('kpm-account-session-'+role,JSON.stringify({user,token:'a'.repeat(64),expiresAt:Date.now()+60000}));
+   },role);
+   await page.addScriptTag({path:'assets/kpm-support.js'});
+   await page.locator('#kpm-support-launcher').click();
+   await page.locator('option[value="first"]').waitFor({state:'attached'});
+   assert.equal(await page.getByText('Admin permissions',{exact:true}).count(),role==='admin'?1:0);
+   await page.locator('.kpm-chat-form input').fill('Test message');
+   await page.locator('.kpm-chat-form button').click();
+   await page.getByText('Test message',{exact:true}).waitFor();
+   assert.equal(messages.length,1);
+   await page.evaluate(()=>window.dispatchEvent(new Event('kpm-signed-out')));
+   assert.equal(await page.getByText('Test message',{exact:true}).count(),0);
+   assert.deepEqual(errors,[]);
+   console.log(role+' widget passed');
+   await page.close();
+ }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

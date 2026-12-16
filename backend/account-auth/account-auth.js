@@ -171,15 +171,24 @@ async function verifyCode(req,env,h,helpers,operation){
 async function adminPartners(req,env,h,path,user,helpers){
   if(user.role!=='admin')return response(h,{error:'FORBIDDEN'},403);
   if(path==='/api/auth/account/partners'&&req.method==='GET'){
-    const data=await env.DB.prepare(`SELECT p.id,p.display_name AS name,p.approval_status AS status,c.username,u.email
-      FROM partner_profiles p JOIN users u ON u.id=p.user_id JOIN account_credentials c ON c.user_id=u.id WHERE p.approval_status IN ('submitted','under_review') ORDER BY p.created_at LIMIT 100`).all();
-    return response(h,{data:data.results||[]});
+    const params=new URL(req.url).searchParams;
+    const all=params.get('view')==='all', offset=Math.max(0,parseInt(params.get('offset'),10)||0);
+    const data=await env.DB.prepare(`SELECT p.id,p.display_name AS name,p.approval_status AS status,c.username,u.email,c.full_name,u.phone,p.created_at,p.review_note,p.reviewed_at
+      FROM partner_profiles p JOIN users u ON u.id=p.user_id JOIN account_credentials c ON c.user_id=u.id WHERE (?=1 OR p.approval_status IN ('submitted','under_review')) ORDER BY p.created_at DESC,p.id LIMIT 100 OFFSET ?`).bind(all?1:0,offset).all();
+    return response(h,{data:(data.results||[]).map(({review_note,...item})=>{
+      let detail={notes:review_note||''};
+      try{const v=JSON.parse(review_note);if(v?.format==='kpm-review-1')detail=v;}catch{}
+      return {...item,notes:detail.notes,category:detail.category,documentsRequired:item.status==='under_review'&&detail.documentsRequired===true};
+    })});
   }
   const match=/^\/api\/auth\/account\/partners\/([a-f0-9-]{36})$/.exec(path);
   if(!match||req.method!=='PATCH')return response(h,{error:'NOT_FOUND'},404);
   const b=await helpers.body(req);
-  if(!['approved','rejected'].includes(b?.decision))return response(h,{error:'INVALID_DECISION'},400);
-  const row=await env.DB.prepare("UPDATE partner_profiles SET approval_status=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND approval_status IN ('submitted','under_review') RETURNING id").bind(b.decision,user.id,match[1]).first();
+  if(!['approved','rejected','under_review','submitted','documents_required'].includes(b?.decision))return response(h,{error:'INVALID_DECISION'},400);
+  const notes=typeof b.notes==='string'?b.notes.trim():'',category=typeof b.category==='string'?b.category.trim():'';
+  if(notes.length>1000||category.length>80||(['rejected','documents_required'].includes(b.decision)&&!notes))return response(h,{error:'INVALID_NOTES',message:'Add a reason of up to 1,000 characters.'},400);
+  const note=JSON.stringify({format:'kpm-review-1',notes,category,documentsRequired:b.decision==='documents_required'});
+  const row=await env.DB.prepare("UPDATE partner_profiles SET approval_status=?,reviewed_by=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND approval_status IN ('submitted','under_review') RETURNING id").bind(b.decision==='documents_required'?'under_review':b.decision,user.id,note,match[1]).first();
   return row?response(h,{ok:true}):response(h,{error:'NOT_FOUND_OR_REVIEWED'},409);
 }
 export async function handleAccount(req,env,h,helpers){

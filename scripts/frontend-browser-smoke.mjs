@@ -59,7 +59,7 @@ await page.route(accountPrefix + "**", async route => {
     }
     return json(400,{});
   }
-  if(path==="tfa")return json(200,{enabled:pendingRole==="partner"});
+  if(path==="tfa")return json(200,{enabled:pendingRole!=="customer",app:false,superAdmin:pendingRole==="admin"&&pendingUsername!=="ordinary-admin"});
   if(path==="login/request"){
     const body=req.postDataJSON();
     if(body.password!=="Test-only-password-123")return json(401,{error:"INVALID_DETAILS"});
@@ -88,24 +88,28 @@ async function signIn(role,username="test-"+role){
   if(!await page.locator("#kpm-login-gate").innerText().then(t=>t.includes(role.toUpperCase()+" PORTAL")))throw new Error("Unexpected login portal role");
   await page.locator("#kpm-username").fill(username);
   await page.locator("#kpm-password").fill("Incorrect-password-123");
-  await page.getByRole("button",{name:role==="admin"?"Send OTP":"Log in",exact:true}).click();
+  await page.getByRole("button",{name:"Log in",exact:true}).click();
   await page.getByText("Incorrect details or verification code.",{exact:false}).waitFor();
   await page.locator("#kpm-password").fill("Test-only-password-123");
-  await page.getByRole("button",{name:role==="admin"?"Send OTP":"Log in",exact:true}).click();
+  await page.getByRole("button",{name:"Log in",exact:true}).click();
   if(role!=="customer"){
   await page.locator("#kpm-otp").waitFor({state:"visible"});
   await page.locator("#kpm-otp").fill("111111");
-  await page.getByRole("button",{name:"Login",exact:true}).click();
+  await page.getByRole("button",{name:"Verify",exact:true}).click();
   await page.getByText("Incorrect details or verification code.",{exact:false}).waitFor();
   await page.locator("#kpm-otp").fill("123456");
-  await page.getByRole("button",{name:"Login",exact:true}).click();
+  await page.getByRole("button",{name:"Verify",exact:true}).click();
   }
   await page.locator("#kpm-login-gate").waitFor({state:"detached"});
-  if(role!=="admin"){
+  {
     await page.getByRole("button",{name:"Security",exact:true}).click();
-    await page.getByText(role==="customer"?"Email 2FA is off.":"Email 2FA is on.",{exact:true}).waitFor({timeout:5000});
+    await page.getByText(role==="customer"?"Email OTP is off. Authenticator is off.":"Email OTP is on. Authenticator is off.",{exact:true}).waitFor({timeout:5000});
+    const dialog=page.locator("#kpm-security-dialog");
+    if(await dialog.locator('option[value="reset"]').count()!==Number(role==="admin"&&username!=="ordinary-admin"))throw Error("Incorrect authenticator reset privileges");
+    await dialog.locator('select[aria-label="Security action"]').selectOption("enroll");
+    await dialog.locator("#kpm-confirm-pass").waitFor();
     await page.locator("#kpm-security-dialog .kpm-login-secondary").click();
-  }else if(await page.locator("#kpm-security").count())throw Error("Admin security must remain mandatory");
+  }
   await page.getByRole("button",{name:"Logout",exact:true}).waitFor();
 }
 

@@ -11,6 +11,53 @@ const routes = [
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
 const errors = [];
+// Test-only API interception: no live account, password or email is used.
+const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
+const sessions = new Map();
+let pendingRole = null;
+await page.route(accountPrefix + "**", async route => {
+  const req = route.request(), path = req.url().slice(accountPrefix.length);
+  const headers = {"access-control-allow-origin":base,"access-control-allow-methods":"GET, POST, PATCH, OPTIONS","access-control-allow-headers":"content-type, authorization"};
+  const json = (status, body) => route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
+  if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+  if(path==="login/request"){
+    const body=req.postDataJSON();
+    if(body.password!=="Test-only-password-123")return json(401,{error:"INVALID_DETAILS"});
+    pendingRole=body.role;
+    return json(202,{challengeId:"00000000-0000-4000-8000-000000000001",expiresInSeconds:300});
+  }
+  if(path==="login/verify"){
+    if(req.postDataJSON().code!=="123456")return json(401,{error:"INVALID_DETAILS"});
+    const token=({admin:"a",partner:"b",customer:"c"}[pendingRole]||"d").repeat(64);
+    const user={id:"test-user",role:pendingRole,username:"test-"+pendingRole,name:"Test account"};
+    sessions.set(token,user);return json(200,{token,expiresInSeconds:3600,user});
+  }
+  if(path==="me"){
+    const user=sessions.get((req.headers().authorization||"").slice(7));
+    return user?json(200,{user}):json(401,{error:"INVALID_DETAILS"});
+  }
+  if(path==="logout"){sessions.delete((req.headers().authorization||"").slice(7));return json(200,{ok:true});}
+  return json(404,{error:"NOT_FOUND"});
+});
+async function signIn(role){
+  await page.locator("#kpm-login-gate").waitFor({state:"visible"});
+  if(!await page.locator("#kpm-login-gate").innerText().then(t=>t.includes(role.toUpperCase()+" PORTAL")))throw new Error("Unexpected login portal role");
+  await page.locator("#kpm-username").fill("test-"+role);
+  await page.locator("#kpm-password").fill("Incorrect-password-123");
+  await page.getByRole("button",{name:"Send OTP",exact:true}).click();
+  await page.getByText("Incorrect details or verification code.",{exact:false}).waitFor();
+  await page.locator("#kpm-password").fill("Test-only-password-123");
+  await page.getByRole("button",{name:"Send OTP",exact:true}).click();
+  await page.locator("#kpm-otp").waitFor({state:"visible"});
+  await page.locator("#kpm-otp").fill("111111");
+  await page.getByRole("button",{name:"Login",exact:true}).click();
+  await page.getByText("Incorrect details or verification code.",{exact:false}).waitFor();
+  await page.locator("#kpm-otp").fill("123456");
+  await page.getByRole("button",{name:"Login",exact:true}).click();
+  await page.locator("#kpm-login-gate").waitFor({state:"detached"});
+  await page.getByRole("button",{name:"Logout",exact:true}).waitFor();
+}
+
 page.on("pageerror", error => errors.push(error.stack || error.message));
   await page.addInitScript(() => {
     sessionStorage.setItem("kpm-checkout-preview", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }]));
@@ -43,6 +90,7 @@ try {
 
   // Exercise the existing partner/admin navigation, not just their page loads.
   await page.goto(base + "/partner/", { waitUntil: "domcontentloaded" });
+  await signIn("partner");
   await page.locator('button[data-tab="onboarding"]').click();
   await page.locator("#tab-onboarding.active").waitFor({ state: "attached" });
   await page.locator('button[data-tab="products"]').click();
@@ -52,11 +100,18 @@ try {
   }
 
   await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
+  await signIn("admin");
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
   if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {
     throw new Error("Admin products and categories workspace is not reachable.");
   }
+
+  // A refresh restores the verified admin session; logout returns to the gate.
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.getByRole("button",{name:"Logout",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Logout",exact:true}).click();
+  await page.locator("#kpm-login-gate").waitFor({state:"visible"});
 
   await page.route("https://api.postalpincode.in/pincode/600001", route => route.fulfill({
     status: 200,

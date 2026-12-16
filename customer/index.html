@@ -42,7 +42,7 @@
 <body>
 <header class="top"><a class="brand" href="../">KPM<small>PRIVATE LIMITED</small></a><div style="display:flex;gap:16px;align-items:center"><a class="back" href="login/">Sign in / Create account</a><a class="back" href="../">← Back to marketplace</a></div></header>
 <main class="wrap">
-<div class="intro"><div><div class="eyebrow">YOUR KPM EXPERIENCE</div><h1>My account</h1><p>Everything you need for a simpler, more thoughtful shopping experience.</p></div><span class="demo">FRONTEND PREVIEW · DEMO DATA</span></div>
+<div class="intro"><div><div class="eyebrow">YOUR KPM EXPERIENCE</div><h1>My account</h1><p>Everything you need for a simpler, more thoughtful shopping experience.</p></div><span class="demo">ACCOUNT · ORDER DEMO DATA</span></div>
 <div class="layout">
 <aside class="side"><div class="user"><div class="avatar">G</div><div><b>Guest customer</b><small>Welcome to KPM</small></div></div>
 <nav class="menu" aria-label="Customer account navigation">
@@ -89,21 +89,22 @@
 <button class="action" id="add-address" type="button" style="margin-top:16px">+ Add new address</button>
 </div></section>
 <section id="tab-rewards" class="tab hidden"><div class="panel"><h3>KPM rewards</h3><div class="reward" style="margin:16px 0"><div><strong>250 points</strong><p>Sample points balance · not redeemable</p></div><span style="font-size:35px">✳</span></div><p style="font-size:12px;color:#778075">Earn points on eligible purchases. Redemption rules, expiry and transaction history will be shown here once the loyalty service is connected.</p></div></section>
-<section id="tab-profile" class="tab hidden"><div class="panel"><div class="panel-head"><h3>My profile</h3><span class="pill gold">Preview profile</span></div>
-<div id="my-tfa" style="margin:10px 0;padding:0 14px;border:1px solid #d6e6dc;border-radius:12px;background:#fff"></div><form id="profile-form" class="account-form">
+<section id="tab-profile" class="tab hidden"><div class="panel"><div class="panel-head"><h3>My profile</h3><span id="profile-live-status" class="pill gold">Loading profile</span></div>
+<div id="my-tfa" style="margin:10px 0;padding:0 14px;border:1px solid #d6e6dc;border-radius:12px;background:#fff"></div>
+<form id="profile-form" class="account-form">
 <div class="form-grid">
-<label>Full name<input id="profile-name" name="name" required maxlength="80" placeholder="Enter your full name" value="Guest customer"></label>
-<label>Email address<input id="profile-email" name="email" type="email" maxlength="120" placeholder="you@example.com"></label>
-<label>Mobile number<input id="profile-mobile" name="mobile" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile number"></label>
-<label>Preferred language<select name="language"><option>English</option><option>Tamil</option><option>Hindi</option></select></label>
+<label>Full name<input id="profile-name" name="name" autocomplete="name" required maxlength="100" placeholder="Full name" disabled></label>
+<label>Username<input id="profile-username" name="username" autocomplete="username" readonly placeholder="Registration username"></label>
+<label>Email address<input id="profile-email" name="email" type="email" readonly placeholder="Not provided"></label>
+<label>Mobile number<input id="profile-mobile" name="mobile" type="tel" readonly placeholder="Not provided"></label>
 </div>
-<div class="form-actions"><button class="action" type="submit">Save profile preview</button><span id="profile-save-status" class="form-note" role="status"></span></div>
+<div class="form-actions"><button class="action" type="submit" id="profile-save" disabled>Save profile</button><button class="text-btn hidden" type="button" id="profile-retry">Retry</button><span id="profile-save-status" class="form-note" role="status" aria-live="polite">Loading your registered account details…</span></div>
 </form>
-<div class="detail-grid" style="margin-top:18px"><div class="detail"><small>ACCOUNT STATUS</small><b>Preview only</b></div><div class="detail"><small>VERIFICATION</small><b>Not verified</b></div></div>
-<p class="form-note">No account is signed in. Profile changes are temporary page-preview data; secure account storage and mobile verification require backend integration.</p>
+<div class="detail-grid" style="margin-top:18px"><div class="detail"><small>ACCOUNT STATUS</small><b id="profile-account-status">—</b></div><div class="detail"><small>EMAIL VERIFICATION</small><b id="profile-verification">—</b></div></div>
+<p class="form-note">Your registered details are loaded automatically from your signed-in account. You can update your name here. Username, email and mobile are read-only account identity details.</p>
 </div></section>
 <section id="tab-support" class="tab hidden"><div class="panel"><h3>How can we help?</h3><p style="font-size:13px;color:#778075">Our customer care space will help with orders, returns, payments and delivery enquiries.</p><div class="detail-grid"><div class="detail"><small>ORDERS & DELIVERY</small><b>Order status and tracking</b></div><div class="detail"><small>RETURNS & REFUNDS</small><b>Return request assistance</b></div><div class="detail"><small>PAYMENTS</small><b>Payment and refund queries</b></div><div class="detail"><small>WHATSAPP SUPPORT</small><b>Opt-in messaging integration</b></div></div><p style="margin-top:16px"><a class="action" href="../contact/">Visit KPM support</a></p></div></section>
-</div></div><div class="foot">KPM Private Limited · Customer portal preview · No real customer data or transactions are connected.</div>
+</div></div><div class="foot">KPM Private Limited · Account profile connected · Orders, addresses and rewards are illustrative previews.</div>
 </main>
 <script>
 const tabs=[...document.querySelectorAll('.tab')], buttons=[...document.querySelectorAll('[data-tab]')];
@@ -187,13 +188,61 @@ addressForm.addEventListener('submit',event=>{
  card.replaceChildren(small,strong,p,edit);card.dataset.phone=phone;
  addressForm.classList.add('hidden');editingCard=null;
 });
-document.getElementById('profile-form').addEventListener('submit',event=>{
- event.preventDefault();
- const status=document.getElementById('profile-save-status');
- status.textContent='Profile preview updated for this page session only.';
- const name=document.getElementById('profile-name').value.trim();
- document.querySelector('.user b').textContent=name||'Guest customer';
- document.querySelector('.avatar').textContent=(name||'G').charAt(0).toUpperCase();
-});
 })();
-</script>\n<script src="../assets/kpm-support.js?v=7" defer></script><script src="../assets/kpm-login.js?v=15" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><a href="../commerce/?role=customer" style="display:block;padding:16px;margin:20px auto;max-width:500px;background:#123d2d;color:white;border-radius:8px;text-align:center;text-decoration:none">Open secure order requests</a></body></html>
+</script>\n<script>
+(()=>{
+const $=id=>document.getElementById(id), form=$('profile-form'),name=$('profile-name'),username=$('profile-username'),email=$('profile-email'),mobile=$('profile-mobile'),save=$('profile-save'),retry=$('profile-retry'),status=$('profile-save-status'),pill=$('profile-live-status'),accountStatus=$('profile-account-status'),verification=$('profile-verification');
+const identity=()=>window.KPMAuth?.getUser();
+let generation=0,ready=false,busy=false;
+function controls(enabled){name.disabled=!enabled;save.disabled=!enabled;}
+function clearProfile(){
+ generation++;ready=false;busy=false;controls(false);retry.classList.add('hidden');
+ name.value=username.value=email.value=mobile.value='';accountStatus.textContent=verification.textContent='—';
+ pill.textContent='Loading profile';pill.className='pill gold';status.textContent='Loading your registered account details…';
+ document.querySelector('.user b').textContent='Guest customer';document.querySelector('.avatar').textContent='G';document.querySelector('.user small').textContent='Welcome to KPM';
+}
+function valid(p){return p&&p.id===identity()?.id&&typeof p.name==='string'&&typeof p.username==='string';}
+function display(p){
+ name.value=p.name;username.value=p.username;email.value=p.email||'';mobile.value=p.phone||'';
+ accountStatus.textContent=p.status==='active'?'Active':(p.status||'—');
+ verification.textContent=p.emailVerified?'Verified':'Not verified';
+ pill.textContent='Account profile';pill.className='pill';
+ document.querySelector('.user b').textContent=p.name;document.querySelector('.avatar').textContent=Array.from(p.name||'C')[0].toUpperCase();
+ document.querySelector('.user small').textContent=p.username;
+ ready=true;controls(true);retry.classList.add('hidden');status.textContent='';
+}
+async function loadProfile(){
+ const user=identity();if(user?.role!=='customer'){clearProfile();return;}
+ clearProfile();const seq=generation;busy=true;
+ try{
+  const res=await window.KPMAuth.request('/api/auth/account/profile',{method:'GET',cache:'no-store'});
+  if(!res.ok)throw Error(res.status===401?'Your session has expired. Please sign in again.':'Unable to load your profile. Try again.');
+  const data=await res.json();
+  if(seq!==generation||identity()?.id!==user.id)return;
+  if(!valid(data.profile))throw Error('Profile response unavailable. Try again.');
+  display(data.profile);
+ }catch(err){
+  if(seq!==generation)return;
+  status.textContent=err.message||'Unable to load your profile. Try again.';pill.textContent='Profile unavailable';retry.classList.remove('hidden');
+ }finally{if(seq===generation)busy=false;}
+}
+form.addEventListener('submit',async event=>{
+ event.preventDefault();const user=identity();if(!ready||busy||user?.role!=='customer')return;
+ const seq=generation;busy=true;controls(false);status.textContent='Saving…';
+ try{
+  const res=await window.KPMAuth.request('/api/auth/account/profile',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.value.trim()}),cache:'no-store'});
+  const data=await res.json();
+  if(seq!==generation||identity()?.id!==user.id)return;
+  if(!res.ok||!valid(data.profile))throw Error(data.message||'Unable to save profile. Try again.');
+  display(data.profile);status.textContent='Profile saved.';
+ }catch(err){if(seq===generation){status.textContent=err.message||'Unable to save profile. Try again.';controls(ready);}}
+ finally{if(seq===generation)busy=false;}
+});
+retry.addEventListener('click',loadProfile);
+window.addEventListener('kpm-signed-in',loadProfile);
+window.addEventListener('kpm-signed-out',clearProfile);
+document.querySelector('[data-tab="profile"]').addEventListener('click',()=>{if(!ready&&!busy&&identity()?.role==='customer')loadProfile();});
+if(identity()?.role==='customer')loadProfile();
+})();
+</script>
+<script src="../assets/kpm-support.js?v=7" defer></script><script src="../assets/kpm-login.js?v=15" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><a href="../commerce/?role=customer" style="display:block;padding:16px;margin:20px auto;max-width:500px;background:#123d2d;color:white;border-radius:8px;text-align:center;text-decoration:none">Open secure order requests</a></body></html>

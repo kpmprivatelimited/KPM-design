@@ -35,7 +35,9 @@ async function verifyPassword(password, pepper, stored){
   if(!m)return false;
   return safeEq(await passwordHash(password,pepper,m[1]),stored);
 }
-const getAccount = (db,username,role) => db.prepare(`SELECT u.id,u.email,u.status,c.username,c.full_name,c.password_hash,c.updated_at,COALESCE((SELECT enabled FROM account_email_tfa WHERE user_id=c.user_id),0) AS tfa,p.approval_status
+const getAccount = (db,username,role) => db.prepare(`SELECT u.id,u.email,u.status,c.username,c.full_name,c.password_hash,c.updated_at,COALESCE((SELECT enabled FROM account_email_tfa WHERE user_id=c.user_id),CASE WHEN r.code='admin' THEN 1 ELSE 0 END) AS tfa,
+  EXISTS(SELECT 1 FROM account_verified_email v WHERE v.user_id=u.id AND v.email=u.email) AS verified_email,
+  EXISTS(SELECT 1 FROM staff_credentials sc WHERE sc.user_id=u.id AND sc.seed_cipher IS NOT NULL) AS app,p.approval_status
   FROM account_credentials c JOIN users u ON u.id=c.user_id
   JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
   LEFT JOIN partner_profiles p ON p.user_id=u.id
@@ -73,7 +75,12 @@ async function requestCode(req,env,h,helpers,operation){
     email=user.email; version=user.updated_at;
     if(operation==='login'){
       if(!await verifyPassword(b.password,cfg.secret,user.password_hash))return invalid(h);
-      if(role!=='admin'&&!user.tfa)return issueSession(env.DB,h,user,role,now(),false);
+      if(user.verified_email && !user.tfa && b.requireEmail!==true){
+        if(!user.app)return issueSession(env.DB,h,user,role,now(),false);
+        const id=crypto.randomUUID(),stamp=now();
+        await env.DB.prepare("INSERT INTO account_challenges(id,operation,role,user_id,username,email,credential_version,otp_mac,status,created_at,expires_at) VALUES(?,'login',?,?,?,?,?,'app-only','sent',?,?)").bind(id,role,user.id,username,email,version,stamp,stamp+300).run();
+        return response(h,{challengeId:id,expiresInSeconds:300,emailRequired:false,appRequired:true},202);
+      }
     }else{
       if(normalizeEmail(b.email)!==email)return invalid(h);
       // Existing staff recovery must not allow an email account alone to reset a privileged password.
@@ -104,26 +111,34 @@ async function requestCode(req,env,h,helpers,operation){
   const sent=await helpers.deliver(cfg,'email',email,code);
   const accepted=await env.DB.prepare("UPDATE account_challenges SET status=?, password_hash=CASE WHEN ?='sent' THEN password_hash ELSE NULL END WHERE id=? AND status='pending' AND expires_at>? RETURNING id").bind(sent.ok?'sent':'failed',sent.ok?'sent':'failed',id,now()).first();
   if(!sent.ok||!accepted){await helpers.recordDeliveryFailure(env,cfg,sent.ok?{status:sent.status,category:'challenge_expired'}:sent);return unavailable(h);}
-  return response(h,{challengeId:id,expiresInSeconds:300},202);
+  return response(h,{challengeId:id,expiresInSeconds:300,emailRequired:true,appRequired:operation==='setup'||!!user?.app},202);
 }
 async function verifyCode(req,env,h,helpers,operation){
   const cfg=helpers.configuration(env); if(!cfg)return unavailable(h);
   const b=await helpers.body(req);
-  if(!idOK(b?.challengeId)||!codeOK(b.code))return invalid(h);
+  if(!idOK(b?.challengeId))return invalid(h);
   const row=await env.DB.prepare("UPDATE account_challenges SET attempts=attempts+1 WHERE id=? AND operation=? AND status='sent' AND expires_at>? AND attempts<5 RETURNING *").bind(b.challengeId,operation,now()).first();
-  if(!row||!safeEq(row.otp_mac,await sign(cfg.secret,'kpm:account:otp:'+row.id+':'+b.code)))return invalid(h);
+  if(!row)return invalid(h);
+  const emailProof=row.otp_mac!=='app-only';
+  if(emailProof?(!codeOK(b.code)||!safeEq(row.otp_mac,await sign(cfg.secret,'kpm:account:otp:'+row.id+':'+b.code))):operation!=='login')return invalid(h);
   const db=env.DB,stamp=now(),role=row.role;
   if(role!=='customer'&&env.STAFF_AUTH_ENABLED!=='true')return unavailable(h);
   if(operation==='setup'&&role!=='partner')return invalid(h);
   // Staff first enrollment requires the already enrolled authenticator in addition to email OTP.
   let staff=null, step=-1;
   if(operation==='reset'&&role==='admin'&&row.full_name)return invalid(h);
-  if(operation==='setup'||(operation==='reset'&&role==='admin')){
+  if(operation==='setup'){
     staff=await getExistingStaff(db,row.email,role);
-    if(!eligible(staff,role)||staff.id!==row.user_id||!staff.seed_cipher||(operation==='setup'&&staff.credential_id)||!codeOK(b.authenticatorCode))return invalid(h);
-    const seed=await helpers.openSeed(staff.seed_cipher,cfg,staff.id),current=Math.floor(stamp/30);
-    for(const n of [current-1,current,current+1])if(n>staff.last_step&&safeEq(await helpers.totp(seed,n),b.authenticatorCode))step=n;
-    if(step<0)return invalid(h);
+    if(!eligible(staff,role)||staff.id!==row.user_id||!staff.seed_cipher||staff.credential_id)return invalid(h);
+    step=await matchCode(env,helpers,staff.id,staff.seed_cipher,b.authenticatorCode);
+    if(step<=staff.last_step)return invalid(h);
+  }
+  let user;
+  if(operation==='login'||operation==='reset'){
+  user=await getAccount(db,row.username,role);
+  if(!eligible(user,role)||user.id!==row.user_id||user.email!==row.email||user.updated_at!==row.credential_version)return invalid(h);
+  if(!emailProof&&(!user.app||user.tfa||!user.verified_email))return invalid(h);
+  if(user.app&&!await consumeApp(env,helpers,user.id,b.authenticatorCode))return invalid(h);
   }
   // Atomic one-time consume. A conflicting/replayed verification never issues a session.
   const used=await db.prepare("UPDATE account_challenges SET status='consumed',password_hash=NULL WHERE id=? AND status='sent' AND expires_at>? RETURNING id").bind(row.id,stamp).first();
@@ -137,6 +152,7 @@ async function verifyCode(req,env,h,helpers,operation){
         db.prepare('INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE code=?').bind(id,role),
         db.prepare('INSERT INTO account_credentials(user_id,username,full_name,password_hash,updated_at) VALUES(?,?,?,?,?)').bind(id,row.username,row.full_name,row.password_hash,stamp)
       ];
+      statements.push(db.prepare('INSERT INTO account_verified_email VALUES(?,?,?)').bind(id,row.email,stamp));
       if(role==='partner')statements.push(db.prepare("INSERT INTO partner_profiles(id,user_id,legal_name,display_name,approval_status) VALUES(?,?,?,?,'submitted')").bind(crypto.randomUUID(),id,row.full_name,row.full_name));
       await db.batch(statements);
     }catch{return response(h,{error:'ACCOUNT_CONFLICT'},409);}
@@ -147,15 +163,11 @@ async function verifyCode(req,env,h,helpers,operation){
     if(!changed)return invalid(h);
     try{await db.prepare('INSERT INTO account_credentials(user_id,username,full_name,password_hash,updated_at) VALUES(?,?,?,?,?)').bind(staff.id,row.username,row.full_name,row.password_hash,stamp).run();}
     catch{return response(h,{error:'ACCOUNT_CONFLICT'},409);}
+    await db.prepare('INSERT INTO account_verified_email VALUES(?,?,?)').bind(staff.id,row.email,stamp).run();
     return response(h,{ok:true},201);
   }
-  const user=await getAccount(db,row.username,role);
-  if(!eligible(user,role)||user.id!==row.user_id||user.email!==row.email||user.updated_at!==row.credential_version)return invalid(h);
   if(operation==='reset'){
-    if(role==='admin'){
-      const changed=await db.prepare('UPDATE staff_credentials SET last_step=? WHERE user_id=? AND last_step<? AND seed_cipher=? RETURNING user_id').bind(step,staff.id,step,staff.seed_cipher).first();
-      if(!changed)return invalid(h);
-    }
+    if(role==='admin'&&!user.app)return invalid(h);
     // Guard by credential version, revoke every session, then notify the user to log in again.
     const result=await db.batch([
       db.prepare('UPDATE account_credentials SET password_hash=?,updated_at=? WHERE user_id=? AND updated_at=? RETURNING user_id').bind(row.password_hash,Math.max(stamp,user.updated_at+1),user.id,user.updated_at),
@@ -166,10 +178,11 @@ async function verifyCode(req,env,h,helpers,operation){
     return response(h,{ok:true});
   }
   if(operation!=='login')return invalid(h);
+  if(emailProof)await db.prepare('INSERT OR REPLACE INTO account_verified_email SELECT user_id,?,? FROM account_credentials WHERE user_id=? AND updated_at=?').bind(user.email,stamp,user.id,user.updated_at).run();
   return issueSession(db,h,user,role,stamp,true);
 }
 async function issueSession(db,h,user,role,stamp,verified){
-  if(!verified&&(role==='admin'||user.tfa))return invalid(h);
+  if(!verified&&(!user.verified_email||user.tfa||user.app))return invalid(h);
   const lifetime=role==='customer'?43200:3600, token=random(32),hash=await digest(token);
   // Recheck the credential version inside the session insert, protecting concurrent password resets.
   const session=role==='customer'
@@ -178,38 +191,83 @@ async function issueSession(db,h,user,role,stamp,verified){
   if(!await session.first())return invalid(h);
   return response(h,{token,expiresInSeconds:lifetime,user:{id:user.id,role,username:user.username,name:user.full_name,superAdmin:await isSuperAdmin(db,user.id,role)}});
 }
+async function matchCode(env,helpers,id,cipher,code){
+  if(!codeOK(code))return -1;
+  if(cipher.startsWith('v2:'))return await env.AUTH.match(id,cipher,code);
+  const seed=await helpers.openSeed(cipher,helpers.configuration(env),id),step=Math.floor(now()/30);
+  for(const n of [step+1,step,step-1])if(safeEq(await helpers.totp(seed,n),code))return n;
+  return -1;
+}
+async function consumeApp(env,helpers,id,code){
+  const row=await env.DB.prepare('SELECT seed_cipher FROM staff_credentials WHERE user_id=?').bind(id).first();
+  if(!row?.seed_cipher)return false;
+  const n=await matchCode(env,helpers,id,row.seed_cipher,code);
+  return Number.isSafeInteger(n)&&n>=0&&!!await env.DB.prepare('UPDATE staff_credentials SET last_step=? WHERE user_id=? AND seed_cipher=? AND last_step<? RETURNING user_id').bind(n,id,row.seed_cipher,n).first();
+}
+
 async function security(req,env,h,helpers,a,path){
-  if(!['customer','partner'].includes(a.role))return response(h,{error:'FORBIDDEN'},403);
-  const cfg=helpers.configuration(env),db=env.DB;
-  const c=await db.prepare('SELECT c.*,u.email,COALESCE(t.enabled,0) AS tfa FROM account_credentials c JOIN users u ON u.id=c.user_id LEFT JOIN account_email_tfa t ON t.user_id=c.user_id WHERE c.user_id=?').bind(a.id).first();
+  const db=env.DB,cfg=helpers.configuration(env),root=await isSuperAdmin(db,a.id,a.role);
+  const profile=id=>db.prepare(`SELECT c.*,u.email,sc.seed_cipher,
+    COALESCE(t.enabled,?) enabled FROM account_credentials c JOIN users u ON u.id=c.user_id
+    LEFT JOIN staff_credentials sc ON sc.user_id=u.id LEFT JOIN account_email_tfa t ON t.user_id=u.id
+    WHERE c.user_id=? AND u.status='active'`).bind(Number(a.role==='admin'),id).first();
+  const c=await profile(a.id);
   if(!c)return invalid(h);
-  if(req.method==='GET'&&path.endsWith('/tfa'))return response(h,{enabled:!!c.tfa});
-  if(!cfg||cfg.provider!=='brevo'||req.method!=='POST')return unavailable(h);
+  if(req.method==='GET'&&path.endsWith('/tfa'))return response(h,{enabled:!!c.enabled,app:!!c.seed_cipher,superAdmin:root});
+  if(!cfg||req.method!=='POST')return unavailable(h);
   const b=await helpers.body(req),hash=await digest(helpers.bearer(req)),stamp=now();
   if(path.endsWith('/tfa/request')){
-    if(!validPassword(b?.password)||typeof b.enabled!=='boolean'||b.enabled===!!c.tfa)return invalid(h);
+    const action=b?.action??(b?.enabled?'email-on':'email-off');
+    if(!['email-on','email-off','enroll','disable','reset'].includes(action)||!validPassword(b?.password))return invalid(h);
+    if(action==='reset'&&!root)return response(h,{error:'FORBIDDEN'},403);
     if(!await rate(db,cfg,req,'security:'+a.id,5))return response(h,{error:'TRY_LATER'},429);
     if(!await verifyPassword(b.password,cfg.secret,c.password_hash))return invalid(h);
+    const target=action==='reset'?(await getAccount(db,normalizeUsername(b.username)||'',b.role||'')):null;
+    if(action==='reset'&&(!target||target.id===a.id||!target.app||target.status!=='active'))return invalid(h);
+    if((action==='enroll'&&c.seed_cipher)||(action==='disable'&&!c.seed_cipher))return invalid(h);
+    if(c.seed_cipher&&!await consumeApp(env,helpers,a.id,b.authenticatorCode))return invalid(h);
     if(!await rate(db,cfg,req,'tfa-email:'+a.id,3))return response(h,{error:'TRY_LATER'},429);
-    const id=crypto.randomUUID(),code=otp(),mac=await sign(cfg.secret,'kpm:tfa:'+id+':'+code);
+    const id=crypto.randomUUID(),code=otp(),mac=await sign(cfg.secret,'kpm:factor:'+id+':'+code);
+    const setup=action==='enroll'?await env.AUTH.enroll(a.id,c.username):null;
     if(!await db.prepare('INSERT INTO auth_email_quota(id,created_at) SELECT ?,? WHERE (SELECT count(*) FROM auth_email_quota WHERE created_at>?)<250 RETURNING id').bind(id,stamp,stamp-86400).first())return response(h,{error:'TRY_LATER'},429);
-    await db.prepare('INSERT INTO account_tfa_changes(id,user_id,token_hash,version,enabled,otp_mac,expires_at) VALUES(?,?,?,?,?,?,?)').bind(id,a.id,hash,c.updated_at,Number(b.enabled),mac,stamp+300).run();
+    await db.prepare('INSERT INTO account_factor_requests(id,actor_id,target_id,actor_version,target_version,session_hash,action,cipher,mac,expires) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .bind(id,a.id,target?.id||a.id,c.updated_at,target?.updated_at??c.updated_at,hash,action,setup?.cipher||null,mac,stamp+300).run();
     const sent=await helpers.deliver(cfg,'email',c.email,code);
     if(!sent.ok){await helpers.recordDeliveryFailure(env,cfg,sent);return unavailable(h);}
-    await db.prepare('UPDATE account_tfa_changes SET sent=1 WHERE id=?').bind(id).run();
-    return response(h,{challengeId:id,expiresInSeconds:300},202);
+    await db.prepare('UPDATE account_factor_requests SET sent=1 WHERE id=?').bind(id).run();
+    return response(h,{challengeId:id,expiresInSeconds:300,secret:setup?.secret,uri:setup?.uri,target:target?.username},202);
   }
   if(!path.endsWith('/tfa/verify')||!idOK(b?.challengeId)||!codeOK(b.code))return invalid(h);
-  const row=await db.prepare('UPDATE account_tfa_changes SET attempts=attempts+1 WHERE id=? AND user_id=? AND token_hash=? AND version=? AND expires_at>? AND attempts<5 AND sent=1 RETURNING *').bind(b.challengeId,a.id,hash,c.updated_at,stamp).first();
-  if(!row||!safeEq(row.otp_mac,await sign(cfg.secret,'kpm:tfa:'+row.id+':'+b.code)))return invalid(h);
-  const result=await db.batch([
-    db.prepare('INSERT OR REPLACE INTO account_email_tfa(user_id,enabled) SELECT user_id,? FROM account_credentials WHERE user_id=? AND updated_at=? RETURNING user_id').bind(row.enabled,a.id,c.updated_at),
-    db.prepare('UPDATE account_credentials SET updated_at=updated_at+1 WHERE user_id=? AND updated_at=?').bind(a.id,c.updated_at),
-    ...['auth_sessions','commerce_staff_sessions'].map(table=>db.prepare('UPDATE '+table+' SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').bind(stamp,a.id)),
-    db.prepare('DELETE FROM account_tfa_changes WHERE user_id=? AND version=?').bind(a.id,c.updated_at)
-  ]);
-  if(!result[0].results?.length)return invalid(h);
-  return response(h,{enabled:!!row.enabled});
+  const r=await db.prepare('UPDATE account_factor_requests SET attempts=attempts+1 WHERE id=? AND actor_id=? AND session_hash=? AND actor_version=? AND expires>? AND attempts<5 AND sent=1 RETURNING *').bind(b.challengeId,a.id,hash,c.updated_at,stamp).first();
+  if(!r||!safeEq(r.mac,await sign(cfg.secret,'kpm:factor:'+r.id+':'+b.code)))return invalid(h);
+  const other=r.action==='reset',id=r.target_id,t=await profile(id);
+  if(!t||(other?(!root||id===a.id):id!==a.id))return invalid(h);
+  const step=r.action==='enroll'?await matchCode(env,helpers,id,r.cipher,b.authenticatorCode):-1;
+  if(r.action==='enroll'&&(!Number.isSafeInteger(step)||step<0))return invalid(h);
+  const table=a.role==='customer'?'auth_sessions':'commerce_staff_sessions';
+  const event=crypto.randomUUID(),guard='EXISTS(SELECT 1 FROM audit_logs WHERE id=?)';
+  const batch=[
+    db.prepare(`INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id)
+      SELECT ?,actor_id,'factor_'||action,'account',target_id FROM account_factor_requests r
+      WHERE r.id=? AND sent=1 AND expires>unixepoch()
+      AND EXISTS(SELECT 1 FROM ${table} s JOIN account_credentials ac ON ac.user_id=s.user_id
+        WHERE s.token_hash=r.session_hash AND s.user_id=r.actor_id AND ac.updated_at=r.actor_version AND s.revoked_at IS NULL AND s.expires_at>unixepoch())
+      AND EXISTS(SELECT 1 FROM account_credentials tc WHERE tc.user_id=r.target_id AND tc.updated_at=r.target_version)
+      AND (action<>'reset' OR EXISTS(SELECT 1 FROM account_super_admin WHERE singleton=1 AND user_id=r.actor_id))
+      RETURNING id`).bind(event,r.id),
+    db.prepare('UPDATE account_credentials SET updated_at=MAX(updated_at+1,?) WHERE user_id=? AND '+guard).bind(stamp,id,event),
+    ...['auth_sessions','commerce_staff_sessions'].map(x=>db.prepare('UPDATE '+x+' SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND '+guard).bind(stamp,id,event)),
+    db.prepare('DELETE FROM account_factor_requests WHERE (actor_id=? OR target_id=?) AND '+guard).bind(id,id,event)
+  ];
+  if(r.action.startsWith('email-'))batch.push(db.prepare('INSERT OR REPLACE INTO account_email_tfa(user_id,enabled) SELECT ?,? WHERE '+guard).bind(id,Number(r.action==='email-on'),event));
+  else if(r.action==='enroll')batch.push(db.prepare('INSERT INTO staff_credentials(user_id,seed_cipher,last_step) SELECT ?,?,? WHERE '+guard+' ON CONFLICT(user_id) DO UPDATE SET seed_cipher=excluded.seed_cipher,last_step=excluded.last_step,invite_hash=NULL,invite_expires_at=NULL').bind(id,r.cipher,step,event));
+  else batch.push(db.prepare('DELETE FROM staff_credentials WHERE user_id=? AND '+guard).bind(id,event));
+  if(other)batch.push(db.prepare('DELETE FROM account_verified_email WHERE user_id=? AND '+guard).bind(id,event));
+  else batch.push(db.prepare('INSERT OR REPLACE INTO account_verified_email SELECT ?,?,? WHERE '+guard).bind(id,t.email,stamp,event));
+  if(!(await db.batch(batch))[0].results.length)return invalid(h);
+  let notified=false;
+  if(other)try{notified=await env.AUTH.notify(t.email);}catch{}
+  return response(h,{ok:true,enabled:r.action==='email-on',notified});
 }
 async function manageAdmins(req,env,h,a,helpers,path){
  const db=env.DB,base='/api/auth/account/admins';
@@ -365,5 +423,5 @@ export async function handleAccount(req,env,h,helpers){
 }
 export async function purgeAccounts(env){
   if(!env.DB)return;
-  await env.DB.batch([env.DB.prepare('DELETE FROM account_tfa_changes WHERE expires_at<=?').bind(now()),env.DB.prepare('DELETE FROM account_rate WHERE created_at<=?').bind(now()-900),env.DB.prepare('DELETE FROM account_challenges WHERE expires_at<=?').bind(now())]);
+  await env.DB.batch([env.DB.prepare('DELETE FROM account_factor_requests WHERE expires<=?').bind(now()),env.DB.prepare('DELETE FROM account_tfa_changes WHERE expires_at<=?').bind(now()),env.DB.prepare('DELETE FROM account_rate WHERE created_at<=?').bind(now()-900),env.DB.prepare('DELETE FROM account_challenges WHERE expires_at<=?').bind(now())]);
 }

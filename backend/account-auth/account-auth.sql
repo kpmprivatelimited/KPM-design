@@ -41,3 +41,7 @@ CREATE TABLE IF NOT EXISTS account_tfa_changes (
  expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS account_tfa_changes_expiry ON account_tfa_changes(expires_at);
+CREATE TABLE IF NOT EXISTS admin_invitations (
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ code_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL
+);

@@ -26,18 +26,63 @@ const chatSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const callSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg>';
 const launcher=document.createElement('button');launcher.id='kpm-support-launcher';launcher.innerHTML=chatSvg;launcher.title='Chat with KPM';launcher.setAttribute('aria-label','Open KPM customer support chat');
 const panel=document.createElement('section');panel.id='kpm-support-panel';panel.setAttribute('aria-label','KPM customer support');
-panel.innerHTML='<div class="kpm-top"><div class="kpm-topline"><div class="kpm-brandline"><div class="kpm-mark">K</div><div><strong>KPM Care</strong><small>Customer support centre</small></div></div><button class="kpm-header-call" type="button" aria-label="Call KPM Support" title="Call KPM Support"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg></button><button class="kpm-chat-close" aria-label="Close chat">×</button></div><div class="kpm-status"><i></i> KPM support assistant · Preview</div></div><div class="kpm-welcome"><div class="eyebrow">WELCOME TO KPM</div><h3>How can we help today?</h3><p>Choose a topic below or send us a message. We are here to make your experience simple.</p></div><div class="kpm-chat-messages" aria-live="polite"><div class="kpm-bubble kpm-bot">Hello! Welcome to KPM. I can guide you with orders, delivery, payments, returns and account questions.</div></div><div class="kpm-quick"><div class="kpm-quick-title">QUICK HELP</div><div class="kpm-chat-actions"><button data-q="I need help with an order"><span>▣</span> Order support</button><button data-q="I have a delivery question"><span>⌁</span> Delivery & tracking</button><button data-q="I need help with a payment"><span>₹</span> Payment help</button><button data-q="I want to speak to a live agent"><span>♧</span> Talk to our team</button></div></div><form class="kpm-chat-form"><input aria-label="Type your question" placeholder="Write your message…" required><button aria-label="Send message">➤</button></form><div class="kpm-footnote">Preview mode · Live agent messaging will be connected later</div>';
+panel.innerHTML='<div class="kpm-top"><div class="kpm-topline"><div class="kpm-brandline"><div class="kpm-mark">K</div><div><strong>KPM Care</strong><small>Customer support centre</small></div></div><button class="kpm-header-call" type="button" aria-label="Call KPM Support" title="Call KPM Support"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg></button><button class="kpm-chat-close" aria-label="Close chat">×</button></div><div class="kpm-status"><i></i> KPM Care</div></div><div class="kpm-welcome"><div class="eyebrow">WELCOME TO KPM</div><h3>How can we help today?</h3><p>Choose a topic below or send us a message. We are here to make your experience simple.</p></div><div class="kpm-chat-messages" aria-live="polite"></div><div class="kpm-quick"><div class="kpm-quick-title">QUICK HELP</div><div class="kpm-chat-actions"><button data-q="I need help with an order"><span>▣</span> Order support</button><button data-q="I have a delivery question"><span>⌁</span> Delivery & tracking</button><button data-q="I need help with a payment"><span>₹</span> Payment help</button><button data-q="I want to speak to a live agent"><span>♧</span> Talk to our team</button></div></div><form class="kpm-chat-form"><input aria-label="Type your question" placeholder="Write your message…" required><button aria-label="Send message">➤</button></form><div class="kpm-footnote">Sign in to contact KPM</div>';
 document.body.append(launcher,panel);
 const messages=panel.querySelector('.kpm-chat-messages'),form=panel.querySelector('form'),input=form.querySelector('input');
 function say(t,who){const el=document.createElement('div');el.className='kpm-bubble '+(who==='user'?'kpm-user':'kpm-bot');el.textContent=t;messages.appendChild(el);messages.scrollTop=messages.scrollHeight}
-function answer(q){const s=q.toLowerCase();if(/agent|human|person|representative|staff|team/.test(s))return 'I can help arrange a live-agent handover. This frontend preview cannot send the conversation to an agent yet. In production, your message will reach the KPM Admin Support inbox.';if(/deliver|ship|track|courier/.test(s))return 'For delivery help, please keep your order ID ready. Live shipment lookup will be available after KPM order tracking is connected.';if(/refund|return|replace|cancel/.test(s))return 'I can guide you with returns, replacements and refunds. Eligibility depends on the product and order status. Please do not share payment passwords or OTPs.';if(/pay|payment|upi|transaction/.test(s))return 'For payment issues, keep your order ID and payment reference ready. Never share OTPs, UPI PINs or full card details.';if(/order/.test(s))return 'I can help with order questions. Please have your KPM order ID ready. Live order lookup will be enabled after the secure order API is connected.';if(/product|stock|available|price/.test(s))return 'I can help with product questions. Live catalogue information will be available when the KPM product service is connected.';return 'Thank you for contacting KPM. This preview is not connected to the live support service yet. You can choose Talk to our team for the planned agent handover.'}
-function send(q){if(!q.trim())return;say(q,'user');input.value='';setTimeout(()=>say(answer(q),'bot'),300)}
-form.addEventListener('submit',e=>{e.preventDefault();send(input.value)});panel.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.q)));launcher.addEventListener('click',()=>panel.classList.toggle('open'));panel.querySelector('.kpm-chat-close').addEventListener('click',()=>panel.classList.remove('open'));
-if(/(^|\/)(customer|partner|admin)(\/index\.html)?\/?$/.test(location.pathname)){panel.querySelector('.kpm-header-call').classList.add('kpm-visible');const isAdmin=/(^|\/)admin(\/index\.html)?\/?$/.test(location.pathname);const callPreview=document.createElement('section');callPreview.id='kpm-call-preview';callPreview.innerHTML=isAdmin?'<strong>Connect with customer or partner</strong><p>Admin voice calling will let you contact a customer or business partner from their support conversation. Incoming and outgoing calls will be enabled after secure WebRTC and call routing are connected. This is a frontend preview; no call is placed.</p><button type="button">Close</button>':'<strong>Call KPM Support</strong><p>Internet voice calling will be available after KPM secure WebRTC calling is connected. This preview does not place a call yet.</p><button type="button">Close</button>';document.body.appendChild(callPreview);panel.querySelector('.kpm-header-call').addEventListener('click',()=>{panel.classList.remove('open');callPreview.classList.add('open')});callPreview.querySelector('button').addEventListener('click',()=>callPreview.classList.remove('open'))}
-
-// Only enable the authenticated inbox on the explicitly configured staging host.
-const supportOrigin = 'https://kpm-support-staging.kpmprivatelimited.workers.dev';
-if(location.origin===supportOrigin){
+const staging='https://kpm-support-staging.kpmprivatelimited.workers.dev';
+const live='https://kpmprivatelimited.github.io';
+const supportOrigin=location.origin===staging?staging:
+  location.origin===live && location.pathname.startsWith('/KPM-design/')?'https://kpm-support-api.kpmprivatelimited.workers.dev':null;
+const workspace=document.getElementById('support-workspace');
+const connect=document.getElementById('support-connection');
+const openInbox=document.getElementById('support-open-inbox');
+const status=panel.querySelector('.kpm-status');
+const callButton=panel.querySelector('.kpm-header-call');
+const closeButton=panel.querySelector('.kpm-chat-close');
+panel.querySelector('.kpm-quick').remove();
+panel.querySelector('.kpm-welcome').remove();
+messages.replaceChildren();
+status.textContent='Sign in to use support';
+input.disabled=true;
+input.maxLength=5000;
+const foot=panel.querySelector('.kpm-footnote');
+foot.setAttribute('role','status');
+foot.textContent='Please sign in through your portal.';
+const loginLink=document.createElement('a');
+loginLink.textContent='Customer sign in';
+loginLink.href='/KPM-design/customer/';
+loginLink.style.cssText='align-self:center;margin:16px;color:#123f2b';
+messages.append(loginLink);
+function show(open){
+  panel.classList.toggle('open',open);
+  launcher.setAttribute('aria-expanded',String(open));
+  if(open){
+    if(workspace){
+      workspace.append(panel);
+      panel.style.cssText='position:relative;inset:auto;width:100%;height:600px;max-height:75vh;z-index:auto';
+      connect.hidden=true;
+      openInbox.hidden=true;
+    }
+    if(supportOrigin)start();
+    else foot.textContent='Support is unavailable on this host.';
+  }else{
+    if(workspace){connect.hidden=false;openInbox.hidden=false}
+    launcher.focus();
+  }
+}
+launcher.addEventListener('click',()=>{
+  if(workspace && !document.getElementById('tab-support').classList.contains('active')){
+    document.querySelector('[data-tab="support"]').click();
+    return;
+  }
+  show(!panel.classList.contains('open'));
+});
+openInbox?.addEventListener('click',()=>show(true));
+document.querySelector('[data-tab="support"]')?.addEventListener('click',()=>show(true));
+closeButton.addEventListener('click',()=>show(false));
+panel.addEventListener('keydown',e=>{if(e.key==='Escape')closeButton.click()});
+window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open'))show(true)});
   const original=[...messages.childNodes];
   const note=panel.querySelector('.kpm-footnote');
   const previewNote=note.textContent;
@@ -55,9 +100,11 @@ if(location.origin===supportOrigin){
     box.replaceChildren();
     messages.replaceChildren(...original);
     input.value='';
-    input.disabled=false;
+    input.disabled=true;
+    status.textContent='Sign in to use support';
+    callButton.classList.remove('kpm-visible');
     note.textContent=previewNote;
-    panel.classList.remove('open');
+    show(false);
   }
   window.addEventListener('kpm-signed-out',reset);
   function start(){
@@ -66,6 +113,7 @@ if(location.origin===supportOrigin){
     const session=JSON.parse(sessionStorage.getItem('kpm-account-session-'+user.role)||'null');
     if(!session||session.user.id!==user.id||session.expiresAt<=Date.now())return;
     const staff=user.role==='admin';
+    status.textContent='Connecting…';
     const state=active={controller:new AbortController(),cid:null};
     const current=()=>active===state && window.KPMAuth.getUser()?.id===user.id;
     async function api(path,method='GET',body){
@@ -79,7 +127,8 @@ if(location.origin===supportOrigin){
       if(!current())throw Error('Session changed');
       if(r.status===401||r.status===403){
         reset();
-        note.textContent='Sign in or request support access from a Super Admin';
+        note.textContent=r.status===401?'Please sign in again.':'Request inbox access from a Super Admin.';
+        if(connect)connect.textContent=note.textContent;
         throw Error('Access unavailable');
       }
       if(!r.ok)throw Error(data.error||'Support unavailable');
@@ -87,8 +136,8 @@ if(location.origin===supportOrigin){
     }
     function report(e){
       if(!current())return;
-      messages.replaceChildren();
-      note.textContent=e.message;
+      status.textContent='Support request failed';
+      note.textContent=e.name==='TypeError'?'Cannot reach support. Check your connection and retry.':e.message;
     }
     const list=document.createElement('select');
     note.textContent='Loading support inbox…';
@@ -102,6 +151,7 @@ if(location.origin===supportOrigin){
     function button(label,fn){
       const el=document.createElement('button');
       el.type='button';
+      el.style.cssText='margin:4px;padding:7px 10px;border:0;border-radius:7px;background:#123f2b;color:white;cursor:pointer';
       el.textContent=label;
       el.onclick=async()=>{
         el.disabled=true;
@@ -116,7 +166,7 @@ if(location.origin===supportOrigin){
     let call=null, busy=false;
     const endpoint=()=> 'calls/'+call.id+'/';
     const dial=button('Voice call',async()=>{
-      if(!state.cid || call)return;
+      if(!state.cid || call || !state.assigned){note.textContent='An agent must accept the conversation before calling.';return}
       const result=await api('calls','POST',{conversationId:state.cid,type:'voice'});
       call={id:result.id,caller_id:user.id};
       await connect(true);
@@ -124,7 +174,8 @@ if(location.origin===supportOrigin){
     const accept=button('Answer',()=>connect(false));
     const hangup=button('End call',()=>finish('ended'));
     function controls(){
-      dial.hidden=!!call;
+      dial.hidden=!!call||!state.assigned;
+      callButton.classList.toggle('kpm-visible',!!state.assigned);
       accept.hidden=!call||call.caller_id===user.id||!!call.pc;
       hangup.hidden=!call;
       list.disabled=!!call;
@@ -224,10 +275,14 @@ if(location.origin===supportOrigin){
         (staff?c.customer_name+' · ':'')+c.subject+' · '+c.created_at+(c.unread?' ('+c.unread+')':''),c.id)));
       if(!conversations.some(c=>c.id===state.cid))state.cid=conversations[0]?.id;
       list.value=state.cid||'';
-      input.disabled=!state.cid;
+      const selected=conversations.find(c=>c.id===state.cid);
+      state.assigned=!!selected?.assigned_to&&(!staff||selected.assigned_to===user.id);
+      controls();
+      status.textContent=call?(call.pc?.connectionState==='connected'?'Voice connected':call.caller_id===user.id?'Calling…':'Incoming call'):state.assigned?'Agent assigned':staff?'Support inbox':'KPM Care';
+      input.disabled=staff&&!state.cid;
       if(!state.cid){
         messages.replaceChildren();
-        note.textContent=staff?'No support requests':'Choose New request to contact support';
+        note.textContent=staff?'No support requests':'Send a message to start a conversation.';
         return;
       }
       const path=thread();
@@ -235,7 +290,7 @@ if(location.origin===supportOrigin){
       if(request!==state.request||path!==thread())return;
       messages.replaceChildren();
       for(const m of data.messages)say(m.body,m.message_type!=='system'&&m.sender_id===user.id?'user':'bot');
-      note.textContent='Staging · Messages saved in the support inbox';
+      note.textContent=state.assigned?'Messages saved · Voice available':staff?'Assign this request to take a call.':'Waiting for an agent to accept.';
       const seq=data.messages.at(-1)?.seq;
       if(seq && panel.classList.contains('open') && !document.hidden && state.read!==seq){
         await api(path+'read','POST',{seq});
@@ -273,10 +328,12 @@ if(location.origin===supportOrigin){
       }
     }
     state.send=async()=>{
-      const body=input.value.trim(),cid=state.cid;
-      if(!body||!cid||state.sending)return;
+      const body=input.value.trim();
+      if(!body||state.sending||(!state.cid&&staff))return;
       state.sending=true;
       try{
+        if(!state.cid)state.cid=(await api('conversations','POST',{})).id;
+        const cid=state.cid;
         await api(thread()+'messages','POST',{body});
         if(current()&&state.cid===cid&&input.value.trim()===body)input.value='';
         await refresh();
@@ -285,12 +342,11 @@ if(location.origin===supportOrigin){
     state.timer=setInterval(()=>{if(!document.hidden&&panel.classList.contains('open'))refresh().catch(report)},5000);
     refresh().catch(report);
   }
-  launcher.addEventListener('click',()=>{if(panel.classList.contains('open'))start()});
+
   form.addEventListener('submit',e=>{
-    if(!active)return;
     e.preventDefault();
+    if(!active)return;
     e.stopImmediatePropagation();
     active.send();
   },true);
-}
 })();

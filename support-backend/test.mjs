@@ -1,0 +1,62 @@
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import assert from "node:assert/strict";
+import worker from "./src/index.js";
+const db=new DatabaseSync(":memory:");
+db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+const DB={
+  prepare(query){
+    const s=db.prepare(query);
+    let args=[];
+    return {
+      bind(...a){args=a;return this},
+      first:()=>s.get(...args),
+      all:()=>({results:s.all(...args)}),
+      run:()=>({meta:s.run(...args)})
+    };
+  },
+  batch:statements=>statements.map(s=>s.run())
+};
+const origin="https://portal.example";
+const env={DB,ALLOWED_ORIGINS:origin,KPM_AUTH_API_ORIGIN:"https://auth.example"};
+const users={a:"customer",b:"partner",c:"admin",d:"admin",e:"customer"};
+globalThis.fetch=async(url,{headers})=>{
+  assert.equal(url,"https://auth.example/api/auth/account/me");
+  const id=headers.authorization.at(-1);
+  return Response.json({user:{id,role:users[id],superAdmin:id==="d"}});
+};
+async function call(user,path,method="GET",body,status=200){
+  const req=new Request("https://support.example/api/support/"+path,{method,headers:{origin,authorization:"Bearer "+user.repeat(64),"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const r=await worker.fetch(req,env);
+  assert.equal(r.headers.get("Access-Control-Allow-Origin"),origin);
+  assert.equal(r.status,status,user+path+" "+r.status);
+  return r.json();
+}
+const url="https://support.example/health";
+assert.equal((await worker.fetch(new Request(url,{headers:{origin:origin+".evil.example"}}),env)).status,403);
+assert.equal((await worker.fetch(new Request(url,{method:"OPTIONS",headers:{origin}}),env)).status,204);
+const list="conversations";
+await call("",list,"GET",undefined,401);
+const a=(await call("a",list,"POST",{},201)).id;
+const b=(await call("b",list,"POST",{},201)).id;
+const path=list+"/"+a+"/";
+await call("b",path+"messages","GET",undefined,403);
+await call("e",path+"messages","POST",{body:"wrong account"},403);
+await call("c",list,"GET",undefined,403);
+await call("c","access","PATCH",{userId:"c",enabled:true},403);
+await call("d","access","PATCH",{userId:"c",enabled:true});
+assert.equal((await call("c",list)).conversations.length,2);
+assert.equal((await call("b",list)).conversations[0].id,b);
+await call("c",path+"assign","PATCH",{});
+await call("a",path+"messages","POST",{body:"hello"},201);
+await call("c",path+"messages","POST",{body:"reply"},201);
+assert.equal((await call("a",list)).conversations[0].unread,1);
+const last=(await call("a",path+"messages")).messages.at(-1);
+assert.equal(last.body,"reply");
+await call("a",path+"read","POST",{seq:last.seq});
+assert.equal((await call("a",list)).conversations[0].unread,0);
+await call("a",path+"ticket","POST",{},403);
+assert.equal((await call("c",path+"ticket","POST",{})).ticket.conversation_id,a);
+await call("d","access","PATCH",{userId:"c",enabled:false});
+await call("c",path+"messages","GET",undefined,403);
+console.log("Support access, isolation, assignment, ticket and unread checks passed");

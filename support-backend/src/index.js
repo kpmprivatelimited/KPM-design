@@ -67,7 +67,10 @@ async function handle(req,env) {
   const scope=root?"1":admin?"(c.assigned_to IS NULL OR c.assigned_to=?1)":"(c.created_by=?1 AND c.portal_role=?2)";
   const args=root?[]:admin?[uid]:[uid,role];
   if(path===base && method==="GET"){
-    const result=await sql(`SELECT c.*,u.display_name AS customer_name,
+    const result=await sql(`SELECT c.id,c.created_by,c.portal_role,c.subject,
+      CASE WHEN c.status='pending' THEN 'in_progress' ELSE c.status END AS status,
+      c.assigned_to,c.last_message_at,c.created_at,c.updated_at,
+      u.display_name AS customer_name,
       (SELECT id FROM support_tickets WHERE conversation_id=c.id) ticket_id,
       (SELECT status FROM support_tickets WHERE conversation_id=c.id) ticket_status,
       (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id AND m.sender_id<>?
@@ -225,8 +228,11 @@ async function handle(req,env) {
     if(!admin)return denied();
     if(!["open","in_progress","resolved"].includes(b.status))return fail(400,"Invalid conversation status");
     const next=b.status;
+    // support_conversations.status predates the in_progress state and its D1 CHECK
+    // constraint accepts pending instead. Expose pending as in_progress in the API.
+    const storedConversationStatus=next==="in_progress"?"pending":next;
     await db.batch([
-      sql("UPDATE support_conversations SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",next,cid),
+      sql("UPDATE support_conversations SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",storedConversationStatus,cid),
       sql("UPDATE support_tickets SET status=?,updated_at=CURRENT_TIMESTAMP WHERE conversation_id=?",next,cid),
       sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type) VALUES(?,?,?,?, 'system')",id(),cid,uid,"Conversation status changed to "+(next==="in_progress"?"In Progress":next[0].toUpperCase()+next.slice(1))+"."),
       audit("conversation.status_changed","conversation",cid,{status:next})

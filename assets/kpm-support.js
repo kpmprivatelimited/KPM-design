@@ -273,7 +273,15 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       callView.append(callRefresh,callRows);
       chatPageButton.addEventListener('click',()=>switchInboxPage('chats'));
       callPageButton.addEventListener('click',()=>switchInboxPage('calls'));
-      panel.insertBefore(pageTabs,box);
+      // Staff inbox navigation and inbox content belong to the Admin workspace,
+      // not inside the customer-facing KPM Care chat panel.
+      if(workspace){
+        workspace.insertBefore(pageTabs,panel);
+        workspace.append(box);
+        box.style.cssText='padding:8px;max-height:none;overflow:visible';
+      }else{
+        panel.insertBefore(pageTabs,box);
+      }
       box.append(chatView,callView);
       switchInboxPage('chats');
     }else box.append(list);

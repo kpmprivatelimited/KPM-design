@@ -222,6 +222,7 @@ async function handle(req,env) {
     return json({ticket:await sql("SELECT * FROM support_tickets WHERE conversation_id=?",cid).first()});
   }
   if(action==="status" && method==="PATCH"){
+    if(!admin)return denied();
     if(!["open","in_progress","resolved"].includes(b.status))return fail(400,"Invalid conversation status");
     const next=b.status;
     await db.batch([

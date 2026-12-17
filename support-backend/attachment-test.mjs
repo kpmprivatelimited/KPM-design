@@ -187,4 +187,16 @@ const messages = await (await call(
 assert(!JSON.stringify(messages).includes("private-drive-"));
 console.log("Private storage ID protection: PASS");
 
+
+const legacyMessage = (await (await call(
+  "a", path + "messages"
+)).json()).messages[0];
+
+assert(legacyMessage);
+assert.equal((await call(
+  "b", path + "attachments?messageId=" + legacyMessage.id
+)).status, 403);
+
+console.log("Additional attachment isolation: PASS");
+
 console.log("ALL ATTACHMENT SECURITY TESTS PASSED");

@@ -48,6 +48,10 @@ await call("c","access","PATCH",{userId:"c",enabled:true},403);
 await call("d","access","PATCH",{userId:"c",enabled:true});
 assert.equal((await call("c",list)).conversations.length,2);
 assert.equal((await call("b",list)).conversations[0].id,b);
+
+await call("a",path+"assign","PATCH",{assignedTo:"c"},403);
+await call("b",list+"/"+b+"/assign","PATCH",{assignedTo:"c"},403);
+console.log("Agent assignment permission: PASS");
 await call("c",path+"assign","PATCH",{});
 await call("c",path+"status","PATCH",{status:"in_progress"});
 assert.equal((await call("c",list)).conversations.find(x=>x.id===a).status,"in_progress");
@@ -110,6 +114,130 @@ await call("b",path+"history","GET",undefined,403);
 assert.equal((await call("a",path+"history")).calls[0].status,"ended");
 await call("c",cp+"signal","GET",undefined,409);
 console.log("Call authorization and signalling checks passed");
+
+// Recording storage and access-control tests
+const savedCall=(await call(
+  "a","calls","POST",{conversationId:a},201
+)).id;
+
+const savedPath="calls/"+savedCall+"/";
+
+await call("c",savedPath+"status","POST",{status:"accepted"});
+
+
+await call("c",savedPath+"recording","POST",{action:"start"},403);
+await call("c",savedPath+"recording-consent","POST",{consent:true});
+await call("a",savedPath+"recording-consent","POST",{consent:true});
+await call("c",savedPath+"recording","POST",{action:"start"});
+await call("a",savedPath+"recording","POST",{action:"notified"});
+await call("c",savedPath+"recording","POST",{action:"stop"});
+
+const audioBytes=new Uint8Array([
+  0x1a,0x45,0xdf,0xa3,1,2,3,4
+]);
+
+async function uploadRecording(actor,expected){
+  const response=await worker.fetch(new Request(
+    "https://support.example/api/support/"+
+    path+"files?call="+savedCall,{
+      method:"POST",
+      headers:{
+        origin,
+        authorization:"Bearer "+actor.repeat(64),
+        "Content-Type":"audio/webm",
+        "Content-Length":String(audioBytes.length)
+      },
+      body:audioBytes
+    }
+  ),env);
+
+  assert.equal(response.status,expected);
+  return response.json();
+}
+
+await uploadRecording("a",403);
+await uploadRecording("b",403);
+
+const saved=await uploadRecording("c",201);
+assert(saved.id);
+
+const filePath=path+"files?id="+saved.id+"&part=0";
+
+const recordingFile=await call("c",filePath);
+
+assert.deepEqual(
+  Uint8Array.from(atob(recordingFile.data),x=>x.charCodeAt(0)),
+  audioBytes
+);
+
+await call("d",filePath);
+await call("a",filePath,"GET",undefined,403);
+await call("b",filePath,"GET",undefined,403);
+
+const staffHistory=await call("c",path+"history");
+
+assert.equal(
+  staffHistory.calls.find(x=>x.id===savedCall).recording_id,
+  saved.id
+);
+
+const customerHistory=await call("a",path+"history");
+
+assert.equal(
+  customerHistory.calls.find(x=>x.id===savedCall).recording_id,
+  null
+);
+
+await call("a",savedPath+"status","POST",{status:"ended"});
+
+console.log("Recording storage and retrieval: PASS");
+console.log("Recording access restrictions: PASS");
+console.log("Recording history integration: PASS");
+
+
+// Verify existing D1 attachments remain accessible.
+const legacyBytes = Buffer.from("KPM legacy attachment");
+
+db.prepare(
+  "INSERT INTO support_files(id,conversation_id,actor_id,name,mime,bytes,parts) VALUES(?,?,?,?,?,?,?)"
+).run(
+  "legacy-file",a,"a","legacy.txt",
+  "text/plain",legacyBytes.length,1
+);
+
+db.prepare(
+  "INSERT INTO support_file_parts(file_id,part,data) VALUES(?,?,?)"
+).run("legacy-file",0,legacyBytes.toString("base64"));
+
+db.prepare(
+  "INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type,attachment_key,attachment_name,attachment_type,attachment_size) VALUES(?,?,?,?,?,?,?,?,?)"
+).run(
+  "legacy-message",a,"a","legacy.txt",
+  "attachment","legacy-file","legacy.txt",
+  "text/plain",legacyBytes.length
+);
+
+for(const actor of ["a","c","d","b","e"]){
+  const response=await worker.fetch(new Request(
+    "https://support.example/api/support/"+
+    path+"attachments?messageId=legacy-message",{
+      headers:{
+        origin,
+        authorization:"Bearer "+actor.repeat(64)
+      }
+    }
+  ),env);
+
+  const allowed=["a","c","d"].includes(actor);
+  assert.equal(response.status,allowed?200:403);
+
+  if(allowed){
+    assert.equal(await response.text(),"KPM legacy attachment");
+  }
+}
+
+console.log("Legacy D1 attachment compatibility: PASS");
+
 env.SUPPORT_ENV="production";
 assert.equal((await worker.fetch(new Request("https://support.example/api/support/conversations"),env)).status,503);
 env.ACCOUNTS={async fetch(req){
@@ -123,12 +251,17 @@ const rc="calls/"+(await call("c","calls","POST",{conversationId:a},201)).id+"/"
 await call("c",rc+"recording","POST",{action:"start"},409);
 await call("a",rc+"status","POST",{status:"accepted"});
 await call("a",rc+"recording","POST",{action:"start"},403);
+
+await call("c",rc+"recording","POST",{action:"start"},403);
+await call("c",rc+"recording-consent","POST",{consent:true});
+await call("a",rc+"recording-consent","POST",{consent:true});
 assert.equal((await call("c",rc+"recording","POST",{action:"start"})).recordingStatus,"notifying");
 await call("c",rc+"recording","POST",{action:"notified"},403);
 assert.equal((await call("a",rc+"signal")).recording,"notifying");
 await call("a",rc+"recording","POST",{action:"notified"});
 assert.equal((await call("c",rc+"signal")).recording,"recording");
-await call("a",rc+"recording","POST",{action:"stop"});
+await call("a",rc+"recording","POST",{action:"stop"},403);
+await call("c",rc+"recording","POST",{action:"stop"});
 assert.equal((await call("c",rc+"signal")).recording,"stopped");
 await call("c",rc+"recording","POST",{action:"start"},403);
 await call("c",rc+"status","POST",{status:"ended"});

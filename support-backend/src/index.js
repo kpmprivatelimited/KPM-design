@@ -14,7 +14,9 @@ const welcome = "Welcome to KPM Private Limited. How can we assist you today?";
 async function handle(req,env) {
   const path = new URL(req.url).pathname;
   const method = req.method;
-  if(path==="/health") return json({service:"kpm-support",revision:17,mode:env.SUPPORT_ENV||"test"});
+  const pageOffset=Number(new URL(req.url).searchParams.get("offset")||0);
+  if(!Number.isSafeInteger(pageOffset)||pageOffset<0)return fail(400,"Invalid offset");
+  if(path==="/health") return json({service:"kpm-support",revision:19,mode:env.SUPPORT_ENV||"test"});
   const origin = env.ACCOUNTS ? "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev" : env.KPM_AUTH_API_ORIGIN;
   if(env.SUPPORT_ENV==="production"&&!env.ACCOUNTS)return fail(503,"Account service unavailable");
   if(!env.DB || !origin || new URL(origin).origin!==origin || !origin.startsWith("https://") ||
@@ -45,10 +47,7 @@ async function handle(req,env) {
   if(access && !root) return denied();
   if(admin && !root && !await sql("SELECT 1 FROM support_access WHERE user_id=? AND enabled=1",uid).first()) return denied();
   let b={};
-  const attachmentUpload = method==="POST" &&
-    /^\/api\/support\/conversations\/[\w-]+\/attachments$/.test(path);
-
-  if(["POST","PATCH"].includes(method) && !attachmentUpload){
+  if(["POST","PATCH"].includes(method)&&!path.endsWith("/files") && !path.endsWith("/attachments")){
     if(!req.headers.get("content-type")?.startsWith("application/json")) return fail(415,"JSON required");
     const raw=await req.text();
     if(raw.length>32000) return fail(413,"Payload too large");
@@ -86,8 +85,9 @@ async function handle(req,env) {
       (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id AND m.sender_id<>?
        AND m.rowid>COALESCE((SELECT last_seq FROM support_reads WHERE user_id=? AND conversation_id=c.id),0)) unread
       FROM support_conversations c JOIN support_users u ON u.id=c.created_by
-      WHERE ${scope.replace(/\?\d/g,"?")} ORDER BY c.last_message_at DESC,c.rowid DESC LIMIT 100`,uid,uid,...args).all();
-    return json({conversations:result.results});
+      WHERE ${scope.replace(/\?\d/g,"?")} ORDER BY c.last_message_at DESC,c.rowid DESC LIMIT 100 OFFSET ?`,uid,uid,...args,pageOffset).all();
+    const agents=admin?(await sql("SELECT u.id,u.display_name FROM support_users u LEFT JOIN support_access a ON u.id=a.user_id WHERE u.portal_role='super_admin' OR (u.portal_role='admin' AND a.enabled=1) ORDER BY u.display_name").all()).results:undefined;
+    return json({conversations:result.results,agents});
   }
   // Route only between the requester and the currently assigned support user.
   if(path==="/api/support/incoming" && method==="GET"){
@@ -158,9 +158,9 @@ async function handle(req,env) {
     if(callPath[2]==="recording" && method==="POST"){
       if(call.status!=="accepted")return fail(409,"Active call required");
       // The remote UI reports notification delivery, never consent.
-      const next=b.action==="start"&&admin&&call.recording_status==="not_requested"?"notifying":
+      const next=b.action==="start"&&admin&&call.recording_status==="consented"&&call.recording_consent_caller===1&&call.recording_consent_callee===1?"notifying":
         b.action==="notified"&&!admin&&call.recording_status==="notifying"?"recording":
-        b.action==="stop"&&["notifying","recording"].includes(call.recording_status)?"stopped":null;
+        b.action==="stop"&&admin&&["notifying","recording"].includes(call.recording_status)?"stopped":null;
       if(!next)return denied();
       const update=await sql("UPDATE support_calls SET recording_status=? WHERE id=? AND status='accepted' AND recording_status=?",next,call.id,call.recording_status).run();
       if(!update.meta.changes)return fail(409,"Recording changed");
@@ -190,14 +190,59 @@ async function handle(req,env) {
     }
     return fail(405,"Method unavailable");
   }
-  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history|close|reopen|status|attachments)$/);
+  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history|files|lifecycle|attachments|status|close|reopen)$/);
   if(!match) return fail(404,"Not found");
   const [,cid,action]=match;
   const conv=await sql("SELECT c.* FROM support_conversations c WHERE "+scope+" AND c.id=?",...args,cid).first();
   if(!conv) return denied();
+  if(action==="lifecycle"&&method==="PATCH"&&admin){
+    if(!["open","closed"].includes(b.status))return fail(400,"Invalid status");
+    await db.batch([sql("UPDATE support_conversations SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",b.status,cid),
+      sql("UPDATE support_tickets SET status=?,updated_at=CURRENT_TIMESTAMP WHERE conversation_id=?",b.status,cid),
+      audit("conversation."+b.status,"conversation",cid,{})]);
+    return json({ok:true});
+  }
+  if(action==="files"){
+    const params=new URL(req.url).searchParams;
+    if(method==="GET"){
+      const file=await sql("SELECT id,name,mime,parts,bytes,call_id FROM support_files WHERE id=? AND conversation_id=?",params.get("id"),cid).first();
+      if(!file||file.call_id&&!admin)return denied();
+      const index=Number(params.get("part"));
+      if(!Number.isInteger(index)||index<0||index>=file.parts)return fail(400,"Invalid part");
+      const row=await sql("SELECT data FROM support_file_parts WHERE file_id=? AND part=?",file.id,index).first();
+      return json({...file,data:row.data});
+    }
+    if(method!=="POST")return denied();
+    const callId=params.get("call")||null;
+    if(callId&&(!admin||!await sql("SELECT 1 FROM support_calls WHERE id=? AND conversation_id=? AND (caller_id=? OR callee_id=?) AND recording_status IN ('recording','stopped')",callId,cid,uid,uid).first()))return denied();
+    const mime=req.headers.get("content-type")?.split(";")[0];
+    const kinds=callId?{"audio/webm":"webm","audio/mp4":"m4a","audio/ogg":"ogg"}:{"image/png":"png","image/jpeg":"jpg","image/webp":"webp","application/pdf":"pdf","text/plain":"txt"};
+    if(!Object.hasOwn(kinds,mime))return fail(415,"Unsupported file type");
+    const limit=(callId?32:5)*1024*1024;
+    const size=Number(req.headers.get("content-length"));
+    if(!size||size>limit)return fail(413,"File too large or empty");
+    const bytes=new Uint8Array(await req.arrayBuffer());
+    if(bytes.length!==size)return fail(400,"File size mismatch");
+    const prefix=String.fromCharCode(...bytes.subarray(0,12));
+    const valid={"image/png":prefix.startsWith("\x89PNG\r\n\x1a\n"),"image/jpeg":prefix.startsWith("\xff\xd8\xff"),"image/webp":prefix.startsWith("RIFF")&&prefix.slice(8)==="WEBP","application/pdf":prefix.startsWith("%PDF-"),"text/plain":!bytes.includes(0),"audio/webm":prefix.startsWith("\x1a\x45\xdf\xa3"),"audio/mp4":prefix.slice(4,8)==="ftyp","audio/ogg":prefix.startsWith("OggS")};
+    if(!valid[mime])return fail(415,"File contents do not match the type");
+    const key=id(),name=(callId?"KPM-"+callId:(params.get("name")||"file").replace(/\.[^.]*$/,"").replace(/[^a-zA-Z0-9 _-]/g,"_").slice(0,80))+"."+kinds[mime];
+    const step=786432,parts=Math.ceil(size/step);
+    const batch=[sql("INSERT INTO support_files(id,conversation_id,actor_id,call_id,name,mime,bytes,parts) VALUES(?,?,?,?,?,?,?,?)",key,cid,uid,callId,name,mime,size,parts)];
+    for(let i=0;i<parts;i++){
+      let data="";
+      for(let j=i*step;j<Math.min(size,(i+1)*step);j+=12288)data+=btoa(String.fromCharCode(...bytes.subarray(j,j+12288)));
+      batch.push(sql("INSERT INTO support_file_parts VALUES(?,?,?)",key,i,data));
+    }
+    if(!callId)batch.push(sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type,attachment_key,attachment_name,attachment_type,attachment_size) VALUES(?,?,?,?,'attachment',?,?,?,?)",id(),cid,uid,name,key,name,mime,size),
+      sql("UPDATE support_conversations SET last_message_at=CURRENT_TIMESTAMP,status='open' WHERE id=?",cid),
+      sql("UPDATE support_tickets SET status='open' WHERE conversation_id=? AND status='closed'",cid));
+    await db.batch(batch);
+    return json({id:key},201);
+  }
   if(action==="history" && method==="GET"){
     await sql("UPDATE support_calls SET status=CASE WHEN status='ringing' THEN 'missed' ELSE 'ended' END,ended_at=CURRENT_TIMESTAMP WHERE conversation_id=? AND ((status='ringing' AND started_at<=datetime('now','-1 minute')) OR (status='accepted' AND started_at<datetime('now','-2 hours')))",cid).run();
-    const rows=await sql("SELECT id,caller_id=? outgoing,status,started_at,ended_at FROM support_calls WHERE conversation_id=? AND (?=1 OR caller_id=? OR callee_id=?) ORDER BY rowid DESC LIMIT 50",uid,cid,Number(root),uid,uid).all();
+    const rows=await sql("SELECT k.id,k.caller_id=? outgoing,k.caller_id=c.created_by customer_started,k.status,k.started_at,k.ended_at,CASE WHEN ?=1 THEN f.id END recording_id FROM support_calls k JOIN support_conversations c ON c.id=k.conversation_id LEFT JOIN support_files f ON f.call_id=k.id WHERE k.conversation_id=? ORDER BY k.rowid DESC LIMIT 100 OFFSET ?",uid,Number(admin),cid,pageOffset).all();
     return json({calls:rows.results});
   }
   if(action==="attachments" && method==="POST"){
@@ -228,7 +273,8 @@ async function handle(req,env) {
         sql("INSERT OR IGNORE INTO support_tickets(id,conversation_id,created_by,assigned_to,subject) VALUES(?,?,?,?,?)",
           id(),cid,conv.created_by,conv.assigned_to,conv.subject),
         sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type,attachment_key,attachment_name,attachment_type,attachment_size) VALUES(?,?,?,?,'attachment',?,?,?,?)",
-          mid,cid,uid,name,stored.id,name,"application/octet-stream",file.size),
+          mid,cid,uid,name,"drive:"+stored.id,name,"application/octet-stream",file.size),
+        sql("UPDATE support_tickets SET status='open' WHERE conversation_id=? AND status='closed'",cid),
         sql("UPDATE support_conversations SET last_message_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,status='open' WHERE id=?",cid)
       ]);
     }catch(e){
@@ -247,7 +293,43 @@ async function handle(req,env) {
 
     if(!item?.attachment_key)return fail(404,"Attachment not found");
 
-    const file=await downloadDriveFile(env,item.attachment_key);
+    if(!item.attachment_key.startsWith("drive:")){
+      const legacy=await sql(
+        "SELECT id,bytes,parts FROM support_files WHERE id=? AND conversation_id=? AND call_id IS NULL",
+        item.attachment_key,cid
+      ).first();
+
+      if(!legacy)return fail(404,"Attachment not found");
+
+      if(legacy.bytes>MAX_ATTACHMENT_SIZE)
+        return fail(413,"File too large");
+
+      const rows=await sql(
+        "SELECT part,data FROM support_file_parts WHERE file_id=? ORDER BY part",
+        legacy.id
+      ).all();
+
+      if(rows.results.length!==legacy.parts)
+        return fail(503,"Attachment incomplete");
+
+      const chunks=rows.results.map(row=>
+        Uint8Array.from(atob(row.data),c=>c.charCodeAt(0))
+      );
+
+      const blob=new Blob(chunks);
+      if(blob.size!==legacy.bytes)
+        return fail(503,"Attachment size mismatch");
+
+      return new Response(blob,{
+        headers:{
+          "Content-Type":"application/octet-stream",
+          "Content-Disposition":"attachment",
+          "Cache-Control":"private, no-store",
+          "X-Content-Type-Options":"nosniff"
+        }
+      });
+    }
+    const file=await downloadDriveFile(env,item.attachment_key.slice(6));
     return new Response(file.body,{
       headers:{
         "Content-Type":"application/octet-stream",
@@ -259,7 +341,7 @@ async function handle(req,env) {
   }
 
   if(action==="messages" && method==="GET"){
-    const result=await sql("SELECT * FROM (SELECT rowid seq,id,sender_id,body,message_type,attachment_name,attachment_type,attachment_size,created_at FROM support_messages WHERE conversation_id=? ORDER BY rowid DESC LIMIT 300) ORDER BY seq",cid).all();
+    const result=await sql("SELECT * FROM (SELECT rowid seq,id,sender_id,body,message_type,CASE WHEN attachment_key LIKE 'drive:%' THEN NULL ELSE attachment_key END attachment_key,attachment_name,attachment_type,attachment_size,created_at FROM support_messages WHERE conversation_id=? AND rowid<? ORDER BY rowid DESC LIMIT 300) ORDER BY seq",cid,Number(new URL(req.url).searchParams.get("before")||Number.MAX_SAFE_INTEGER)).all();
     return json({messages:result.results});
   }
   if(action==="read" && method==="POST" && Number.isSafeInteger(b.seq)){
@@ -272,6 +354,7 @@ async function handle(req,env) {
     const mid=id();
     await db.batch([
       sql("INSERT OR IGNORE INTO support_tickets(id,conversation_id,created_by,assigned_to,subject) VALUES(?,?,?,?,?)",id(),cid,conv.created_by,conv.assigned_to,conv.subject),
+      sql("UPDATE support_tickets SET status='open' WHERE conversation_id=? AND status='closed'",cid),
       sql("INSERT INTO support_messages(id,conversation_id,sender_id,body) VALUES(?,?,?,?)",mid,cid,uid,body),
       sql("UPDATE support_conversations SET last_message_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,status='open' WHERE id=?",cid)
     ]);
@@ -279,8 +362,9 @@ async function handle(req,env) {
   }
   if(!admin) return denied();
   if(action==="assign" && method==="PATCH"){
+    if(!admin)return denied();
     const to=b.assignedTo||uid;
-    if(!root && to!==uid) return denied();
+    if(await sql("SELECT 1 FROM support_calls WHERE conversation_id=? AND ((status='ringing' AND started_at>datetime('now','-1 minute')) OR (status='accepted' AND started_at>datetime('now','-2 hours')))",cid).first())return fail(409,"End the active call before transferring");
     if(!await sql("SELECT 1 FROM support_users u LEFT JOIN support_access a ON u.id=a.user_id WHERE u.id=? AND (u.portal_role='super_admin' OR (u.portal_role='admin' AND a.enabled=1))",to).first()) return denied();
     const result=await sql("UPDATE support_conversations SET assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND (?=1 OR assigned_to IS NULL OR assigned_to=?)",to,cid,Number(root),uid).run();
     if(!result.meta.changes) return denied();

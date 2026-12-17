@@ -61,7 +61,16 @@ async function open(id){
       return route.fulfill({contentType:'text/html',body:role==='admin'?'<button data-tab="support">Inbox</button>'+section:'<body></body>'});
     }
     if(!request.url().startsWith('https://kpm-support-api.kpmprivatelimited.workers.dev/api/support/'))return route.abort();
-    const r=await worker.fetch(new Request(request.url(),{method:request.method(),headers:{...request.headers(),origin:portal},body:request.postData()||undefined}),env);
+    const body=request.postDataBuffer()||undefined;
+    const headers={...request.headers(),origin:portal};
+    if(body)headers['content-length']=String(body.length);
+    const r=await worker.fetch(new Request(request.url(),{
+      method:request.method(),headers,body
+    }),env);
+    if(request.url().includes('/files?call=')){
+      console.log('Recording upload HTTP:',r.status);
+      if(!r.ok)console.log(await r.clone().text());
+    }
     await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:await r.text()});
   });
   await page.goto(portal+'/KPM-design/'+role+'/'+(relay?'?relay=verify':''));
@@ -95,8 +104,69 @@ for(const page of [customer,admin]){
    return pair && stats.get(pair.localCandidateId)?.candidateType==='relay';
  });
 }
+
+await admin.getByRole('button',{name:'Record',exact:true}).click();
+
+await customer.getByRole('button',{
+  name:'Allow recording',exact:true
+}).click();
+
+await admin.getByRole('button',{
+  name:'Start recording',exact:true
+}).click();
+
+await admin.getByRole('button',{
+  name:'Stop recording',exact:true
+}).waitFor();
+
+await admin.getByText(
+  '● Recording both voices on the agent’s device',
+  {exact:true}
+).waitFor();
+
+await admin.waitForTimeout(5000);
+
+await admin.getByRole('button',{
+  name:'Stop recording',exact:true
+}).click();
+
+await admin.getByText(
+  'Recording saved online - Download',
+  {exact:true}
+).waitFor();
+
+console.log('Browser recording and online storage: PASS');
+
 await admin.getByText('End call',{exact:true}).click();
 await customer.waitForFunction(()=>!document.querySelector('audio').srcObject);
+
+await admin.getByRole('button',{
+  name:'Call history',exact:true
+}).click();
+
+const history=admin.locator('dialog[open]');
+
+await history.getByRole('button',{
+  name:'Load recording',exact:true
+}).first().click();
+
+const playback=history.locator('audio[controls]').first();
+
+await playback.waitFor();
+
+await playback.evaluate(async audio=>{
+  await audio.play();
+});
+
+await admin.waitForFunction(()=>{
+  const audio=document.querySelector('dialog[open] audio[controls]');
+  return audio && audio.currentTime>0 && !audio.error;
+});
+
+await history.evaluate(dialog=>dialog.close());
+
+console.log('Saved recording playback: PASS');
+
 await customer.locator('.kpm-chat-close').click();
 await admin.getByRole('button',{name:'Call selected customer or partner',exact:true}).click();
 await customer.getByText('Answer',{exact:true}).click();

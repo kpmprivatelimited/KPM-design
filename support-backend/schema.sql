@@ -15,3 +15,22 @@ INSERT OR IGNORE INTO support_settings(setting_key,setting_value) VALUES('welcom
 CREATE TABLE IF NOT EXISTS support_audit_log(id TEXT PRIMARY KEY,actor_id TEXT REFERENCES support_users(id),action TEXT NOT NULL,resource_type TEXT NOT NULL,resource_id TEXT NOT NULL,details_json TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS support_access(user_id TEXT PRIMARY KEY REFERENCES support_users(id), enabled INTEGER NOT NULL CHECK(enabled IN (0,1)));
 CREATE TABLE IF NOT EXISTS support_reads(user_id TEXT NOT NULL, conversation_id TEXT NOT NULL, last_seq INTEGER NOT NULL, PRIMARY KEY(user_id,conversation_id));
+
+CREATE TABLE IF NOT EXISTS support_files(
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES support_conversations(id),
+  actor_id TEXT NOT NULL REFERENCES support_users(id),
+  call_id TEXT UNIQUE REFERENCES support_calls(id),
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  parts INTEGER NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS support_file_parts(
+  file_id TEXT NOT NULL REFERENCES support_files(id) ON DELETE CASCADE,
+  part INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY(file_id,part)
+);

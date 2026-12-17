@@ -138,7 +138,8 @@ await admin.getByText(
 console.log('Browser recording and online storage: PASS');
 
 await admin.getByText('End call',{exact:true}).click();
-await customer.waitForFunction(()=>!document.querySelector('audio').srcObject);\n
+await customer.waitForFunction(()=>!document.querySelector('audio').srcObject);
+
 await admin.getByRole('button',{
   name:'Call history',exact:true
 }).click();

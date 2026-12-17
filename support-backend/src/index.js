@@ -7,7 +7,7 @@ const welcome = "Welcome to KPM Private Limited. How can we assist you today?";
 async function handle(req,env) {
   const path = new URL(req.url).pathname;
   const method = req.method;
-  if(path==="/health") return json({service:"kpm-support",mode:env.SUPPORT_ENV||"test"});
+  if(path==="/health") return json({service:"kpm-support",revision:15,mode:env.SUPPORT_ENV||"test"});
   const origin = env.ACCOUNTS ? "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev" : env.KPM_AUTH_API_ORIGIN;
   if(env.SUPPORT_ENV==="production"&&!env.ACCOUNTS)return fail(503,"Account service unavailable");
   if(!env.DB || !origin || new URL(origin).origin!==origin || !origin.startsWith("https://") ||
@@ -58,6 +58,7 @@ async function handle(req,env) {
     const cid=id();
     await db.batch([
       sql("INSERT INTO support_conversations(id,created_by,portal_role,subject) VALUES(?,?,?,?)",cid,uid,role,String(b.subject||"Live support request").slice(0,160)),
+      sql("INSERT INTO support_tickets(id,conversation_id,created_by,subject) VALUES(?,?,?,?)",id(),cid,uid,String(b.subject||"Live support request").slice(0,160)),
       sql("INSERT INTO support_participants VALUES(?,?,?,CURRENT_TIMESTAMP)",cid,uid,role),
       sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type) VALUES(?,?,?,?,'system')",id(),cid,uid,env.WELCOME_MESSAGE||welcome)
     ]);
@@ -67,6 +68,8 @@ async function handle(req,env) {
   const args=root?[]:admin?[uid]:[uid,role];
   if(path===base && method==="GET"){
     const result=await sql(`SELECT c.*,u.display_name AS customer_name,
+      (SELECT id FROM support_tickets WHERE conversation_id=c.id) ticket_id,
+      (SELECT status FROM support_tickets WHERE conversation_id=c.id) ticket_status,
       (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id AND m.sender_id<>?
        AND m.rowid>COALESCE((SELECT last_seq FROM support_reads WHERE user_id=? AND conversation_id=c.id),0)) unread
       FROM support_conversations c JOIN support_users u ON u.id=c.created_by
@@ -140,19 +143,21 @@ async function handle(req,env) {
       return json({status});
     }
     if(callPath[2]==="recording-consent" && method==="POST"){
+      if(call.status!=="accepted" || typeof b.consent!=="boolean")return fail(409,"Active call required");
+      if(!admin && b.consent && call.recording_status!=="consent_pending")return denied();
       const field=caller?"recording_consent_caller":"recording_consent_callee";
       const other=caller?"recording_consent_callee":"recording_consent_caller";
       const consent=b.consent===true?1:0;
       await sql("UPDATE support_calls SET "+field+"=?,recording_status=CASE WHEN ?=0 THEN 'rejected' WHEN "+other+"=1 THEN 'consented' ELSE 'consent_pending' END WHERE id=? AND recording_status!='rejected'",consent,consent,call.id).run();
       const row=await sql("SELECT recording_status FROM support_calls WHERE id=?",call.id).first();
-      return json({recordingStatus:row.recording_status,recordingAvailable:false});
+      return json({recordingStatus:row.recording_status,recordingAvailable:admin&&row.recording_status==="consented"});
     }
     if(callPath[2]==="signal"){
       if(method==="GET"){
         const cursor=Number(new URL(req.url).searchParams.get("after")||0);
         if(!Number.isSafeInteger(cursor)||cursor<0)return fail(400,"Invalid cursor");
         const events=await sql("SELECT rowid seq,event_type,details_json FROM support_call_events WHERE call_id=? AND actor_id=? AND event_type IN ('offer','answer','ice') AND rowid>? AND created_at>datetime('now','-5 minutes') ORDER BY rowid LIMIT 100",call.id,peer,cursor).all();
-        return json({events:events.results,status:call.status});
+        return json({events:events.results,status:call.status,recording:call.recording_status});
       }
       if(method!=="POST" || !["offer","answer","ice"].includes(b.type) || b.type==="offer"&&!caller || b.type==="answer"&&(caller||call.status!=="accepted") || !b.data)return denied();
       await sql("INSERT INTO support_call_events(id,call_id,actor_id,event_type,details_json) VALUES(?,?,?,?,?)",id(),call.id,uid,b.type,JSON.stringify(b.data)).run();
@@ -160,11 +165,16 @@ async function handle(req,env) {
     }
     return fail(405,"Method unavailable");
   }
-  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read)$/);
+  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history)$/);
   if(!match) return fail(404,"Not found");
   const [,cid,action]=match;
   const conv=await sql("SELECT c.* FROM support_conversations c WHERE "+scope+" AND c.id=?",...args,cid).first();
   if(!conv) return denied();
+  if(action==="history" && method==="GET"){
+    await sql("UPDATE support_calls SET status=CASE WHEN status='ringing' THEN 'missed' ELSE 'ended' END,ended_at=CURRENT_TIMESTAMP WHERE conversation_id=? AND ((status='ringing' AND started_at<=datetime('now','-1 minute')) OR (status='accepted' AND started_at<datetime('now','-2 hours')))",cid).run();
+    const rows=await sql("SELECT id,caller_id=? outgoing,status,started_at,ended_at FROM support_calls WHERE conversation_id=? AND (?=1 OR caller_id=? OR callee_id=?) ORDER BY rowid DESC LIMIT 50",uid,cid,Number(root),uid,uid).all();
+    return json({calls:rows.results});
+  }
   if(action==="messages" && method==="GET"){
     const result=await sql("SELECT * FROM (SELECT rowid seq,id,sender_id,body,message_type,created_at FROM support_messages WHERE conversation_id=? ORDER BY rowid DESC LIMIT 300) ORDER BY seq",cid).all();
     return json({messages:result.results});
@@ -178,6 +188,7 @@ async function handle(req,env) {
     if(!body || body.length>5000) return fail(400,"Enter 1–5000 characters");
     const mid=id();
     await db.batch([
+      sql("INSERT OR IGNORE INTO support_tickets(id,conversation_id,created_by,assigned_to,subject) VALUES(?,?,?,?,?)",id(),cid,conv.created_by,conv.assigned_to,conv.subject),
       sql("INSERT INTO support_messages(id,conversation_id,sender_id,body) VALUES(?,?,?,?)",mid,cid,uid,body),
       sql("UPDATE support_conversations SET last_message_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,status='open' WHERE id=?",cid)
     ]);
@@ -190,6 +201,7 @@ async function handle(req,env) {
     if(!await sql("SELECT 1 FROM support_users u LEFT JOIN support_access a ON u.id=a.user_id WHERE u.id=? AND (u.portal_role='super_admin' OR (u.portal_role='admin' AND a.enabled=1))",to).first()) return denied();
     const result=await sql("UPDATE support_conversations SET assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND (?=1 OR assigned_to IS NULL OR assigned_to=?)",to,cid,Number(root),uid).run();
     if(!result.meta.changes) return denied();
+    await sql("UPDATE support_tickets SET assigned_to=?,updated_at=CURRENT_TIMESTAMP WHERE conversation_id=?",to,cid).run();
     await audit("conversation.assigned","conversation",cid,{to}).run();
     return json({assignedTo:to});
   }

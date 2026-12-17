@@ -177,7 +177,7 @@ async function handle(req,env) {
     }
     return fail(405,"Method unavailable");
   }
-  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history)$/);
+  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history|close|reopen)$/);
   if(!match) return fail(404,"Not found");
   const [,cid,action]=match;
   const conv=await sql("SELECT c.* FROM support_conversations c WHERE "+scope+" AND c.id=?",...args,cid).first();
@@ -220,6 +220,17 @@ async function handle(req,env) {
   if(action==="ticket" && method==="POST"){
     await sql("INSERT OR IGNORE INTO support_tickets(id,conversation_id,created_by,assigned_to,subject) VALUES(?,?,?,?,?)",id(),cid,uid,conv.assigned_to,conv.subject).run();
     return json({ticket:await sql("SELECT * FROM support_tickets WHERE conversation_id=?",cid).first()});
+  }
+  if((action==="close" || action==="reopen") && method==="PATCH"){
+    const closed=action==="close";
+    const next=closed?"closed":"open";
+    await db.batch([
+      sql("UPDATE support_conversations SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",next,cid),
+      sql("UPDATE support_tickets SET status=?,updated_at=CURRENT_TIMESTAMP WHERE conversation_id=?",next,cid),
+      sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type) VALUES(?,?,?,?, 'system')",id(),cid,uid,closed?"This conversation was closed by KPM Support.":"This conversation was reopened by KPM Support."),
+      audit(closed?"conversation.closed":"conversation.reopened","conversation",cid,{status:next})
+    ]);
+    return json({status:next});
   }
   return fail(405,"Method unavailable");
 }

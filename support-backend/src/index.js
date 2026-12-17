@@ -7,7 +7,7 @@ const welcome = "Welcome to KPM Private Limited. How can we assist you today?";
 async function handle(req,env) {
   const path = new URL(req.url).pathname;
   const method = req.method;
-  if(path==="/health") return json({service:"kpm-support",revision:15,mode:env.SUPPORT_ENV||"test"});
+  if(path==="/health") return json({service:"kpm-support",revision:17,mode:env.SUPPORT_ENV||"test"});
   const origin = env.ACCOUNTS ? "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev" : env.KPM_AUTH_API_ORIGIN;
   if(env.SUPPORT_ENV==="production"&&!env.ACCOUNTS)return fail(503,"Account service unavailable");
   if(!env.DB || !origin || new URL(origin).origin!==origin || !origin.startsWith("https://") ||
@@ -82,7 +82,7 @@ async function handle(req,env) {
     const incoming=await sql("SELECT k.id,k.conversation_id,k.caller_id,k.callee_id,k.status FROM support_calls k JOIN support_conversations c ON c.id=k.conversation_id WHERE k.callee_id=? AND k.status='ringing' AND k.started_at>datetime('now','-1 minute') AND "+party+" ORDER BY k.rowid DESC LIMIT 1",uid,uid,...(admin?[]:[role])).first();
     return json({call:incoming||null});
   }
-  const callPath=path.match(/^\/api\/support\/calls\/([\w-]+)\/(signal|recording-consent|status|ice-servers)$/);
+  const callPath=path.match(/^\/api\/support\/calls\/([\w-]+)\/(signal|recording|recording-consent|status|ice-servers)$/);
   if(path==="/api/support/calls" || callPath){
     const call=callPath?await sql("SELECT * FROM support_calls WHERE id=?",callPath[1]).first():null;
     const cid=callPath?call?.conversation_id:method==="GET"?new URL(req.url).searchParams.get("conversationId"):b.conversationId;
@@ -142,8 +142,20 @@ async function handle(req,env) {
       if(status!=="accepted")await sql("DELETE FROM support_call_events WHERE call_id=?",call.id).run();
       return json({status});
     }
+    if(callPath[2]==="recording" && method==="POST"){
+      if(call.status!=="accepted")return fail(409,"Active call required");
+      // The remote UI reports notification delivery, never consent.
+      const next=b.action==="start"&&admin&&call.recording_status==="not_requested"?"notifying":
+        b.action==="notified"&&!admin&&call.recording_status==="notifying"?"recording":
+        b.action==="stop"&&["notifying","recording"].includes(call.recording_status)?"stopped":null;
+      if(!next)return denied();
+      const update=await sql("UPDATE support_calls SET recording_status=? WHERE id=? AND status='accepted' AND recording_status=?",next,call.id,call.recording_status).run();
+      if(!update.meta.changes)return fail(409,"Recording changed");
+      return json({recordingStatus:next});
+    }
     if(callPath[2]==="recording-consent" && method==="POST"){
       if(call.status!=="accepted" || typeof b.consent!=="boolean")return fail(409,"Active call required");
+      if(["notifying","recording","stopped"].includes(call.recording_status))return denied();
       if(!admin && b.consent && call.recording_status!=="consent_pending")return denied();
       const field=caller?"recording_consent_caller":"recording_consent_callee";
       const other=caller?"recording_consent_callee":"recording_consent_caller";

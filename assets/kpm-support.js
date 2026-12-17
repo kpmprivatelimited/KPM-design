@@ -52,12 +52,31 @@ const css=document.createElement('style');css.textContent=`
 @media(max-width:480px){#kpm-call-launcher{bottom:14px;right:78px}.care-call{width:100vw;height:100dvh;max-height:100dvh;border-radius:0;padding:32px 16px}}
 @media(max-height:490px){.care-call{justify-content:flex-start;padding:10px}.care-call .care-avatar{display:none}}
 @media(prefers-reduced-motion:reduce){.care-call.ringing .care-avatar{animation:none}}
+.care-call{background:linear-gradient(165deg,#f5f9ee,#e2f2e9);color:#143f33;border:0;border-radius:32px;width:min(420px,96vw);height:min(605px,96dvh);padding:24px 18px;gap:10px}
+.care-call[data-direction=outgoing]{background:linear-gradient(160deg,#fff9ec,#f5edd9)}
+.care-call small{color:#336250;font:700 11px system-ui;letter-spacing:2px;border:1px solid #38644a38;padding:7px 15px;border-radius:90px}
+.care-call h2{color:#123f32;font:600 28px Georgia;margin:0;max-width:100%;overflow-wrap:anywhere}
+.care-call .care-avatar{background:#174d3f;border:4px solid #ffffffbd;box-shadow:0 6px 24px #15473226;min-height:98px;width:98px;margin:12px 0}
+.care-call[data-direction=outgoing] .care-avatar{background:#23465a}
+.care-call p,.care-call .care-output,.care-call .care-notice{color:#365646;margin:0;font:14px/1.4 system-ui}
+.care-call .care-notice,.care-call .care-output{font-size:12px}
+.care-call .care-output:empty,.care-call .care-clock:empty{display:none}
+.care-call.recording p{color:#a11a25;font-weight:bold}
+.care-clock{color:#103f32;font:600 23px monospace}
+.care-call .care-actions{width:100%;justify-content:center;gap:10px}
+.care-call .care-actions button{margin:0!important;min-width:28%;padding:12px 14px!important;background:#fff!important;box-shadow:0 3px 10px #173f2f15}
+.care-call .care-actions button[aria-pressed=true]{background:#174d3f!important;color:white!important}
+.care-call .care-actions button:first-child{background:#187345!important;color:white!important;min-width:42%}
+.care-call .care-actions button:last-child{background:#ba3138!important;color:white!important;min-width:42%}
+.care-call:not(.ringing) .care-actions button:last-child{width:76%;margin-top:8px!important}
+@media(max-width:480px){.care-call{width:100vw;height:100dvh;max-height:100dvh;border-radius:0}}
+@media(max-height:540px){.care-call{justify-content:flex-start}.care-call .care-avatar{display:none}}
 `;document.head.appendChild(css);
 const chatSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg>';
 const callSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg>';
 const launcher=document.createElement('button');launcher.id='kpm-support-launcher';launcher.innerHTML=chatSvg;launcher.title='Chat with KPM';launcher.setAttribute('aria-label','Open KPM customer support chat');
 const panel=document.createElement('section');panel.id='kpm-support-panel';panel.setAttribute('aria-label','KPM customer support');
-panel.innerHTML='<div class="kpm-top"><div class="kpm-topline"><div class="kpm-brandline"><div class="kpm-mark">K</div><div><strong>KPM Care</strong><small>Messages &amp; support</small></div></div><button class="kpm-header-call" type="button" aria-label="Call KPM Support" title="Call KPM Support"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg></button><button class="kpm-chat-close" aria-label="Close chat">×</button></div><div class="kpm-status"><i></i> KPM Care</div></div><div class="kpm-welcome"><div class="eyebrow">WELCOME TO KPM</div><h3>How can we help today?</h3><p>Choose a topic below or send us a message. We are here to make your experience simple.</p></div><div class="kpm-chat-messages" aria-live="polite"></div><div class="kpm-quick"><div class="kpm-quick-title">QUICK HELP</div><div class="kpm-chat-actions"><button data-q="I need help with an order"><span>▣</span> Order support</button><button data-q="I have a delivery question"><span>⌁</span> Delivery & tracking</button><button data-q="I need help with a payment"><span>₹</span> Payment help</button><button data-q="I want to speak to a live agent"><span>♧</span> Talk to our team</button></div></div><form class="kpm-chat-form"><input aria-label="Type your question" placeholder="Write your message…" required><button aria-label="Send message">➤</button></form><div class="kpm-footnote">Sign in to contact KPM</div>';
+panel.innerHTML='<div class="kpm-top"><div class="kpm-topline"><div class="kpm-brandline"><div class="kpm-mark">K</div><div><strong>KPM Care</strong><small>Chat &amp; calls</small></div></div><button class="kpm-header-call" type="button" aria-label="Call KPM Support" title="Call KPM Support"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg></button><button class="kpm-chat-close" aria-label="Close chat">×</button></div><div class="kpm-status"><i></i> KPM Care</div></div><div class="kpm-welcome"><div class="eyebrow">WELCOME TO KPM</div><h3>How can we help today?</h3><p>Choose a topic below or send us a message. We are here to make your experience simple.</p></div><div class="kpm-chat-messages" aria-live="polite"></div><div class="kpm-quick"><div class="kpm-quick-title">QUICK HELP</div><div class="kpm-chat-actions"><button data-q="I need help with an order"><span>▣</span> Order support</button><button data-q="I have a delivery question"><span>⌁</span> Delivery & tracking</button><button data-q="I need help with a payment"><span>₹</span> Payment help</button><button data-q="I want to speak to a live agent"><span>♧</span> Talk to our team</button></div></div><form class="kpm-chat-form"><input aria-label="Type your question" placeholder="Write your message…" required><button aria-label="Send message">➤</button></form><div class="kpm-footnote">Sign in to contact KPM</div>';
 document.body.append(launcher,panel);
 const messages=panel.querySelector('.kpm-chat-messages'),form=panel.querySelector('form'),input=form.querySelector('input');
 function say(t,who){const el=document.createElement('div');el.className='kpm-bubble '+(who==='user'?'kpm-user':'kpm-bot');el.textContent=t;messages.appendChild(el);messages.scrollTop=messages.scrollHeight}
@@ -70,10 +89,8 @@ const connectionLabel=document.getElementById('support-connection');
 const openInbox=document.getElementById('support-open-inbox');
 const status=panel.querySelector('.kpm-status');
 const callButton=panel.querySelector('.kpm-header-call');
-callButton.id='kpm-call-launcher';
-callButton.className='';
+callButton.classList.add('kpm-visible');
 callButton.hidden=true;
-document.body.append(callButton);
 const closeButton=panel.querySelector('.kpm-chat-close');
 panel.querySelector('.kpm-quick').remove();
 panel.querySelector('.kpm-welcome').remove();
@@ -273,18 +290,48 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     card.className='care-call';
     card.hidden=true;
     card.setAttribute('aria-label','KPM voice call');
-    card.innerHTML='<small>KPM CARE</small><div class="care-avatar">KPM</div><h2 aria-live="polite"></h2><div class="care-clock"></div><p></p><div class="care-actions"></div>';
+    card.innerHTML='<small>KPM CARE</small><div class="care-avatar">KPM</div><h2 aria-live="polite"></h2><div class="care-clock"></div><p role="status"></p><div class="care-output" role="status"></div><div class="care-notice">The agent may record this call. A notice will appear when recording starts.</div><div class="care-actions"></div>';
     document.body.append(card);
     const actions=card.lastChild,info=card.querySelector('p'),heading=card.querySelector('h2');
     const mute=button('Mute',()=>{
       const track=call?.stream?.getAudioTracks()[0];
       if(track){track.enabled=!track.enabled;mute.textContent=track.enabled?'Mute':'Unmute'}
     });
-    const record=button(staff?'Request recording':'Allow recording',()=>consent(true));
-    const stop=button('Decline recording',()=>consent(false));
+    const output=card.querySelector('.care-output');
+    const speaker=button('Speaker',async()=>{
+      const c=call;
+      if(!c)return;
+      try{
+        const devices=navigator.mediaDevices;
+        if(!audio.setSinkId)throw Error();
+        if(audio.sinkId){
+          await audio.setSinkId('');
+          output.textContent='Default audio output';
+        }else{
+          let device;
+          if(devices.selectAudioOutput)device=await devices.selectAudioOutput();
+          else device=(await devices.enumerateDevices()).find(x=>x.kind==='audiooutput'&&/speaker|loudspeaker/i.test(x.label)&&x.deviceId!=='default');
+          if(!device||!device.deviceId)throw Error();
+          if(call!==c)return;
+          await audio.setSinkId(device.deviceId);
+          output.textContent=device.label||'Selected audio output';
+        }
+        speaker.setAttribute('aria-pressed',String(!!audio.sinkId));
+      }catch(e){output.textContent=e.name==='AbortError'?'Output unchanged':'Use your device’s audio output menu to select the speaker.'}
+    });
+    const record=button('Record',()=>recording('start'));
+    const stop=button('Stop recording',()=>recording('stop'));
+    function notifyTone(c){
+      if(c.notifiedTone||ctx?.state!=='running')return;
+      c.notifiedTone=true;
+      const tone=ctx.createOscillator(),volume=ctx.createGain();
+      tone.frequency.value=880;volume.gain.value=.18;
+      volume.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.45);
+      tone.connect(volume).connect(ctx.destination);tone.start();tone.stop(ctx.currentTime+.5);
+    }
     let ctx=primedAudio;primedAudio=null;
     const tracks=new Map();
-    const soundURL=name=>new URL('kpm-'+name+'.mp3',assetRoot).href;
+    const soundURL=name=>new URL('kpm-'+(name==='waiting'?'waiting17':name)+'.mp3',assetRoot).href;
     function preload(name){
       if(!tracks.has(name))tracks.set(name,fetch(soundURL(name)).then(r=>{
         if(!r.ok)throw Error('Audio unavailable');
@@ -384,21 +431,33 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         downloads.scrollIntoView({block:'nearest'});
         show(true);
       };
-      rec.onerror=()=>{if(call===c)consent(false).catch(report)};
+      rec.onerror=()=>{if(call===c)recording('stop').catch(report)};
       rec.start(1000);
     }
-    async function consent(value){
+    async function recording(action){
       const c=call;
-      if(!c)return;
-      if(!value){c.stopped=true;endRecording(c)}
-      else await sound();
-      if(c!==call)return;
-      c.consentBusy=true;
-      let data;
-      try{data=await api(endpoint()+'recording-consent','POST',{consent:value})}
-      catch(e){if(!value&&c===call)await finish('ended');throw e}
-      finally{c.consentBusy=false}
-      if(c===call){c.recording=data.recordingStatus;renderCall()}
+      if(!c||c.pendingAction)return;
+      c.pendingAction=true;
+      c.actionId=(c.actionId||0)+1;
+      try{
+        if(action==='start'){
+          await sound();
+          if(c!==call)return;
+          output.textContent='';
+        }
+        if(action==='stop'){c.stopped=true;endRecording(c)}
+        const data=await api(endpoint()+'recording','POST',{action});
+        if(c!==call)return;
+        c.recording=data.recordingStatus;
+        if(action==='start')c.notifyTime=Date.now();
+      }catch(e){
+        if(c!==call)return;
+        if(action==='stop')await finish('ended');
+        else if(action==='start')output.textContent='Could not start recording. Check the connection.';
+      }finally{
+        c.pendingAction=false;
+        if(c===call)renderCall();
+      }
     }
     function renderCall(){
       const c=call;
@@ -412,21 +471,38 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       card.dataset.direction=incoming?'incoming':'outgoing';
       card.querySelector('small').textContent=incoming?'↙  INCOMING CALL':'↗  OUTGOING CALL';
       card.classList.toggle('ringing',ringing);
-      heading.textContent=live?'Voice connected':ringing?(incoming?'Incoming voice call':staff?'Calling…':'Calling KPM Care…'):'Connecting…';
+      heading.textContent=staff?(state.callerName||'KPM customer'):'KPM Care';
+      if(live)card.querySelector('small').textContent='CONNECTED';
+      else if(!ringing)card.querySelector('small').textContent='CONNECTING…';
       const secs=Math.floor((Date.now()-c.since)/1000);
       card.querySelector('.care-clock').textContent=c.since?Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0'):'';
       accept.hidden=!incoming||!!c.connecting||live;
       hangup.textContent=accept.hidden?'End call':'Decline';
       mute.hidden=!live;
       if(!c.stream)mute.textContent='Mute';
-      const r=c.stopped?'rejected':c.recording||'not_requested';
-      record.hidden=!live||!(staff?r==='not_requested'&&!!window.MediaRecorder:r==='consent_pending');
-      stop.hidden=!live||!['consented','consent_pending'].includes(r);
-      stop.textContent=r==='consented'?'Stop recording':staff?'Cancel request':'Decline recording';
-      info.textContent=r==='consent_pending'?(staff?'Waiting for permission':'Allow the agent to save both voices on their device?'):r==='consented'?'● Recording · Saved on the agent’s device':r==='rejected'?'Recording off':live?'Private voice call':incoming?'KPM support line':'Waiting for an answer';
-      if(live&&staff&&r==='consented'&&!c.stopped){
-        try{capture(c);if(!c.recorder)info.textContent='Waiting for audio…'}catch{info.textContent='Recording unavailable';consent(false).catch(report)}
-      }else if(r==='rejected')endRecording(c);
+      speaker.hidden=!live;
+      const r=c.stopped?'stopped':c.recording||'not_requested';
+      const pending=r==='notifying',running=r==='recording';
+      record.hidden=!staff||!live||r!=='not_requested'||!window.MediaRecorder;
+      stop.hidden=!live||!(pending||running);
+      stop.disabled=!!c.pendingAction;
+      card.classList.toggle('recording',running||pending);
+      info.textContent=pending?(staff?'Sending recording notice…':'The agent is starting a recording of both voices.'):
+        running?'● Recording both voices on the agent’s device':r==='stopped'?'Recording stopped':
+        live?'Voice connected':incoming?'Tap Answer to connect':'Waiting for an answer';
+      if(pending||running)notifyTone(c);
+      if(pending&&!staff&&live&&!c.pendingAction&&Date.now()>(c.nextNotice||0)){
+        c.nextNotice=Date.now()+2500;
+        requestAnimationFrame(()=>{if(call===c&&c.recording==='notifying'&&!c.stopped)recording('notified')});
+      }
+      if(pending&&staff&&Date.now()-c.notifyTime>15000&&!c.pendingAction){
+        output.textContent='Recording unavailable. Both participants need the latest portal.';
+        recording('stop');
+      }
+      if(live&&staff&&running&&!c.stopped){
+        try{capture(c);if(!c.recorder)info.textContent='Waiting for audio…'}
+        catch{output.textContent='Recording unavailable';recording('stop')}
+      }else if(r==='stopped')endRecording(c);
       unlock.hidden=!(c.blocked||ringing&&(c.soundFailed||!c.player&&ctx?.state!=='running'));
       if(!ringing){if(c.ringing)silence(c);return}
       c.ringing=true;
@@ -459,10 +535,12 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     const accept=button('Answer',()=>{sound().catch(()=>{});return connect(false)});
     const hangup=button('End call',()=>finish(accept.hidden?'ended':'declined'));
-    actions.append(accept,mute,record,stop,hangup);
+    actions.append(accept,mute,speaker,record,stop,hangup);
     function controls(){
 
       callButton.hidden=!!call;
+      callButton.title=staff?'Call selected customer or partner':'Call KPM Care';
+      callButton.setAttribute('aria-label',callButton.title);
       accept.hidden=!call||call.caller_id===user.id||!!call.pc;
       hangup.hidden=!call;
       list.disabled=!!call||!!state.dialing;renderCall();
@@ -477,6 +555,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       old?.pc?.close();
       old?.stream?.getTracks().forEach(t=>t.stop());
       audio.srcObject=null;
+      if(audio.sinkId)audio.setSinkId('').catch(()=>{});
+      speaker.setAttribute('aria-pressed','false');
+      output.textContent='';
       controls();
     }
     state.controller.signal.addEventListener('abort',cleanup);
@@ -531,7 +612,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         if(!call){
           const result=await api('incoming');
           if(!call && !state.dialing && result.call?.callee_id===user.id && result.call.status==='ringing'){
-            call=result.call;
+            call=result.call;state.callerName=null;
             selectThread(call.conversation_id);
             if(workspace&&!document.getElementById('tab-support').classList.contains('active'))document.querySelector('[data-tab="support"]')?.click();
             show(true);
@@ -541,11 +622,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           }
           return;
         }
-        const c=call,path=endpoint();
+        const c=call,path=endpoint(),actionId=c.actionId;
         const result=await api(path+'signal?after='+(c.seq||0));
         if(call!==c)return;
         c.answered=c.answered||result.status==='accepted';
-        if(!c.consentBusy)c.recording=result.recording;
+        if(!c.pendingAction&&actionId===c.actionId)c.recording=result.recording;
         renderCall();
         if(!c.ready)return;
         for(const event of result.events){
@@ -592,6 +673,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       }
       list.value=state.cid||'';
       const selected=conversations.find(c=>c.id===state.cid);
+      state.callerName=selected?.customer_name;
       ticket.textContent=selected?.ticket_id?'Ticket '+selected.ticket_id.slice(0,8)+' · '+selected.ticket_status:'';
       state.assigned=!!selected?.assigned_to&&(!staff||selected.assigned_to===user.id);
       controls();

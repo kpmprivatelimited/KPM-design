@@ -61,7 +61,7 @@ async function open(id){
       return route.fulfill({contentType:'text/html',body:role==='admin'?'<button data-tab="support">Inbox</button>'+section:'<body></body>'});
     }
     if(!request.url().startsWith('https://kpm-support-api.kpmprivatelimited.workers.dev/api/support/'))return route.abort();
-    const r=await worker.fetch(new Request(request.url(),{method:request.method(),headers:{...request.headers(),origin:portal},body:request.postData()||undefined}),env);
+    const r=await worker.fetch(new Request(request.url(),{method:request.method(),headers:{...request.headers(),origin:portal},body:request.postDataBuffer()||undefined}),env);
     await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:await r.text()});
   });
   await page.goto(portal+'/KPM-design/'+role+'/'+(relay?'?relay=verify':''));
@@ -95,6 +95,34 @@ for(const page of [customer,admin]){
    return pair && stats.get(pair.localCandidateId)?.candidateType==='relay';
  });
 }
+
+await admin.getByRole('button',{name:'Record',exact:true}).click();
+
+await customer.getByRole('button',{
+  name:'Allow recording',exact:true
+}).click();
+
+await admin.getByRole('button',{
+  name:'Start recording',exact:true
+}).click();
+
+await admin.getByRole('button',{
+  name:'Stop recording',exact:true
+}).waitFor();
+
+await admin.waitForTimeout(4000);
+
+await admin.getByRole('button',{
+  name:'Stop recording',exact:true
+}).click();
+
+await admin.getByText(
+  'Recording saved online - Download',
+  {exact:true}
+).waitFor();
+
+console.log('Browser recording and online storage: PASS');
+
 await admin.getByText('End call',{exact:true}).click();
 await customer.waitForFunction(()=>!document.querySelector('audio').srcObject);
 await customer.locator('.kpm-chat-close').click();

@@ -173,6 +173,17 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const staff=user.role==='admin';
     status.textContent='Connecting…';
     const state=active={controller:new AbortController(),cid:null};
+    const customerDetails=document.createElement('aside');
+    customerDetails.setAttribute('aria-label','Customer details');
+    customerDetails.style.cssText='display:none;margin:12px 0;padding:16px;border:1px solid #dfe7dc;border-radius:14px;background:#fbfcf9;color:#173e2d';
+    const detailTitle=document.createElement('h3');detailTitle.textContent='Customer details';detailTitle.style.cssText='margin:0 0 12px;font-size:17px';
+    const detailGrid=document.createElement('div');detailGrid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px';
+    const detailStatus=document.createElement('select');detailStatus.setAttribute('aria-label','Conversation status');detailStatus.style.cssText='padding:9px;border:1px solid #cfd9cc;border-radius:8px;background:white;color:#173e2d';
+    for(const value of ['open','in_progress','resolved']){const opt=document.createElement('option');opt.value=value;opt.textContent=value==='in_progress'?'In Progress':value[0].toUpperCase()+value.slice(1);detailStatus.append(opt)}
+    const detailStatusWrap=document.createElement('label');detailStatusWrap.textContent='Conversation status';detailStatusWrap.style.cssText='display:grid;gap:5px;font-size:12px;font-weight:700;color:#66766a';
+    detailStatusWrap.append(detailStatus);
+    customerDetails.append(detailTitle,detailGrid,detailStatusWrap);
+    if(workspace)workspace.insertBefore(customerDetails,workspace.firstChild);
     const current=()=>active===state && window.KPMAuth.getUser()?.id===user.id;
     async function api(path,method='GET',body){
       if(!current())throw Error('Session changed');
@@ -250,6 +261,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       switchInboxPage('chats');
     }else box.append(list);
     box.hidden=false;
+    if(!staff)customerDetails.style.display='none';
     messages.replaceChildren();
     input.disabled=false;
     input.placeholder=staff?'Draft a reply…':'Write your message…';
@@ -283,6 +295,13 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(!carry)input.value=drafts.get(next)||'';
     }
     const thread=()=> 'conversations/'+state.cid+'/';
+    detailStatus.addEventListener('change',async()=>{
+      if(!staff||!state.cid)return;
+      detailStatus.disabled=true;
+      try{await api(thread()+'status','PATCH',{status:detailStatus.value});await refresh()}
+      catch(e){report(e);detailStatus.value=inboxConversations.find(c=>c.id===state.cid)?.status||'open'}
+      finally{detailStatus.disabled=false}
+    });
     function button(label,fn){
       const el=document.createElement('button');
       el.type='button';
@@ -747,6 +766,29 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       }
       list.value=state.cid||'';
       const selected=visibleConversations.find(c=>c.id===state.cid);
+      if(staff){
+        customerDetails.style.display='block';
+        detailGrid.replaceChildren();
+        const fields=[
+          ['Customer name',selected?.customer_name||'Not available'],
+          ['Customer ID',selected?.created_by||'Not available'],
+          ['Portal',selected?.portal_role||'Not available'],
+          ['Conversation ID',selected?.id||'Not selected'],
+          ['Subject',selected?.subject||'Not available'],
+          ['Created',selected?.created_at||'Not available'],
+          ['Last message',selected?.last_message_at||'Not available'],
+          ['Assigned agent',selected?.assigned_to||'Not assigned'],
+          ['Ticket',selected?.ticket_id?selected.ticket_id.slice(0,12):'Not created']
+        ];
+        for(const [label,value] of fields){
+          const cell=document.createElement('div');cell.style.cssText='min-width:0;padding:9px;border-radius:9px;background:#fff;border:1px solid #edf0ea';
+          const caption=document.createElement('small');caption.textContent=label;caption.style.cssText='display:block;color:#758176;margin-bottom:4px';
+          const val=document.createElement('strong');val.textContent=String(value);val.style.cssText='display:block;overflow-wrap:anywhere;font-size:13px';
+          cell.append(caption,val);detailGrid.append(cell);
+        }
+        detailStatus.disabled=!selected;
+        detailStatus.value=selected?(selected.status||'open'):'open';
+      }
       state.callerName=selected?.customer_name;
       ticket.textContent=selected?.ticket_id?'Ticket '+selected.ticket_id.slice(0,8)+' · '+selected.ticket_status:'';
       state.assigned=!!selected?.assigned_to&&(!staff||selected.assigned_to===user.id);

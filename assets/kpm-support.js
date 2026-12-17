@@ -171,7 +171,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const session=JSON.parse(sessionStorage.getItem('kpm-account-session-'+user.role)||'null');
     if(!session||session.user.id!==user.id||session.expiresAt<=Date.now())return;
     const staff=user.role==='admin';
-    status.textContent='Connecting…';
+    // The sign-in prompt is only for unauthenticated visitors. Once any portal
+    // session is verified, clear it so it cannot remain visible in Admin Care.
+    loginLink.remove();
+    messages.replaceChildren();
+    status.textContent=staff?'Loading Admin support…':'Connecting…';
     const state=active={controller:new AbortController(),cid:null};
     const customerDetails=document.createElement('aside');
     customerDetails.setAttribute('aria-label','Customer details');

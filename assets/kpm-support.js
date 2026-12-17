@@ -183,6 +183,18 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const detailStatusWrap=document.createElement('label');detailStatusWrap.textContent='Conversation status';detailStatusWrap.style.cssText='display:grid;gap:5px;font-size:12px;font-weight:700;color:#66766a';
     detailStatusWrap.append(detailStatus);
     customerDetails.append(detailTitle,detailGrid,detailStatusWrap);
+    const viewCustomerButton=document.createElement('button');
+    viewCustomerButton.type='button';
+    viewCustomerButton.textContent='View full customer profile';
+    viewCustomerButton.style.cssText='margin-top:12px;padding:10px 14px;border:0;border-radius:9px;background:#174b32;color:#fff;font-weight:700;cursor:pointer';
+    viewCustomerButton.hidden=true;
+    viewCustomerButton.addEventListener('click',()=>{
+      const customerId=inboxConversations.find(c=>c.id===state.cid)?.created_by;
+      if(!customerId)return;
+      document.querySelector('button[data-tab="customers"]')?.click();
+      window.dispatchEvent(new CustomEvent('kpm-view-customer',{detail:{id:customerId}}));
+    });
+    customerDetails.append(viewCustomerButton);
     if(workspace)workspace.insertBefore(customerDetails,workspace.firstChild);
     const current=()=>active===state && window.KPMAuth.getUser()?.id===user.id;
     async function api(path,method='GET',body){
@@ -788,6 +800,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         }
         detailStatus.disabled=!selected;
         detailStatus.value=selected?(selected.status||'open'):'open';
+        viewCustomerButton.hidden=!selected?.created_by;
       }
       state.callerName=selected?.customer_name;
       ticket.textContent=selected?.ticket_id?'Ticket '+selected.ticket_id.slice(0,8)+' · '+selected.ticket_status:'';

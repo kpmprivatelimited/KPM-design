@@ -200,10 +200,25 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       note.textContent=e.name==='TypeError'?'Cannot reach support. Check your connection and retry.':e.message;
     }
     const list=document.createElement('select');
+    let inboxFilter='active',inboxConversations=[];
+    const filterBar=document.createElement('div');
+    filterBar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px';
+    function makeFilter(label,value){
+      const el=document.createElement('button');el.type='button';el.textContent=label;
+      el.style.cssText='border:1px solid #d8e2d7;border-radius:18px;padding:7px 14px;background:#fff;color:#17452f;font-weight:600;cursor:pointer';
+      el.addEventListener('click',()=>{if(inboxFilter===value)return;inboxFilter=value;state.cid=null;state.lastThread=null;filterState();refresh().catch(report)});
+      filterBar.append(el);return el;
+    }
+    const activeFilter=makeFilter('Active chats','active');
+    const closedFilter=makeFilter('Closed chats','closed');
+    function filterState(){for(const [el,value] of [[activeFilter,'active'],[closedFilter,'closed']]){el.style.background=inboxFilter===value?'#174b32':'#fff';el.style.color=inboxFilter===value?'#fff':'#17452f';el.setAttribute('aria-pressed',String(inboxFilter===value))}}
+    filterState();
     note.textContent='Loading support inbox…';
     list.setAttribute('aria-label','Support conversations');
     list.style.maxWidth='100%';
-    box.replaceChildren(list);
+    box.replaceChildren();
+    if(staff)box.append(filterBar);
+    box.append(list);
     box.hidden=false;
     messages.replaceChildren();
     input.disabled=false;
@@ -663,16 +678,18 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const request=state.request=(state.request||0)+1;
       const {conversations}=await api('conversations');
       if(request!==state.request)return;
+      inboxConversations=conversations;
       if(call&&!conversations.some(c=>c.id===state.cid))cleanup();
-      list.replaceChildren(...conversations.map(c=>new Option(
-        (staff?c.customer_name+' · ':'')+c.subject+' · '+c.created_at+(c.unread?' ('+c.unread+')':''),c.id)));
-      if(!conversations.some(c=>c.id===state.cid)){
-        if(staff&&input.value&&!state.cid&&conversations.length){
+      const visibleConversations=staff?conversations.filter(c=>inboxFilter==='closed'?['closed','resolved'].includes(String(c.status||c.ticket_status||'').toLowerCase()):!['closed','resolved'].includes(String(c.status||c.ticket_status||'').toLowerCase())):conversations;
+      list.replaceChildren(...visibleConversations.map(c=>new Option(
+        (staff?c.customer_name+' · ':'')+c.subject+' · '+String(c.status||'open').toUpperCase()+' · '+c.created_at+(c.unread?' ('+c.unread+')':''),c.id)));
+      if(!visibleConversations.some(c=>c.id===state.cid)){
+        if(staff&&input.value&&!state.cid&&visibleConversations.length){
           list.prepend(new Option('Select a conversation',''));
-        }else selectThread(conversations[0]?.id||null,!state.cid);
+        }else selectThread(visibleConversations[0]?.id||null,!state.cid);
       }
       list.value=state.cid||'';
-      const selected=conversations.find(c=>c.id===state.cid);
+      const selected=visibleConversations.find(c=>c.id===state.cid);
       state.callerName=selected?.customer_name;
       ticket.textContent=selected?.ticket_id?'Ticket '+selected.ticket_id.slice(0,8)+' · '+selected.ticket_status:'';
       state.assigned=!!selected?.assigned_to&&(!staff||selected.assigned_to===user.id);
@@ -699,6 +716,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         await api(path+'read','POST',{seq});
         state.read=seq;
       }
+      updateChatActions?.();
     }
     list.onchange=()=>{selectThread(list.value||null,!state.cid);refresh().catch(report)};
     if(!staff)button('New request',async()=>{
@@ -709,6 +727,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     });
     else {
       button('Assign to me',async()=>{if(state.cid){await api(thread()+'assign','PATCH',{});await refresh()}});
+      const closeChat=button('Close chat',async()=>{if(state.cid){await api(thread()+'close','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
+      const reopenChat=button('Reopen chat',async()=>{if(state.cid){await api(thread()+'reopen','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
+      function updateChatActions(){const selected=inboxConversations.find(c=>c.id===state.cid);const isClosed=['closed','resolved'].includes(String(selected?.status||selected?.ticket_status||'').toLowerCase());closeChat.hidden=!selected||isClosed;reopenChat.hidden=!selected||!isClosed}
       button('Create ticket',async()=>{if(state.cid)note.textContent='Ticket '+(await api(thread()+'ticket','POST',{})).ticket.id});
       if(user.superAdmin===true){
         const grants=document.createElement('div');

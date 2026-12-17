@@ -209,7 +209,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         headers:{Authorization:'Bearer '+session.token,'Content-Type':'application/json'},
         body:JSON.stringify(body)
       });
-      const data=await r.json();
+      const raw=await r.text();
+      let data={};
+      try{data=raw?JSON.parse(raw):{}}catch{throw Error('Support API returned an invalid response (HTTP '+r.status+'). Please retry.')}
       if(!current())throw Error('Session changed');
       if(r.status===401||(r.status===403&&!path.startsWith('calls/'))){
         reset();
@@ -217,7 +219,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         if(connectionLabel)connectionLabel.textContent=note.textContent;
         throw Error('Access unavailable');
       }
-      if(!r.ok)throw Error(data.error||'Support unavailable');
+      if(!r.ok)throw Error(data.error||'Support request failed (HTTP '+r.status+').');
       return data;
     }
     function report(e){
@@ -230,6 +232,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     list.setAttribute('aria-label','Customer conversations');
     list.style.cssText='display:grid;gap:8px;max-height:250px;overflow:auto;padding:4px 2px';
     list.value='';
+    list.textContent='Loading customer conversations…';
     list.addEventListener('click',e=>{const item=e.target.closest('[data-conversation-id]');if(!item||list.disabled)return;selectThread(item.dataset.conversationId,!state.cid);refresh().catch(report)});
     let inboxFilter='active',inboxConversations=[],closeChatButton=null,reopenChatButton=null;
     function conversationStatus(c){const values=[c?.ticket_status,c?.status].map(v=>String(v||'').toLowerCase());if(values.includes('closed'))return 'closed';if(values.includes('resolved'))return 'resolved';if(values.includes('pending'))return 'in_progress';return values.find(Boolean)||'open'}
@@ -300,18 +303,42 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     input.disabled=false;
     input.placeholder=staff?'Draft a reply…':'Write your message…';
     const drafts=new Map();
+    let callLoadPromise=null;
     async function loadCallInbox(){
       if(!staff||!callRows)return;
-      callRows.textContent='Loading call records…';
-      const conversations=inboxConversations.length?inboxConversations:(await api('conversations')).conversations;
-      const results=await Promise.allSettled(conversations.slice(0,50).map(async c=>{
-        const data=await api('conversations/'+c.id+'/history');
-        return (data.calls||[]).map(call=>({...call,conversation_id:c.id,customer_name:c.customer_name,subject:c.subject}));
-      }));
-      const calls=results.flatMap(x=>x.status==='fulfilled'?x.value:[]).sort((a,b)=>String(b.started_at||'').localeCompare(String(a.started_at||'')));
-      callRows.replaceChildren();
-      if(!calls.length){callRows.textContent='No call records found for these conversations.';return;}
-      for(const c of calls){
+      if(callLoadPromise)return callLoadPromise;
+      callRows.textContent='Loading recent call records…';
+      callLoadPromise=(async()=>{
+        const conversations=inboxConversations.length?inboxConversations:(await api('conversations')).conversations;
+        // Keep the call inbox responsive: inspect only the 20 most recent conversations
+        // and limit concurrent history requests instead of flooding the support API.
+        const recent=conversations.slice(0,20),calls=[],failures=[];
+        let cursor=0;
+        const workers=Array.from({length:Math.min(5,recent.length)},async()=>{
+          while(cursor<recent.length){
+            const conversation=recent[cursor++];
+            try{
+              const data=await api('conversations/'+conversation.id+'/history');
+              for(const call of data.calls||[])calls.push({...call,conversation_id:conversation.id,customer_name:conversation.customer_name,subject:conversation.subject});
+            }catch(error){failures.push(error)}
+          }
+        });
+        await Promise.all(workers);
+        calls.sort((a,b)=>String(b.started_at||'').localeCompare(String(a.started_at||'')));
+        callRows.replaceChildren();
+        if(!calls.length){
+          callRows.textContent=failures.length
+            ?'Call history could not be loaded. Check your connection and tap Refresh calls.'
+            :'No call records found in the 20 most recent conversations.';
+          return;
+        }
+        if(failures.length){
+          const warning=document.createElement('p');
+          warning.textContent='Some call histories could not be loaded. Tap Refresh calls to retry.';
+          warning.style.cssText='margin:0;color:#8a5b16;font-size:13px';
+          callRows.append(warning);
+        }
+        for(const c of calls){
         const row=document.createElement('article');row.style.cssText='padding:12px;border:1px solid #e2e9df;border-radius:12px;background:#fff;color:#173e2d';
         const title=document.createElement('strong');title.textContent=(c.customer_name||'Customer')+' · '+(c.subject||'Support conversation');
         const detail=document.createElement('small');detail.style.cssText='display:block;margin:5px 0 9px;color:#718075';
@@ -321,6 +348,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         openChat.addEventListener('click',()=>{switchInboxPage('chats');selectThread(c.conversation_id,true);refresh().catch(report)});
         row.append(title,detail,openChat);callRows.append(row);
       }
+      })();
+      try{await callLoadPromise}finally{callLoadPromise=null}
     }
     function selectThread(next,carry=false){
       if(next===state.cid)return;

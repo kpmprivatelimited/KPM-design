@@ -86,7 +86,7 @@ const supportOrigin=location.origin===staging?staging:
   location.origin===live && location.pathname.startsWith('/KPM-design/')?'https://kpm-support-api.kpmprivatelimited.workers.dev':null;
 const workspace=document.getElementById('support-workspace');
 const connectionLabel=document.getElementById('support-connection');
-const openInbox=document.getElementById('support-open-inbox');
+const openInbox=null;
 const status=panel.querySelector('.kpm-status');
 const callButton=panel.querySelector('.kpm-header-call');
 callButton.classList.add('kpm-visible');
@@ -113,13 +113,12 @@ function show(open){
     if(workspace){
       workspace.append(panel);
       panel.style.cssText='position:relative;inset:auto;width:100%;height:600px;max-height:75vh;z-index:auto';
-      connectionLabel.hidden=true;
-      openInbox.hidden=true;
+      if(connectionLabel)connectionLabel.hidden=true;
     }
     if(supportOrigin)start();
     else foot.textContent='Support is unavailable on this host.';
   }else{
-    if(workspace){connectionLabel.hidden=false;openInbox.hidden=false}
+    if(workspace&&connectionLabel)connectionLabel.hidden=false;
     launcher.focus();
   }
 }
@@ -130,7 +129,7 @@ launcher.addEventListener('click',()=>{
   }
   show(!panel.classList.contains('open'));
 });
-openInbox?.addEventListener('click',()=>show(true));
+// The inbox loads directly; there is no separate Open inbox button.
 document.querySelector('[data-tab="support"]')?.addEventListener('click',()=>show(true));
 closeButton.addEventListener('click',()=>show(false));
 panel.addEventListener('keydown',e=>{if(e.key==='Escape')closeButton.click()});
@@ -199,7 +198,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       status.textContent='Support request failed';
       note.textContent=e.name==='TypeError'?'Cannot reach support. Check your connection and retry.':e.message;
     }
-    const list=document.createElement('select');
+    const list=document.createElement('div');
+    list.setAttribute('aria-label','Customer conversations');
+    list.style.cssText='display:grid;gap:8px;max-height:250px;overflow:auto;padding:4px 2px';
+    list.value='';
+    list.addEventListener('click',e=>{const item=e.target.closest('[data-conversation-id]');if(!item||list.disabled)return;selectThread(item.dataset.conversationId,!state.cid);refresh().catch(report)});
     let inboxFilter='active',inboxConversations=[],closeChatButton=null,reopenChatButton=null;
     function updateChatActions(){const selected=inboxConversations.find(c=>c.id===state.cid);const isClosed=['closed','resolved'].includes(String(selected?.status||selected?.ticket_status||'').toLowerCase());if(closeChatButton)closeChatButton.hidden=!selected||isClosed;if(reopenChatButton)reopenChatButton.hidden=!selected||!isClosed}
     const filterBar=document.createElement('div');
@@ -682,8 +685,13 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       inboxConversations=conversations;
       if(call&&!conversations.some(c=>c.id===state.cid))cleanup();
       const visibleConversations=staff?conversations.filter(c=>inboxFilter==='closed'?['closed','resolved'].includes(String(c.status||c.ticket_status||'').toLowerCase()):!['closed','resolved'].includes(String(c.status||c.ticket_status||'').toLowerCase())):conversations;
-      list.replaceChildren(...visibleConversations.map(c=>new Option(
-        (staff?c.customer_name+' · ':'')+c.subject+' · '+String(c.status||'open').toUpperCase()+' · '+c.created_at+(c.unread?' ('+c.unread+')':''),c.id)));
+      list.replaceChildren(...visibleConversations.map(c=>{
+        const item=document.createElement('button');item.type='button';item.dataset.conversationId=c.id;
+        item.style.cssText='display:block;width:100%;text-align:left;padding:12px;border:1px solid '+(c.id===state.cid?'#b99a55':'#e2e9df')+';border-radius:12px;background:'+(c.id===state.cid?'#f7f2e5':'#fff')+';color:#173e2d;cursor:pointer';
+        const name=document.createElement('strong');name.textContent=(staff?c.customer_name+' · ':'')+(c.subject||'Support request');
+        const meta=document.createElement('small');meta.style.cssText='display:block;margin-top:5px;color:#718075';meta.textContent=String(c.status||c.ticket_status||'open').toUpperCase()+' · '+(c.last_message_at||c.created_at||'')+(c.unread?' · '+c.unread+' unread':'');
+        item.append(name,meta);return item;
+      }));
       if(!visibleConversations.some(c=>c.id===state.cid)){
         if(staff&&input.value&&!state.cid&&visibleConversations.length){
           list.prepend(new Option('Select a conversation',''));
@@ -719,7 +727,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       }
       updateChatActions();
     }
-    list.onchange=()=>{selectThread(list.value||null,!state.cid);refresh().catch(report)};
+    list.onchange=null;
     if(!staff)button('New request',async()=>{
       if(call||state.dialing)return;
       selectThread((await api('conversations','POST',{})).id,true);

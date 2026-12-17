@@ -295,7 +295,13 @@ try {
   await page.locator('#category').selectOption('group',{timeout:5000});
   for(const [id,value] of Object.entries({price:'12.50',mrp:'15',stock:'5',description:'Example for testing'}))await page.locator('#'+id).fill(value);
   await page.getByRole('button',{name:'Publish product'}).click();
-  await page.locator('#cat-items').getByText('Live',{exact:true}).waitFor({timeout:6000});
+  await page.waitForURL('**/admin/#tab-products',{timeout:10000});
+  await page.locator('#tab-products.active').waitFor({state:'attached',timeout:5000});
+  // The editor redirects back to the catalogue; explicitly refresh after the
+  // auth session has been restored so the assertion checks the persisted API record.
+  await page.locator('#cat-refresh').click();
+  await page.locator('#cat-items').getByText('New listing',{exact:true}).waitFor({timeout:10000});
+  await page.locator('#cat-items').getByText('Live',{exact:true}).waitFor({timeout:10000});
   await page.locator('#cat-items').getByRole('button',{name:'Edit'}).click();
   await page.getByRole('button',{name:'Save changes',exact:true}).waitFor({timeout:6000});
   if(await page.locator('#name').inputValue()!=='New listing'||await page.locator('#price').inputValue()!=='12.50')throw Error('Product details missing');

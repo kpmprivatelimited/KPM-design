@@ -227,7 +227,7 @@ async function handle(req,env) {
     await db.batch([
       sql("UPDATE support_conversations SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",next,cid),
       sql("UPDATE support_tickets SET status=?,updated_at=CURRENT_TIMESTAMP WHERE conversation_id=?",next,cid),
-      sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type) VALUES(?,?,?,?, 'system')",id(),cid,uid,"Conversation status changed to "+(next==="in_progress"?"In Progress":next[0].toUpperCase()+next.slice(1])+"."),
+      sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type) VALUES(?,?,?,?, 'system')",id(),cid,uid,"Conversation status changed to "+(next==="in_progress"?"In Progress":next[0].toUpperCase()+next.slice(1))+"."),
       audit("conversation.status_changed","conversation",cid,{status:next})
     ]);
     return json({status:next});

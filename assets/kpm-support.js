@@ -203,8 +203,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const current=()=>active===state && window.KPMAuth.getUser()?.id===user.id;
     async function api(path,method='GET',body){
       if(!current())throw Error('Session changed');
+      const requestSignal=AbortSignal.any([state.controller.signal,AbortSignal.timeout(12000)]);
       const r=await fetch(supportOrigin+'/api/support/'+path,{
-        method,redirect:'error',signal:state.controller.signal,
+        method,redirect:'error',signal:requestSignal,
         headers:{Authorization:'Bearer '+session.token,'Content-Type':'application/json'},
         body:JSON.stringify(body)
       });
@@ -221,8 +222,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     function report(e){
       if(!current())return;
-      status.textContent='Support request failed';
-      note.textContent=e.name==='TypeError'?'Cannot reach support. Check your connection and retry.':e.message;
+      status.textContent='Support connection failed';
+      note.textContent=e.name==='TimeoutError'?'Support service did not respond within 12 seconds. Check the support API connection.':e.name==='AbortError'?'Support request was cancelled. Please reopen Support.':e.name==='TypeError'?'Cannot reach support API. Check the service and network connection.':e.message;
+      if(connectionLabel)connectionLabel.textContent=note.textContent;
     }
     const list=document.createElement('div');
     list.setAttribute('aria-label','Customer conversations');

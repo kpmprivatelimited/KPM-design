@@ -290,7 +290,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         inboxHost.setAttribute('aria-label','Support inbox workspace');
         inboxHost.style.cssText='display:block;width:100%;min-width:0;margin:0 0 16px;overflow:visible';
         inboxHost.append(pageTabs,chatView,callView);
-        workspace.insertBefore(inboxHost,panel);
+        // Authentication can initialize support before the panel is opened.
+        workspace.insertBefore(inboxHost,panel.parentNode===workspace?panel:null);
       }else{
         panel.insertBefore(pageTabs,box);
         box.append(chatView,callView);

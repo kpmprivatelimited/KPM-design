@@ -221,13 +221,62 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     list.setAttribute('aria-label','Support conversations');
     list.style.maxWidth='100%';
     box.replaceChildren();
-    if(staff)box.append(filterBar);
-    box.append(list);
+    let chatView=null,callView=null,chatPageButton=null,callPageButton=null,callRows=null;
+    function switchInboxPage(page){
+      if(!staff)return;
+      const calls=page==='calls';
+      chatView.hidden=calls;callView.hidden=!calls;
+      chatPageButton.style.background=calls?'#fff':'#174b32';
+      chatPageButton.style.color=calls?'#17452f':'#fff';
+      callPageButton.style.background=calls?'#174b32':'#fff';
+      callPageButton.style.color=calls?'#fff':'#17452f';
+      if(calls)loadCallInbox().catch(report);
+    }
+    if(staff){
+      const pageTabs=document.createElement('div');
+      pageTabs.style.cssText='display:flex;gap:8px;margin:4px 0 12px;flex-wrap:wrap';
+      const pageButton=(label)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='border:1px solid #d8e2d7;border-radius:18px;padding:9px 16px;font-weight:700;cursor:pointer';pageTabs.append(b);return b};
+      chatPageButton=pageButton('Customer Chat Inbox');
+      callPageButton=pageButton('Call Inbox');
+      chatView=document.createElement('section');
+      callView=document.createElement('section');callView.hidden=true;
+      chatView.append(filterBar,list);
+      callRows=document.createElement('div');callRows.style.cssText='display:grid;gap:8px;max-height:420px;overflow:auto';
+      const callRefresh=document.createElement('button');callRefresh.type='button';callRefresh.textContent='Refresh calls';callRefresh.style.cssText='margin:0 0 10px;padding:8px 13px;border:1px solid #d8e2d7;border-radius:9px;background:#fff;color:#17452f;cursor:pointer';
+      callRefresh.addEventListener('click',()=>loadCallInbox().catch(report));
+      callView.append(callRefresh,callRows);
+      chatPageButton.addEventListener('click',()=>switchInboxPage('chats'));
+      callPageButton.addEventListener('click',()=>switchInboxPage('calls'));
+      box.append(pageTabs,chatView,callView);
+      switchInboxPage('chats');
+    }else box.append(list);
     box.hidden=false;
     messages.replaceChildren();
     input.disabled=false;
     input.placeholder=staff?'Draft a reply…':'Write your message…';
     const drafts=new Map();
+    async function loadCallInbox(){
+      if(!staff||!callRows)return;
+      callRows.textContent='Loading call records…';
+      const conversations=inboxConversations.length?inboxConversations:(await api('conversations')).conversations;
+      const results=await Promise.allSettled(conversations.slice(0,50).map(async c=>{
+        const data=await api('conversations/'+c.id+'/history');
+        return (data.calls||[]).map(call=>({...call,conversation_id:c.id,customer_name:c.customer_name,subject:c.subject}));
+      }));
+      const calls=results.flatMap(x=>x.status==='fulfilled'?x.value:[]).sort((a,b)=>String(b.started_at||'').localeCompare(String(a.started_at||'')));
+      callRows.replaceChildren();
+      if(!calls.length){callRows.textContent='No call records found for these conversations.';return;}
+      for(const c of calls){
+        const row=document.createElement('article');row.style.cssText='padding:12px;border:1px solid #e2e9df;border-radius:12px;background:#fff;color:#173e2d';
+        const title=document.createElement('strong');title.textContent=(c.customer_name||'Customer')+' · '+(c.subject||'Support conversation');
+        const detail=document.createElement('small');detail.style.cssText='display:block;margin:5px 0 9px;color:#718075';
+        const date=c.started_at?new Date(String(c.started_at).replace(' ','T')+'Z').toLocaleString():'Time unavailable';
+        detail.textContent=(c.outgoing?'Outgoing':'Incoming')+' · '+String(c.status||'unknown').toUpperCase()+' · '+date;
+        const openChat=document.createElement('button');openChat.type='button';openChat.textContent='View conversation';openChat.style.cssText='padding:7px 11px;border:0;border-radius:8px;background:#174b32;color:white;cursor:pointer';
+        openChat.addEventListener('click',()=>{switchInboxPage('chats');selectThread(c.conversation_id,true);refresh().catch(report)});
+        row.append(title,detail,openChat);callRows.append(row);
+      }
+    }
     function selectThread(next,carry=false){
       if(next===state.cid)return;
       drafts.set(state.cid,input.value);

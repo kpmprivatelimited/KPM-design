@@ -276,13 +276,15 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       // Staff inbox navigation and inbox content belong to the Admin workspace,
       // not inside the customer-facing KPM Care chat panel.
       if(workspace){
-        workspace.insertBefore(pageTabs,panel);
-        workspace.append(box);
-        box.style.cssText='padding:8px;max-height:none;overflow:visible';
+        const inboxHost=document.createElement('div');
+        inboxHost.setAttribute('aria-label','Support inbox workspace');
+        inboxHost.style.cssText='display:block;width:100%;min-width:0;margin:0 0 16px;overflow:visible';
+        inboxHost.append(pageTabs,chatView,callView);
+        workspace.insertBefore(inboxHost,panel);
       }else{
         panel.insertBefore(pageTabs,box);
+        box.append(chatView,callView);
       }
-      box.append(chatView,callView);
       switchInboxPage('chats');
     }else box.append(list);
     box.hidden=false;

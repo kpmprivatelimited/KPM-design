@@ -269,7 +269,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       callView.append(callRefresh,callRows);
       chatPageButton.addEventListener('click',()=>switchInboxPage('chats'));
       callPageButton.addEventListener('click',()=>switchInboxPage('calls'));
-      box.append(pageTabs,chatView,callView);
+      panel.insertBefore(pageTabs,box);
+      box.append(chatView,callView);
       switchInboxPage('chats');
     }else box.append(list);
     box.hidden=false;

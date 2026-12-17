@@ -86,7 +86,6 @@ const supportOrigin=location.origin===staging?staging:
   location.origin===live && location.pathname.startsWith('/KPM-design/')?'https://kpm-support-api.kpmprivatelimited.workers.dev':null;
 const workspace=document.getElementById('support-workspace');
 const connectionLabel=document.getElementById('support-connection');
-const openInbox=null;
 const status=panel.querySelector('.kpm-status');
 const callButton=panel.querySelector('.kpm-header-call');
 callButton.classList.add('kpm-visible');

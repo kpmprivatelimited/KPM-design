@@ -1,3 +1,10 @@
+import {
+  uploadDriveFile,
+  downloadDriveFile,
+  deleteDriveFile,
+  MAX_ATTACHMENT_SIZE
+} from "./google-drive.js";
+
 const id = () => crypto.randomUUID();
 const json = (data,status=200) => Response.json(data,{status,headers:{"Cache-Control":"no-store","Vary":"Origin"}});
 const fail = (status,error) => json({error},status);
@@ -38,7 +45,10 @@ async function handle(req,env) {
   if(access && !root) return denied();
   if(admin && !root && !await sql("SELECT 1 FROM support_access WHERE user_id=? AND enabled=1",uid).first()) return denied();
   let b={};
-  if(["POST","PATCH"].includes(method)){
+  const attachmentUpload = method==="POST" &&
+    /^\/api\/support\/conversations\/[\w-]+\/attachments$/.test(path);
+
+  if(["POST","PATCH"].includes(method) && !attachmentUpload){
     if(!req.headers.get("content-type")?.startsWith("application/json")) return fail(415,"JSON required");
     const raw=await req.text();
     if(raw.length>32000) return fail(413,"Payload too large");
@@ -180,7 +190,7 @@ async function handle(req,env) {
     }
     return fail(405,"Method unavailable");
   }
-  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history|close|reopen|status)$/);
+  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history|close|reopen|status|attachments)$/);
   if(!match) return fail(404,"Not found");
   const [,cid,action]=match;
   const conv=await sql("SELECT c.* FROM support_conversations c WHERE "+scope+" AND c.id=?",...args,cid).first();
@@ -190,8 +200,66 @@ async function handle(req,env) {
     const rows=await sql("SELECT id,caller_id=? outgoing,status,started_at,ended_at FROM support_calls WHERE conversation_id=? AND (?=1 OR caller_id=? OR callee_id=?) ORDER BY rowid DESC LIMIT 50",uid,cid,Number(root),uid,uid).all();
     return json({calls:rows.results});
   }
+  if(action==="attachments" && method==="POST"){
+    if(!req.headers.get("content-type")?.startsWith("multipart/form-data;"))
+      return fail(415,"File upload required");
+
+    const length=Number(req.headers.get("content-length"));
+    if(!length || length>MAX_ATTACHMENT_SIZE+65536)
+      return fail(413,"Maximum file size is 10 MB");
+
+    const form=await req.formData();
+    const file=form.get("file");
+
+    if(!(file instanceof File) || !file.size ||
+       file.size>MAX_ATTACHMENT_SIZE)
+      return fail(400,"Select a file up to 10 MB");
+
+    const name=file.name.replace(/[\\/\x00-\x1f\x7f]/g,"_").slice(0,180);
+    if(!/\.(pdf|png|jpe?g|webp|txt|csv|docx|xlsx)$/i.test(name))
+      return fail(415,"File type not supported");
+
+    const mid=id();
+    const stored=await uploadDriveFile(env,
+      new File([file],name,{type:"application/octet-stream"}));
+
+    try{
+      await db.batch([
+        sql("INSERT OR IGNORE INTO support_tickets(id,conversation_id,created_by,assigned_to,subject) VALUES(?,?,?,?,?)",
+          id(),cid,conv.created_by,conv.assigned_to,conv.subject),
+        sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type,attachment_key,attachment_name,attachment_type,attachment_size) VALUES(?,?,?,?,'attachment',?,?,?,?)",
+          mid,cid,uid,name,stored.id,name,"application/octet-stream",file.size),
+        sql("UPDATE support_conversations SET last_message_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,status='open' WHERE id=?",cid)
+      ]);
+    }catch(e){
+      await deleteDriveFile(env,stored.id).catch(()=>{});
+      throw e;
+    }
+    return json({id:mid},201);
+  }
+
+  if(action==="attachments" && method==="GET"){
+    const mid=new URL(req.url).searchParams.get("messageId");
+    const item=await sql(
+      "SELECT attachment_key,attachment_name FROM support_messages WHERE conversation_id=? AND id=? AND message_type='attachment'",
+      cid,mid
+    ).first();
+
+    if(!item?.attachment_key)return fail(404,"Attachment not found");
+
+    const file=await downloadDriveFile(env,item.attachment_key);
+    return new Response(file.body,{
+      headers:{
+        "Content-Type":"application/octet-stream",
+        "Content-Disposition":"attachment",
+        "Cache-Control":"private, no-store",
+        "X-Content-Type-Options":"nosniff"
+      }
+    });
+  }
+
   if(action==="messages" && method==="GET"){
-    const result=await sql("SELECT * FROM (SELECT rowid seq,id,sender_id,body,message_type,created_at FROM support_messages WHERE conversation_id=? ORDER BY rowid DESC LIMIT 300) ORDER BY seq",cid).all();
+    const result=await sql("SELECT * FROM (SELECT rowid seq,id,sender_id,body,message_type,attachment_name,attachment_type,attachment_size,created_at FROM support_messages WHERE conversation_id=? ORDER BY rowid DESC LIMIT 300) ORDER BY seq",cid).all();
     return json({messages:result.results});
   }
   if(action==="read" && method==="POST" && Number.isSafeInteger(b.seq)){

@@ -75,16 +75,16 @@ async function open(id){
   return page;
 }
 const customer=await open('a');
-await customer.locator('.kpm-chat-form input').fill('Order question');
-await customer.locator('.kpm-chat-form button').click();
+await customer.locator('.kpm-chat-form input[aria-label="Type your question"]').fill('Order question');
+await customer.locator('.kpm-chat-form button[aria-label^=Send]').click();
 await customer.getByText('Order question',{exact:true}).waitFor();
 const admin=await open('d');
 await admin.getByText('Order question',{exact:true}).waitFor();
 await admin.getByText('Assign to me',{exact:true}).click();
-await admin.locator('.kpm-chat-form input').fill('Support reply');
-await admin.locator('.kpm-chat-form button').click();
+await admin.locator('.kpm-chat-form input[aria-label="Type your question"]').fill('Support reply');
+await admin.locator('.kpm-chat-form button[aria-label^=Send]').click();
 await customer.getByText('Support reply',{exact:true}).waitFor();
-await customer.getByText('Voice call',{exact:true}).click();
+await customer.getByRole('button',{name:'Call KPM Care',exact:true}).click();
 await admin.getByText('Answer',{exact:true}).click();
 for(const page of [customer,admin]){
  await page.waitForFunction(()=>{const a=document.querySelector('audio');return a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.readyState==='live'});
@@ -98,7 +98,7 @@ for(const page of [customer,admin]){
 await admin.getByText('End call',{exact:true}).click();
 await customer.waitForFunction(()=>!document.querySelector('audio').srcObject);
 await customer.locator('.kpm-chat-close').click();
-await admin.getByText('Voice call',{exact:true}).click();
+await admin.getByRole('button',{name:'Call selected customer or partner',exact:true}).click();
 await customer.getByText('Answer',{exact:true}).click();
 for(const page of [customer,admin]){
  await page.waitForFunction(()=>{const a=document.querySelector('audio');return a.currentTime>0 && a.srcObject?.getAudioTracks()[0]?.readyState==='live'});

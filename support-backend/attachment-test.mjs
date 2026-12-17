@@ -1,0 +1,190 @@
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import worker from "./src/index.js";
+
+const db = new DatabaseSync(":memory:");
+db.exec(readFileSync(
+  new URL("./schema.sql", import.meta.url), "utf8"
+));
+
+const DB = {
+  prepare(query) {
+    const s = db.prepare(query);
+    let args = [];
+    return {
+      bind(...a) { args = a; return this; },
+      first: () => s.get(...args),
+      all: () => ({ results: s.all(...args) }),
+      run: () => ({ meta: s.run(...args) })
+    };
+  },
+  batch: statements => statements.map(s => s.run())
+};
+
+const origin = "https://portal.example";
+const env = {
+  DB,
+  ALLOWED_ORIGINS: origin,
+  KPM_AUTH_API_ORIGIN: "https://auth.example",
+  GOOGLE_CLIENT_ID: "test",
+  GOOGLE_CLIENT_SECRET: "test",
+  GOOGLE_REFRESH_TOKEN: "test",
+  GOOGLE_DRIVE_FOLDER_ID: "test-folder"
+};
+
+const users = {
+  a: "customer",
+  b: "partner",
+  c: "admin",
+  d: "admin",
+  e: "customer"
+};
+
+let uploads = 0;
+
+globalThis.fetch = async (url, options = {}) => {
+  url = String(url);
+
+  if (url.startsWith("https://auth.example/")) {
+    const id = new Headers(options.headers)
+      .get("authorization").at(-1);
+    return Response.json({
+      user: {
+        id,
+        role: users[id],
+        superAdmin: id === "d"
+      }
+    });
+  }
+
+  if (url.startsWith("https://oauth2.googleapis.com/"))
+    return Response.json({ access_token: "test-token" });
+
+  if (url.startsWith("https://www.googleapis.com/upload/")) {
+    uploads++;
+    return Response.json({
+      id: "private-drive-" + uploads,
+      name: "test.txt",
+      size: "8"
+    });
+  }
+
+  if (url.includes("alt=media"))
+    return new Response("KPM test");
+
+  throw Error("Unexpected external request");
+};
+
+async function call(user, path, method = "GET", body) {
+  const headers = new Headers({
+    Origin: origin,
+    Authorization: "Bearer " + user.repeat(64)
+  });
+
+  if (body instanceof FormData) {
+    const encoded = new Response(body);
+    body = await encoded.arrayBuffer();
+    headers.set("Content-Type",
+      encoded.headers.get("Content-Type"));
+    headers.set("Content-Length", String(body.byteLength));
+  } else if (body !== undefined) {
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify(body);
+  }
+
+  return worker.fetch(new Request(
+    "https://support.example/api/support/" + path,
+    { method, headers, body }
+  ), env);
+}
+
+function attachment(name, content = "KPM test") {
+  const form = new FormData();
+  form.append("file", new File([content], name));
+  return form;
+}
+
+const a = (await (await call(
+  "a", "conversations", "POST", {}
+)).json()).id;
+
+const b = (await (await call(
+  "b", "conversations", "POST", {}
+)).json()).id;
+
+const path = "conversations/" + a + "/";
+const partnerPath = "conversations/" + b + "/";
+
+const upload = await call(
+  "a", path + "attachments", "POST",
+  attachment("test.txt")
+);
+
+assert.equal(upload.status, 201);
+const { id } = await upload.json();
+console.log("Customer upload: PASS");
+
+const download = path + "attachments?messageId=" + id;
+
+const own = await call("a", download);
+assert.equal(own.status, 200);
+assert.equal(await own.text(), "KPM test");
+assert.equal(own.headers.get("Cache-Control"),
+  "private, no-store");
+console.log("Customer download: PASS");
+
+for (const actor of ["b", "e", "c"]) {
+  assert.equal((await call(actor, download)).status, 403);
+}
+console.log("Unauthorized downloads blocked: PASS");
+
+assert.equal((await call(
+  "b", path + "attachments", "POST",
+  attachment("test.txt")
+)).status, 403);
+
+assert.equal((await call(
+  "b", partnerPath + "attachments", "POST",
+  attachment("partner.txt")
+)).status, 201);
+
+console.log("Partner isolation and upload: PASS");
+
+assert.equal((await call("d", download)).status, 200);
+
+assert.equal((await call(
+  "d", "access", "PATCH",
+  { userId: "c", enabled: true }
+)).status, 200);
+
+assert.equal((await call("c", download)).status, 200);
+console.log("Admin and Super Admin access: PASS");
+
+assert.equal((await call(
+  "a", path + "attachments", "POST",
+  attachment("unsafe.exe")
+)).status, 415);
+
+assert.equal((await call(
+  "a", path + "attachments", "POST",
+  attachment("empty.txt", "")
+)).status, 400);
+
+const large = await call(
+  "a", path + "attachments", "POST",
+  attachment("large.txt", new Uint8Array(11 * 1024 * 1024))
+);
+
+assert.equal(large.status, 413);
+assert.equal(uploads, 2);
+console.log("File restrictions: PASS");
+
+const messages = await (await call(
+  "a", path + "messages"
+)).json();
+
+assert(!JSON.stringify(messages).includes("private-drive-"));
+console.log("Private storage ID protection: PASS");
+
+console.log("ALL ATTACHMENT SECURITY TESTS PASSED");

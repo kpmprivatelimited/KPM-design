@@ -177,7 +177,7 @@ async function handle(req,env) {
     }
     return fail(405,"Method unavailable");
   }
-  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history|close|reopen)$/);
+  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history|close|reopen|status)$/);
   if(!match) return fail(404,"Not found");
   const [,cid,action]=match;
   const conv=await sql("SELECT c.* FROM support_conversations c WHERE "+scope+" AND c.id=?",...args,cid).first();
@@ -220,6 +220,17 @@ async function handle(req,env) {
   if(action==="ticket" && method==="POST"){
     await sql("INSERT OR IGNORE INTO support_tickets(id,conversation_id,created_by,assigned_to,subject) VALUES(?,?,?,?,?)",id(),cid,uid,conv.assigned_to,conv.subject).run();
     return json({ticket:await sql("SELECT * FROM support_tickets WHERE conversation_id=?",cid).first()});
+  }
+  if(action==="status" && method==="PATCH"){
+    if(!["open","in_progress","resolved"].includes(b.status))return fail(400,"Invalid conversation status");
+    const next=b.status;
+    await db.batch([
+      sql("UPDATE support_conversations SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",next,cid),
+      sql("UPDATE support_tickets SET status=?,updated_at=CURRENT_TIMESTAMP WHERE conversation_id=?",next,cid),
+      sql("INSERT INTO support_messages(id,conversation_id,sender_id,body,message_type) VALUES(?,?,?,?, 'system')",id(),cid,uid,"Conversation status changed to "+(next==="in_progress"?"In Progress":next[0].toUpperCase()+next.slice(1])+"."),
+      audit("conversation.status_changed","conversation",cid,{status:next})
+    ]);
+    return json({status:next});
   }
   if((action==="close" || action==="reopen") && method==="PATCH"){
     const closed=action==="close";

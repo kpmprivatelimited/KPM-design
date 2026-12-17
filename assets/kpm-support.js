@@ -484,7 +484,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const r=c.stopped?'stopped':c.recording||'not_requested';
       const pending=r==='notifying',running=r==='recording';
       record.hidden=!staff||!live||r!=='not_requested'||!window.MediaRecorder;
-      stop.hidden=!live||!(pending||running);
+      stop.hidden=!staff||!live||!(pending||running);
       stop.disabled=!!c.pendingAction;
       card.classList.toggle('recording',running||pending);
       info.textContent=pending?(staff?'Sending recording notice…':'The agent is starting a recording of both voices.'):

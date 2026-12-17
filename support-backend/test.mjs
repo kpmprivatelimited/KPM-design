@@ -54,6 +54,10 @@ assert.equal((await call("c",list)).conversations.find(x=>x.id===a).status,"in_p
 await call("c",path+"status","PATCH",{status:"resolved"});
 assert.equal((await call("c",list)).conversations.find(x=>x.id===a).status,"resolved");
 await call("c",path+"status","PATCH",{status:"open"});
+
+const previous=(await call("a",path+"messages")).messages.at(-1);
+await call("a",path+"read","POST",{seq:previous.seq});
+assert.equal((await call("a",list)).conversations[0].unread,0);
 await call("a",path+"messages","POST",{body:"hello"},201);
 await call("c",path+"messages","POST",{body:"reply"},201);
 assert.equal((await call("a",list)).conversations[0].unread,1);

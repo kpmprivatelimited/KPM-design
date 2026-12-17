@@ -111,6 +111,27 @@ for(const emoji of ['😀','😊','😂','😍','👍','🙏','❤️','🎉','�
 }
 emojiButton.setAttribute('aria-expanded','false');
 emojiButton.addEventListener('click',()=>{if(input.disabled)return;emojiPicker.hidden=!emojiPicker.hidden;emojiButton.setAttribute('aria-expanded',String(!emojiPicker.hidden))});
+
+const attachmentButton=document.createElement('button');
+attachmentButton.type='button';
+attachmentButton.textContent='📎';
+attachmentButton.title='Attach file';
+attachmentButton.setAttribute('aria-label','Attach file');
+attachmentButton.style.cssText='flex:0 0 38px;width:38px;background:#edf4eb;color:#174b32;border:0;border-radius:50%;cursor:pointer';
+
+const attachmentInput=document.createElement('input');
+attachmentInput.type='file';
+attachmentInput.accept='.pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.docx,.xlsx';
+attachmentInput.hidden=true;
+
+form.append(attachmentInput);
+form.insertBefore(attachmentButton,input);
+
+attachmentButton.addEventListener('click',()=>{
+  if(input.disabled)return;
+  attachmentInput.click();
+});
+
 form.insertBefore(emojiButton,input);form.parentNode.insertBefore(emojiPicker,form);
 
 const foot=panel.querySelector('.kpm-footnote');
@@ -887,7 +908,73 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const distance=messages.scrollHeight-messages.scrollTop-messages.clientHeight;
       const before=messages.scrollTop;
       messages.replaceChildren();
-      for(const m of data.messages)say(m.body,m.message_type!=='system'&&m.sender_id===user.id?'user':'bot');
+      for(const m of data.messages){
+        const who=m.message_type!=='system'&&m.sender_id===user.id?'user':'bot';
+
+        if(m.message_type!=='attachment'){
+          say(m.body,who);
+          continue;
+        }
+
+        const bubble=document.createElement('div');
+        bubble.className='kpm-bubble '+(who==='user'?'kpm-user':'kpm-bot');
+
+        const name=document.createElement('strong');
+        name.textContent='📎 '+(m.attachment_name||'Attachment');
+        name.style.cssText='display:block;overflow-wrap:anywhere';
+
+        const size=document.createElement('small');
+        size.textContent=Math.ceil((m.attachment_size||0)/1024)+' KB';
+        size.style.display='block';
+
+        const download=document.createElement('button');
+        download.type='button';
+        download.textContent='Download';
+        download.style.cssText='margin-top:8px;padding:7px 12px;border:0;border-radius:8px;background:#c5a45b;color:#173523;cursor:pointer';
+
+        download.addEventListener('click',async()=>{
+          if(!current()||path!==thread())return;
+          download.disabled=true;
+          download.textContent='Downloading...';
+
+          try{
+            const response=await fetch(
+              supportOrigin+'/api/support/'+path+'attachments?messageId='+encodeURIComponent(m.id),
+              {
+                headers:{Authorization:'Bearer '+session.token},
+                redirect:'error',
+                signal:AbortSignal.any([
+                  state.controller.signal,
+                  AbortSignal.timeout(60000)
+                ])
+              }
+            );
+
+            if(!response.ok)throw Error('Download failed');
+
+            const blob=await response.blob();
+            if(!current()||path!==thread())return;
+
+            const url=URL.createObjectURL(blob);
+            const link=document.createElement('a');
+            link.href=url;
+            link.download=m.attachment_name||'attachment';
+            document.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(()=>URL.revokeObjectURL(url),30000);
+
+          }catch(e){
+            report(e);
+          }finally{
+            download.disabled=false;
+            download.textContent='Download';
+          }
+        });
+
+        bubble.append(name,size,download);
+        messages.append(bubble);
+      }
       if(state.lastThread===state.cid&&distance>40)messages.scrollTop=before;
       state.lastThread=state.cid;
       note.textContent=state.assigned?'Messages saved · Voice available':staff?'Assign this request to take a call.':'Waiting for an agent to accept.';
@@ -930,6 +1017,70 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         });
       }
     }
+
+    attachmentInput.addEventListener('change',async()=>{
+      const file=attachmentInput.files?.[0];
+      attachmentInput.value='';
+
+      if(!file||!current()||state.sending)return;
+
+      if(file.size>10*1024*1024||!file.size){
+        note.textContent='Select a file up to 10 MB.';
+        return;
+      }
+
+      if(staff&&!state.cid){
+        note.textContent='Select a conversation first.';
+        return;
+      }
+
+      state.sending=true;
+      attachmentButton.disabled=true;
+
+      try{
+        if(!state.cid){
+          const created=await api('conversations','POST',{});
+          if(!current()||state.cid)return;
+          selectThread(created.id,true);
+        }
+
+        const path=thread();
+        const data=new FormData();
+        data.append('file',file);
+
+        note.textContent='Uploading attachment...';
+
+        const response=await fetch(
+          supportOrigin+'/api/support/'+path+'attachments',
+          {
+            method:'POST',
+            redirect:'error',
+            signal:AbortSignal.any([
+              state.controller.signal,
+              AbortSignal.timeout(60000)
+            ]),
+            headers:{
+              Authorization:'Bearer '+session.token
+            },
+            body:data
+          }
+        );
+
+        const result=await response.json();
+
+        if(!response.ok)
+          throw Error(result.error||'Upload failed');
+
+        if(current())await refresh();
+
+      }catch(e){
+        report(e);
+      }finally{
+        state.sending=false;
+        attachmentButton.disabled=false;
+      }
+    },{signal:state.controller.signal});
+
     state.send=async()=>{
       const body=input.value.trim();
       if(!body||state.sending)return;

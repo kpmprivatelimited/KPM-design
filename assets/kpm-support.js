@@ -200,7 +200,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       note.textContent=e.name==='TypeError'?'Cannot reach support. Check your connection and retry.':e.message;
     }
     const list=document.createElement('select');
-    let inboxFilter='active',inboxConversations=[];
+    let inboxFilter='active',inboxConversations=[],closeChatButton=null,reopenChatButton=null;
+    function updateChatActions(){const selected=inboxConversations.find(c=>c.id===state.cid);const isClosed=['closed','resolved'].includes(String(selected?.status||selected?.ticket_status||'').toLowerCase());if(closeChatButton)closeChatButton.hidden=!selected||isClosed;if(reopenChatButton)reopenChatButton.hidden=!selected||!isClosed}
     const filterBar=document.createElement('div');
     filterBar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px';
     function makeFilter(label,value){
@@ -716,7 +717,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         await api(path+'read','POST',{seq});
         state.read=seq;
       }
-      updateChatActions?.();
+      updateChatActions();
     }
     list.onchange=()=>{selectThread(list.value||null,!state.cid);refresh().catch(report)};
     if(!staff)button('New request',async()=>{
@@ -727,9 +728,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     });
     else {
       button('Assign to me',async()=>{if(state.cid){await api(thread()+'assign','PATCH',{});await refresh()}});
-      const closeChat=button('Close chat',async()=>{if(state.cid){await api(thread()+'close','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
-      const reopenChat=button('Reopen chat',async()=>{if(state.cid){await api(thread()+'reopen','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
-      function updateChatActions(){const selected=inboxConversations.find(c=>c.id===state.cid);const isClosed=['closed','resolved'].includes(String(selected?.status||selected?.ticket_status||'').toLowerCase());closeChat.hidden=!selected||isClosed;reopenChat.hidden=!selected||!isClosed}
+      closeChatButton=button('Close chat',async()=>{if(state.cid){await api(thread()+'close','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
+      reopenChatButton=button('Reopen chat',async()=>{if(state.cid){await api(thread()+'reopen','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
       button('Create ticket',async()=>{if(state.cid)note.textContent='Ticket '+(await api(thread()+'ticket','POST',{})).ticket.id});
       if(user.superAdmin===true){
         const grants=document.createElement('div');

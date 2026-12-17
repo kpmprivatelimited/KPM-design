@@ -71,6 +71,20 @@ const css=document.createElement('style');css.textContent=`
 .care-call:not(.ringing) .care-actions button:last-child{width:76%;margin-top:8px!important}
 @media(max-width:480px){.care-call{width:100vw;height:100dvh;max-height:100dvh;border-radius:0}}
 @media(max-height:540px){.care-call{justify-content:flex-start}.care-call .care-avatar{display:none}}
+/* KPM Care professional gradient call theme */
+.care-call,.care-call[data-direction=outgoing]{background:radial-gradient(ellipse at 50% 12%,#344e85 0%,#142039 62%,#101a30 100%);color:#fff;border:1px solid #526b9a;box-shadow:0 0 0 120vmax #101827b8,0 24px 65px #080f2580}
+.care-call small{color:#b6c8ed;border-color:#526b9a}
+.care-call h2{color:#fff;font:600 28px system-ui}
+.care-call .care-avatar,.care-call[data-direction=outgoing] .care-avatar{background:linear-gradient(145deg,#5579bb,#263c69);color:#e0eaff;border:2px solid #6486c3;box-shadow:0 0 0 12px #344e8580,0 0 0 24px #344e8540;margin:32px 0}
+.care-call p,.care-call .care-output,.care-call .care-notice,.care-call .care-clock{color:#b6c8ed}
+.care-call.recording p{color:#ff9393}
+.care-call .care-actions{background:#243653;border-radius:22px;padding:16px;box-sizing:border-box}
+.care-call .care-actions button{background:#354c70!important;color:#fff!important;box-shadow:none}
+.care-call .care-actions button[aria-pressed=true]{background:#5274ad!important}
+.care-call .care-actions button:first-child{background:#20ad68!important}
+.care-call .care-actions button:last-child{background:#e5484d!important}
+.care-call .sound-key{background:#354c70!important;color:#fff!important}
+
 `;document.head.appendChild(css);
 const chatSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg>';
 const callSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg>';

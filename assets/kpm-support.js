@@ -97,6 +97,22 @@ messages.replaceChildren();
 status.textContent='Sign in to use support';
 input.disabled=true;
 input.maxLength=5000;
+const emojiButton=document.createElement('button');
+emojiButton.type='button';emojiButton.textContent='☺';emojiButton.title='Insert emoji';emojiButton.setAttribute('aria-label','Insert emoji');
+emojiButton.style.cssText='flex:0 0 38px;width:38px;font-size:23px;background:#edf4eb;color:#174b32;border:0;border-radius:50%;cursor:pointer';
+const emojiPicker=document.createElement('div');
+emojiPicker.hidden=true;emojiPicker.setAttribute('aria-label','Emoji picker');
+emojiPicker.style.cssText='padding:8px;background:#fff;border:1px solid #dfe7dc;border-radius:10px;flex-wrap:wrap;gap:4px';
+for(const emoji of ['😀','😊','😂','😍','👍','🙏','❤️','🎉','😢','😡','🤔','👋','✅','📦','🥥','🙌','🙂','😅','🤝','✨']){
+  const b=document.createElement('button');b.type='button';b.textContent=emoji;b.setAttribute('aria-label',emoji);
+  b.style.cssText='font-size:22px;background:none;border:0;padding:5px;cursor:pointer';
+  b.addEventListener('click',()=>{if(input.disabled)return;const start=input.selectionStart??input.value.length,end=input.selectionEnd??start;if(input.value.length-(end-start)+emoji.length>input.maxLength)return;input.setRangeText(emoji,start,end,'end');input.dispatchEvent(new Event('input',{bubbles:true}));emojiPicker.hidden=true;emojiButton.setAttribute('aria-expanded','false');input.focus()});
+  emojiPicker.append(b);
+}
+emojiButton.setAttribute('aria-expanded','false');
+emojiButton.addEventListener('click',()=>{if(input.disabled)return;emojiPicker.hidden=!emojiPicker.hidden;emojiButton.setAttribute('aria-expanded',String(!emojiPicker.hidden))});
+form.insertBefore(emojiButton,input);form.parentNode.insertBefore(emojiPicker,form);
+
 const foot=panel.querySelector('.kpm-footnote');
 foot.setAttribute('role','status');
 foot.textContent='Please sign in through your portal.';

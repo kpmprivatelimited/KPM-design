@@ -243,7 +243,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     list.setAttribute('aria-label','Support conversations');
     list.style.maxWidth='100%';
     box.replaceChildren();
-    let chatView=null,callView=null,chatPageButton=null,callPageButton=null,callRows=null;
+    let chatView=null,callView=null,chatPageButton=null,callPageButton=null,callRows=null,actionBar=null;
     function switchInboxPage(page){
       if(!staff)return;
       const calls=page==='calls';
@@ -252,6 +252,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       chatPageButton.style.color=calls?'#17452f':'#fff';
       callPageButton.style.background=calls?'#174b32':'#fff';
       callPageButton.style.color=calls?'#fff':'#17452f';
+      if(actionBar)(calls?callView:chatView).append(actionBar);
       if(calls)loadCallInbox().catch(report);
     }
     if(staff){
@@ -262,7 +263,10 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       callPageButton=pageButton('Call Inbox');
       chatView=document.createElement('section');
       callView=document.createElement('section');callView.hidden=true;
-      chatView.append(filterBar,list);
+      actionBar=document.createElement('div');
+      actionBar.setAttribute('aria-label','Inbox actions');
+      actionBar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;padding:10px;border:1px solid #dfe7dc;border-radius:14px;background:#f8faf6';
+      chatView.append(filterBar,list,actionBar);
       callRows=document.createElement('div');callRows.style.cssText='display:grid;gap:8px;max-height:420px;overflow:auto';
       const callRefresh=document.createElement('button');callRefresh.type='button';callRefresh.textContent='Refresh calls';callRefresh.style.cssText='margin:0 0 10px;padding:8px 13px;border:1px solid #d8e2d7;border-radius:9px;background:#fff;color:#17452f;cursor:pointer';
       callRefresh.addEventListener('click',()=>loadCallInbox().catch(report));
@@ -324,7 +328,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         el.disabled=true;
         try{await fn()}catch(e){report(e)}finally{el.disabled=false}
       };
-      box.append(el);
+      (actionBar||box).append(el);
       return el;
     }
     const audio=document.createElement('audio');
@@ -858,7 +862,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
             label();
             grants.append(toggle);
           }
-          box.append(grants);
+          actionBar?.append(grants);
           if(!users.length)grants.textContent='No other admins have signed into support yet. Super Admin already has access.';
         });
       }

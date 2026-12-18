@@ -1053,7 +1053,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     actions.append(accept,mute,speaker,record,allowRecording,declineRecording,startRecording,stop,hold,hangup);
     function controls(){
 
-      callButton.hidden=!!call;
+      // Keep the call launcher visible; while a call is active its handler safely ignores extra taps.
+      callButton.hidden=false;
       callButton.title=staff?'Call selected customer or partner':'Call KPM Care';
       callButton.setAttribute('aria-label',callButton.title);
       accept.hidden=!call||call.caller_id===user.id||!!call.pc;

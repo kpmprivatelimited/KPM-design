@@ -799,14 +799,29 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const rec=c.recorder=new MediaRecorder(mix.stream),parts=[];
       rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
       rec.onstop=async()=>{
-        if(!current()||!parts.length)return;
+        if(!current()||!parts.length||c.revoked)return;
+        if(user.role==='partner'){
+          try{
+            const permission=await api('recording-permission');
+            if(!permission.enabled||c.revoked)return;
+          }catch(e){
+            console.error('Recording permission verification failed',e);
+            return;
+          }
+        }
+        if(!current()||c.revoked)return;
         const link=document.createElement('a');
         const blob=new Blob(parts,{type:rec.mimeType});
         link.href=URL.createObjectURL(blob);
         link.download='KPM-'+c.id+(rec.mimeType.includes('mp4')?'.m4a':'.webm');
         link.textContent='Download recording · '+new Date().toLocaleTimeString();
         link.style.display='block';
-        downloads.prepend(link);
+        if(user.role!=='partner'){
+          downloads.prepend(link);
+        }else{
+          URL.revokeObjectURL(link.href);
+          link.removeAttribute('href');
+        }
         downloads.scrollIntoView({block:'nearest'});
         show(true);
 
@@ -838,8 +853,16 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
             throw Error('Recording upload failed: '+response.status);
 
           link.textContent='Recording saved online - Download';
+          if(user.role==='partner'&&!c.revoked){
+            output.textContent='Recording saved. Open My Calls to access it.';
+          }
         }catch(e){
-          link.textContent='Online save failed - Download local recording';
+          if(user.role==='partner'){
+            URL.revokeObjectURL(link.href);
+            link.remove();
+          }else{
+            link.textContent='Online save failed - Download local recording';
+          }
           console.error(e);
         }
       };
@@ -925,12 +948,12 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       }
       if(user.role==='partner' &&
          c.recordingOwner===user.id &&
-         c.recordingPermission===false &&
-         (pending||running)){
+         c.recordingPermission===false){
+        c.revoked=true;
+        c.stopped=true;
         output.textContent='Recording permission revoked by Super Admin.';
         endRecording(c);
-        if(!c.pendingAction&&!c.stopped)recording('stop');
-        return;
+        stop.hidden=true;
       }
 
       if(live&&c.recordingOwner===user.id&&running&&!c.stopped){

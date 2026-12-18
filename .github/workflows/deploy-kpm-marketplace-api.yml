@@ -1,0 +1,135 @@
+name: Deploy KPM Marketplace API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/src/**"
+      - "backend/account-auth/**"
+      - ".github/workflows/deploy-kpm-marketplace-api.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kpm-marketplace-api-preview
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout KPM-design
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Validate account authentication modules
+        run: |
+          node --check backend/src/index.js
+          node --check backend/src/auth.js
+          node --check backend/account-auth/account-auth.js
+          node --check backend/account-auth/commerce.js
+          node --check backend/account-auth/login-monitor.js
+
+      - name: Upload and deploy marketplace API
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+
+          const accountId = "380665d8ef80d502a0f38ae8d64b305e";
+          const workerName = "kpm-marketplace-api-preview";
+          const base = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${workerName}`;
+          const token = process.env.CLOUDFLARE_API_TOKEN;
+          if (!token) throw new Error("CLOUDFLARE_API_TOKEN GitHub secret is missing");
+
+          const metadata = {
+            main_module: "index.js",
+            compatibility_date: "2026-12-13",
+            compatibility_flags: ["nodejs_compat"],
+            usage_model: "standard",
+            keep_bindings: ["secret_text"],
+            bindings: [
+              { type: "plain_text", name: "ALLOWED_ORIGIN", text: "https://kpmprivatelimited.github.io" },
+              { type: "service", name: "AUTH", service: "kpm-auth", environment: "production" },
+              { type: "plain_text", name: "AUTH_ENABLED", text: "true" },
+              { type: "plain_text", name: "BREVO_FROM_EMAIL", text: "kpmprivatelimited@gmail.com" },
+              { type: "plain_text", name: "COMMERCE_ENABLED", text: "true" },
+              { type: "d1", name: "DB", id: "c0ef47d8-55bd-4356-81c9-8a1211341540" },
+              { type: "plain_text", name: "ENVIRONMENT", text: "preview" },
+              { type: "plain_text", name: "MANUAL_UPI_ENABLED", text: "true" },
+              { type: "plain_text", name: "OTP_PROVIDER", text: "brevo" },
+              { type: "plain_text", name: "PREVIEW_UI_ENABLED", text: "true" },
+              { type: "plain_text", name: "PREVIEW_UI_ORIGIN", text: "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev" },
+              { type: "plain_text", name: "SERVICES_ENABLED", text: "true" },
+              { type: "plain_text", name: "STAFF_AUTH_ENABLED", text: "true" }
+            ],
+            annotations: {
+              "workers/message": "Enable existing KPM portal account authentication routes",
+              "workers/commit_sha": process.env.GITHUB_SHA
+            }
+          };
+
+          const modules = [
+            ["index.js", "backend/src/index.js"],
+            ["auth.js", "backend/src/auth.js"],
+            ["commerce.js", "backend/src/commerce.js"],
+            ["account-auth/account-auth.js", "backend/account-auth/account-auth.js"],
+            ["account-auth/commerce.js", "backend/account-auth/commerce.js"],
+            ["account-auth/login-monitor.js", "backend/account-auth/login-monitor.js"]
+          ];
+
+          const form = new FormData();
+          form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }), "metadata.json");
+          for (const [name, path] of modules) {
+            form.append(name, new Blob([readFileSync(path)], { type: "application/javascript+module" }), name.split("/").pop());
+          }
+
+          const headers = { Authorization: `Bearer ${token}` };
+          const uploadResponse = await fetch(`${base}/versions`, { method: "POST", headers, body: form });
+          const upload = await uploadResponse.json();
+          if (!uploadResponse.ok || !upload.success || !upload.result?.id) {
+            throw new Error("Marketplace Worker version upload failed: " + JSON.stringify(upload.errors || upload));
+          }
+          const versionId = upload.result.id;
+          console.log("Uploaded marketplace Worker version:", versionId);
+
+          const deploymentResponse = await fetch(`${base}/deployments`, {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              strategy: "percentage",
+              versions: [{ version_id: versionId, percentage: 100 }],
+              annotations: { "workers/message": "Enable KPM portal account authentication routes" }
+            })
+          });
+          const deployment = await deploymentResponse.json();
+          if (!deploymentResponse.ok || !deployment.success) {
+            throw new Error("Marketplace Worker deployment failed: " + JSON.stringify(deployment.errors || deployment));
+          }
+          console.log("Marketplace Worker deployment created:", deployment.result?.id);
+
+          const healthResponse = await fetch("https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/health");
+          const health = await healthResponse.json();
+          if (!healthResponse.ok || health.service !== "kpm-marketplace-api" || health.environment !== "preview") {
+            throw new Error("Marketplace API health check failed: " + JSON.stringify(health));
+          }
+
+          const accountResponse = await fetch("https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/me", {
+            headers: { Authorization: "Bearer " + "0".repeat(64) }
+          });
+          const accountResult = await accountResponse.json();
+          if (accountResponse.status === 404 || accountResult.error === "NOT_FOUND") {
+            throw new Error("Account authentication route is still missing after deployment");
+          }
+          if (![200, 401].includes(accountResponse.status)) {
+            throw new Error("Account authentication route check failed: HTTP " + accountResponse.status + " " + JSON.stringify(accountResult));
+          }
+          console.log("Marketplace API and account authentication route checks passed.");
+          NODE

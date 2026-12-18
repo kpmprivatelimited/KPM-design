@@ -125,10 +125,22 @@ const savedPath="calls/"+savedCall+"/";
 await call("c",savedPath+"status","POST",{status:"accepted"});
 
 
-await call("c",savedPath+"recording","POST",{action:"start"},403);
-await call("c",savedPath+"recording-consent","POST",{consent:true});
-await call("a",savedPath+"recording-consent","POST",{consent:true});
-await call("c",savedPath+"recording","POST",{action:"start"});
+assert.equal(
+  (await call("c",savedPath+"recording","POST",{action:"start"})).recordingStatus,
+  "consent_pending"
+);
+assert.equal(
+  (await call("a",savedPath+"signal")).recording,
+  "consent_pending"
+);
+assert.equal(
+  (await call("a",savedPath+"recording-consent","POST",{consent:true})).recordingStatus,
+  "consented"
+);
+assert.equal(
+  (await call("c",savedPath+"recording","POST",{action:"start"})).recordingStatus,
+  "notifying"
+);
 await call("a",savedPath+"recording","POST",{action:"notified"});
 await call("c",savedPath+"recording","POST",{action:"stop"});
 

@@ -287,7 +287,7 @@ async function handle(req,env) {
       if(method==="GET"){
         const cursor=Number(new URL(req.url).searchParams.get("after")||0);
         if(!Number.isSafeInteger(cursor)||cursor<0)return fail(400,"Invalid cursor");
-        const events=await sql("SELECT rowid seq,event_type,details_json FROM support_call_events WHERE call_id=? AND actor_id=? AND event_type IN ('offer','answer','ice','hold','resume') AND rowid>? AND created_at>datetime('now','-5 minutes') ORDER BY rowid LIMIT 100",call.id,peer,cursor).all();
+        const events=await sql("SELECT rowid seq,event_type,details_json FROM support_call_events WHERE call_id=? AND ((actor_id=? AND event_type IN ('offer','answer','ice')) OR event_type IN ('hold','resume')) AND rowid>? AND created_at>datetime('now','-5 minutes') ORDER BY rowid LIMIT 100",call.id,peer,cursor).all();
         const hold=await sql("SELECT event_type FROM support_call_events WHERE call_id=? AND event_type IN ('hold','resume') ORDER BY rowid DESC LIMIT 1",call.id).first();
         return json({
           events:events.results,

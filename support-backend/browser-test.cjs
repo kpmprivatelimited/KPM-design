@@ -37,8 +37,14 @@ const origin='https://kpm-support-staging.kpmprivatelimited.workers.dev';
    assert.equal(messages.length,0);
    await page.waitForTimeout(250);
    unavailable=false;
+   if(role!=='admin'){
+     assert.equal(await field.isVisible(),true);
+     await page.getByRole('button',{name:'History',exact:true}).click();
+     assert.equal(await field.isVisible(),false);
+   }
    await page.locator('[data-conversation-id="first"]').waitFor({state:'visible',timeout:10000});
-   if(role==='admin')await page.locator('[data-conversation-id="first"]').click();
+   await page.locator('[data-conversation-id="first"]').click();
+   assert.equal(await field.isVisible(),true);
    assert.equal(await page.getByText('Admin permissions',{exact:true}).count(),role==='admin'?1:0);
    assert.equal(await field.inputValue(),'Test message');
    await page.locator('.kpm-chat-form button[aria-label^=Send]').click();

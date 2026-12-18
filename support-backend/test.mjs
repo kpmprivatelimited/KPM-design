@@ -348,21 +348,26 @@ await call("c",partnerCall+"status","POST",{
   status:"accepted"
 });
 
-await call("b",partnerCall+"recording","POST",{
-  action:"start"
-},403);
+assert.equal(
+  (await call("b",partnerCall+"recording","POST",{
+    action:"start"
+  })).recordingStatus,
+  "consent_pending"
+);
 
-await call("b",partnerCall+"recording-consent","POST",{
-  consent:true
-});
+assert.equal(
+  (await call("c",partnerCall+"recording-consent","POST",{
+    consent:true
+  })).recordingStatus,
+  "consented"
+);
 
-await call("c",partnerCall+"recording-consent","POST",{
-  consent:true
-});
-
-await call("b",partnerCall+"recording","POST",{
-  action:"start"
-});
+assert.equal(
+  (await call("b",partnerCall+"recording","POST",{
+    action:"start"
+  })).recordingStatus,
+  "notifying"
+);
 
 await call("c",partnerCall+"recording","POST",{
   action:"notified"

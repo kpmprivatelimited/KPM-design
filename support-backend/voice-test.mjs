@@ -109,7 +109,7 @@ for(const page of [customer,admin]){
 await admin.getByRole('button',{name:'Hold',exact:true}).click();
 await customer.getByText('Support agent is on hold',{exact:true}).waitFor();
 await admin.getByRole('button',{name:'Resume',exact:true}).click();
-await customer.getByText('Voice connected',{exact:true}).waitFor();
+await customer.locator('.care-call').getByText('Voice connected',{exact:true}).waitFor();
 console.log('Customer call Hold/Resume synchronization: PASS');
 
 await admin.getByRole('button',{name:'Record',exact:true}).click();

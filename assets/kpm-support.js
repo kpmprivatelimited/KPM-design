@@ -722,30 +722,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         speaker.setAttribute('aria-pressed',String(!!audio.sinkId));
       }catch(e){output.textContent=e.name==='AbortError'?'Output unchanged':'Use your device’s audio output menu to select the speaker.'}
     });
-    const record=button('Record',()=>consentRecording(true));
-    const allowRecording=button('Allow recording',()=>consentRecording(true));
-    const declineRecording=button('Decline recording',()=>consentRecording(false));
-    const startRecording=button('Start recording',()=>recording('start'));
-    const stop=button('Stop recording',()=>recording('stop'));
-    async function consentRecording(consent){
-      const c=call;
-      if(!c||c.pendingAction)return;
-      c.pendingAction=true;
-      try{
-        const data=await api(endpoint()+'recording-consent','POST',{consent});
-        if(call!==c)return;
-        c.recording=data.recordingStatus;
-        c.recordingConsentGiven=consent;
-        output.textContent=consent
-          ? data.recordingStatus==='consented'?'Both participants consented. Recording is ready to start.':'Recording consent saved. Waiting for the other participant.'
-          :'Recording was declined.';
-      }catch(e){
-        if(call===c)output.textContent='Could not save recording consent. Please try again.';
-        report(e);
-      }finally{
-        if(call===c){c.pendingAction=false;renderCall()}
-      }
-    }
+    const record=button('Start Recording',()=>recording('start'));
+    const stop=button('Stop Recording',()=>recording('stop'));
     const hold=button('Hold',async()=>{
       const c=call;
       if(!c||!staff||!c.pc||c.pc.connectionState!=='connected'||c.holdPending)return;
@@ -1004,14 +982,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       speaker.hidden=!live;
       const r=c.stopped?'stopped':c.recording||'not_requested';
       const pending=r==='notifying',running=r==='recording';
-      record.hidden=!c.recordingPermission||!live||r!=='not_requested'||!window.MediaRecorder;
-      record.textContent='Record';
-      allowRecording.hidden=!live||r!=='consent_pending'||c.recordingConsentGiven===true;
-      allowRecording.disabled=!!c.pendingAction;
-      declineRecording.hidden=!live||r!=='consent_pending'||c.recordingConsentGiven===true;
-      declineRecording.disabled=!!c.pendingAction;
-      startRecording.hidden=!c.recordingPermission||!live||r!=='consented'||!window.MediaRecorder;
-      startRecording.disabled=!!c.pendingAction;
+      record.hidden=!staff||!c.recordingPermission||!live||!['not_requested','consent_pending','consented'].includes(r)||!window.MediaRecorder;
+      record.disabled=!!c.pendingAction;
       stop.hidden=c.recordingOwner!==user.id||!live||!(pending||running);
       stop.disabled=!!c.pendingAction;
       hold.hidden=!staff||!live;

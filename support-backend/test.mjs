@@ -127,21 +127,14 @@ await call("c",savedPath+"status","POST",{status:"accepted"});
 
 assert.equal(
   (await call("c",savedPath+"recording","POST",{action:"start"})).recordingStatus,
-  "consent_pending"
+  "notifying"
 );
 assert.equal(
   (await call("a",savedPath+"signal")).recording,
-  "consent_pending"
-);
-assert.equal(
-  (await call("a",savedPath+"recording-consent","POST",{consent:true})).recordingStatus,
-  "consented"
-);
-assert.equal(
-  (await call("c",savedPath+"recording","POST",{action:"start"})).recordingStatus,
   "notifying"
 );
 await call("a",savedPath+"recording","POST",{action:"notified"});
+assert.equal((await call("c",savedPath+"signal")).recording,"recording");
 await call("c",savedPath+"recording","POST",{action:"stop"});
 
 const audioBytes=new Uint8Array([
@@ -266,15 +259,8 @@ await call("a",rc+"recording","POST",{action:"start"},403);
 
 assert.equal(
   (await call("c",rc+"recording","POST",{action:"start"})).recordingStatus,
-  "consent_pending"
+  "notifying"
 );
-assert.equal((await call("a",rc+"signal")).recording,"consent_pending");
-assert.equal(
-  (await call("a",rc+"recording-consent","POST",{consent:true})).recordingStatus,
-  "consented"
-);
-assert.equal((await call("c",rc+"recording","POST",{action:"start"})).recordingStatus,"notifying");
-await call("c",rc+"recording","POST",{action:"notified"},403);
 assert.equal((await call("a",rc+"signal")).recording,"notifying");
 await call("a",rc+"recording","POST",{action:"notified"});
 assert.equal((await call("c",rc+"signal")).recording,"recording");
@@ -347,20 +333,6 @@ const partnerCall="calls/"+partnerVoice+"/";
 await call("c",partnerCall+"status","POST",{
   status:"accepted"
 });
-
-assert.equal(
-  (await call("b",partnerCall+"recording","POST",{
-    action:"start"
-  })).recordingStatus,
-  "consent_pending"
-);
-
-assert.equal(
-  (await call("c",partnerCall+"recording-consent","POST",{
-    consent:true
-  })).recordingStatus,
-  "consented"
-);
 
 assert.equal(
   (await call("b",partnerCall+"recording","POST",{

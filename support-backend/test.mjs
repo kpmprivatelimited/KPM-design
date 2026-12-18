@@ -273,6 +273,7 @@ assert.equal((await call("a","incoming")).call,null);
 
 await call("d","conversations");
 await call("b","conversations");
+const validAccountsBinding=env.ACCOUNTS;
 env.ACCOUNTS={fetch:async()=>new Response("maintenance",{status:503})};
 await call("a","conversations","GET",undefined,503);
 env.ACCOUNTS={fetch:async()=>new Response("",{status:401})};
@@ -281,3 +282,105 @@ env.ACCOUNTS={fetch:async()=>new Response("invalid")};
 await call("d","conversations","GET",undefined,503);
 env.ACCOUNTS={fetch:async()=>Response.redirect("https://example.invalid",302)};
 await call("a","conversations","GET",undefined,503);
+
+
+// Restore authentication after failure simulations.
+env.ACCOUNTS=validAccountsBinding;
+
+// KPM Care Partner recording security tests
+
+const partnerThread=list+"/"+b+"/";
+
+await call("c",partnerThread+"assign","PATCH",{});
+
+assert.equal(
+  (await call("b","recording-permission")).enabled,
+  false
+);
+
+await call("b","recording-access","GET",undefined,403);
+await call("c","recording-access","GET",undefined,403);
+
+await call("c","recording-access","PATCH",{
+  userId:"b",enabled:true
+},403);
+
+await call("d","recording-access","PATCH",{
+  userId:"a",enabled:true
+},400);
+
+await call("d","recording-access","PATCH",{
+  userId:"b",enabled:true
+});
+
+assert.equal(
+  (await call("b","recording-permission")).enabled,
+  true
+);
+
+console.log("Partner permission management: PASS");
+
+const partnerVoice=(await call(
+  "b","calls","POST",{conversationId:b},201
+)).id;
+
+const partnerCall="calls/"+partnerVoice+"/";
+
+await call("c",partnerCall+"status","POST",{
+  status:"accepted"
+});
+
+await call("b",partnerCall+"recording","POST",{
+  action:"start"
+},403);
+
+await call("b",partnerCall+"recording-consent","POST",{
+  consent:true
+});
+
+await call("c",partnerCall+"recording-consent","POST",{
+  consent:true
+});
+
+await call("b",partnerCall+"recording","POST",{
+  action:"start"
+});
+
+await call("c",partnerCall+"recording","POST",{
+  action:"notified"
+});
+
+const activePartnerRecording=await call(
+  "b",partnerCall+"signal"
+);
+
+assert.equal(activePartnerRecording.recording,"recording");
+assert.equal(activePartnerRecording.recordingOwner,"b");
+assert.equal(activePartnerRecording.recordingPermission,true);
+
+await call("c",partnerCall+"recording","POST",{
+  action:"stop"
+},403);
+
+console.log("Partner recording ownership: PASS");
+
+await call("d","recording-access","PATCH",{
+  userId:"b",enabled:false
+});
+
+const revokedPartnerRecording=await call(
+  "b",partnerCall+"signal"
+);
+
+assert.equal(revokedPartnerRecording.recording,"stopped");
+assert.equal(revokedPartnerRecording.recordingPermission,false);
+
+await call("b",partnerCall+"recording","POST",{
+  action:"start"
+},403);
+
+await call("b",partnerCall+"status","POST",{
+  status:"ended"
+});
+
+console.log("Partner recording revocation: PASS");

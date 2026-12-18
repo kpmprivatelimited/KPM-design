@@ -491,7 +491,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
 
     function recordingControls(container,cid,id){
-      if(!staff||!id)return;
+      if(!id || (!staff && user.role!=='partner'))return;
 
       const play=document.createElement('button');
       play.type='button';
@@ -594,7 +594,10 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       c.pendingAction=true;
       try{
         const data=await api(endpoint()+'recording-consent','POST',{consent});
-        if(call===c)c.recording=data.recordingStatus;
+        if(call===c){
+          c.recording=data.recordingStatus;
+          if(consent)c.localRecordingConsent=true;
+        }
       }catch(e){report(e)}
       finally{
         c.pendingAction=false;
@@ -715,7 +718,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const mix=c.mix=ctx.createMediaStreamDestination();
       c.sources=[c.stream,audio.srcObject].map(stream=>ctx.createMediaStreamSource(stream));
       c.sources.forEach(x=>x.connect(mix));
-      const recordingCid=state.cid;
+      const recordingCid=c.conversation_id;
       const rec=c.recorder=new MediaRecorder(mix.stream),parts=[];
       rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
       rec.onstop=async()=>{
@@ -731,7 +734,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         show(true);
 
         try{
-          if(!recordingCid||!staff)return;
+          if(!recordingCid||c.recordingOwner!==user.id)return;
 
           if(blob.size>32*1024*1024)
             throw Error('Recording exceeds 32 MB');
@@ -781,7 +784,10 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const data=await api(endpoint()+'recording','POST',{action});
         if(c!==call)return;
         c.recording=data.recordingStatus;
-        if(action==='start')c.notifyTime=Date.now();
+        if(action==='start'){
+          c.recordingOwner=user.id;
+          c.notifyTime=Date.now();
+        }
       }catch(e){
         if(c!==call)return;
         if(action==='stop')await finish('ended');
@@ -815,32 +821,42 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       speaker.hidden=!live;
       const r=c.stopped?'stopped':c.recording||'not_requested';
       const pending=r==='notifying',running=r==='recording';
-      record.hidden=!staff||!live||!['not_requested','consented'].includes(r)||!window.MediaRecorder;
+      record.hidden=!(staff||c.recordingPermission)||!live||!['not_requested','consented'].includes(r)||!window.MediaRecorder;
       record.textContent=r==='consented'?'Start recording':'Record';
-      allowRecording.hidden=!!staff||!live||r!=='consent_pending';
+      allowRecording.hidden=!live||r!=='consent_pending'||!!c.localRecordingConsent;
       declineRecording.hidden=allowRecording.hidden;
       allowRecording.disabled=!!c.pendingAction;
       declineRecording.disabled=!!c.pendingAction;
-      stop.hidden=!staff||!live||!(pending||running);
+      stop.hidden=c.recordingOwner!==user.id||!live||!(pending||running);
       stop.disabled=!!c.pendingAction;
       card.classList.toggle('recording',running||pending);
       info.textContent=r==='consent_pending'?
-        (staff?'Waiting for recording permission':'KPM Care requests permission to record this call.'):
+        (c.localRecordingConsent?'Waiting for recording permission':'The other participant requests permission to record this call.'):
         r==='consented'?'Recording permission granted':
         r==='rejected'?'Recording declined. Voice call continues':
-        pending?(staff?'Sending recording notice…':'The agent is starting a recording of both voices.'):
-        running?'● Recording both voices on the agent’s device':r==='stopped'?'Recording stopped':
+        pending?(c.recordingOwner===user.id?'Sending recording notice…':'The other participant is starting a recording of both voices.'):
+        running?'● Recording both voices':r==='stopped'?'Recording stopped':
         live?'Voice connected':incoming?'Tap Answer to connect':'Waiting for an answer';
       if(pending||running)notifyTone(c);
-      if(pending&&!staff&&live&&!c.pendingAction&&Date.now()>(c.nextNotice||0)){
+      if(pending&&c.recordingOwner&&c.recordingOwner!==user.id&&live&&!c.pendingAction&&Date.now()>(c.nextNotice||0)){
         c.nextNotice=Date.now()+2500;
         requestAnimationFrame(()=>{if(call===c&&c.recording==='notifying'&&!c.stopped)recording('notified')});
       }
-      if(pending&&staff&&Date.now()-c.notifyTime>15000&&!c.pendingAction){
+      if(pending&&c.recordingOwner===user.id&&Date.now()-c.notifyTime>15000&&!c.pendingAction){
         output.textContent='Recording unavailable. Both participants need the latest portal.';
         recording('stop');
       }
-      if(live&&staff&&running&&!c.stopped){
+      if(user.role==='partner' &&
+         c.recordingOwner===user.id &&
+         c.recordingPermission===false &&
+         (pending||running)){
+        output.textContent='Recording permission revoked by Super Admin.';
+        endRecording(c);
+        if(!c.pendingAction&&!c.stopped)recording('stop');
+        return;
+      }
+
+      if(live&&c.recordingOwner===user.id&&running&&!c.stopped){
         try{capture(c);if(!c.recorder)info.textContent='Waiting for audio…'}
         catch{output.textContent='Recording unavailable';recording('stop')}
       }else if(r==='stopped')endRecording(c);
@@ -871,12 +887,12 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       let result;
       try{result=await api('calls','POST',{conversationId:cid,type:'voice'})}
       finally{state.dialing=false;list.disabled=false}
-      call={id:result.id,caller_id:user.id};
+      call={id:result.id,caller_id:user.id,conversation_id:cid};
       controls();await connect(true);
     }
     const accept=button('Answer',()=>{sound().catch(()=>{});return connect(false)});
     const hangup=button('End call',()=>finish(accept.hidden?'ended':'declined'));
-    actions.append(accept,mute,speaker,...(staff?[record,stop]:[]),hangup);
+    actions.append(accept,mute,speaker,...([record,stop]),hangup);
     function controls(){
 
       callButton.hidden=!!call;
@@ -967,7 +983,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const result=await api(path+'signal?after='+(c.seq||0));
         if(call!==c)return;
         c.answered=c.answered||result.status==='accepted';
-        if(!c.pendingAction&&actionId===c.actionId)c.recording=result.recording;
+        if(!c.pendingAction&&actionId===c.actionId){
+          c.recording=result.recording;
+          c.recordingOwner=result.recordingOwner||null;
+          c.recordingPermission=result.recordingPermission===true;
+        }
         renderCall();
         if(!c.ready)return;
         for(const event of result.events){
@@ -1186,6 +1206,66 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       reopenChatButton=button('Reopen chat',async()=>{if(state.cid){await api(thread()+'reopen','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
       button('Create ticket',async()=>{if(state.cid)note.textContent='Ticket '+(await api(thread()+'ticket','POST',{})).ticket.id});
       if(user.superAdmin===true){
+        const partnerGrants=document.createElement('div');
+
+        button('Partner recording permissions',async()=>{
+          if(partnerGrants.childElementCount){
+            partnerGrants.replaceChildren();
+            return;
+          }
+
+          partnerGrants.replaceChildren();
+
+          try{
+            const {users}=await api('recording-access');
+
+            const heading=document.createElement('strong');
+            heading.textContent='Partner recording access';
+            partnerGrants.append(heading);
+
+            for(const u of users||[]){
+              const row=document.createElement('div');
+              const name=document.createElement('span');
+              const toggle=document.createElement('button');
+
+              name.textContent=u.display_name+' ';
+              toggle.type='button';
+
+              function label(){
+                toggle.textContent=u.enabled?'ON':'OFF';
+                toggle.style.background=u.enabled?'#15803d':'#64748b';
+                toggle.style.color='#fff';
+                toggle.setAttribute('aria-pressed',String(!!u.enabled));
+              }
+
+              toggle.onclick=async()=>{
+                toggle.disabled=true;
+                try{
+                  const result=await api('recording-access','PATCH',{
+                    userId:u.id,
+                    enabled:!u.enabled
+                  });
+                  u.enabled=result.enabled;
+                  label();
+                }catch(e){report(e)}
+                finally{toggle.disabled=false}
+              };
+
+              label();
+              row.append(name,toggle);
+              partnerGrants.append(row);
+            }
+
+            if(!users?.length){
+              const empty=document.createElement('p');
+              empty.textContent='No Partners have signed into support yet.';
+              partnerGrants.append(empty);
+            }
+
+            actionBar?.append(partnerGrants);
+          }catch(e){report(e)}
+        });
+
         const grants=document.createElement('div');
         button('Admin permissions',async()=>{
           if(grants.childElementCount){grants.replaceChildren();return}

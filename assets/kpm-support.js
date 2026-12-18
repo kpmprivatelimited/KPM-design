@@ -228,7 +228,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     messages.replaceChildren();
     status.textContent=staff?'Loading Admin support…':'Connecting…';
     const state=active={controller:new AbortController(),cid:null};
-    const customerDetails=document.createElement('aside');
+    const customerDetails=document.createElement('div');
     customerDetails.setAttribute('aria-label','Customer details');
     customerDetails.style.cssText='display:none;margin:12px 0;padding:16px;border:1px solid #dfe7dc;border-radius:14px;background:#fbfcf9;color:#173e2d';
     const detailTitle=document.createElement('h3');detailTitle.textContent='Customer details';detailTitle.style.cssText='margin:0 0 12px;font-size:17px';
@@ -370,11 +370,15 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
 
         workspace.insertBefore(unifiedLayout,inboxHost);
         unifiedLayout.append(inboxHost,panel);
-        inboxHost.prepend(customerDetails);
+        inboxHost.append(customerDetails);
         inboxHost.style.display='flex';
         inboxHost.style.flexDirection='column';
         inboxHost.style.gap='12px';
         customerDetails.style.margin='0';
+        customerDetails.style.height='auto';
+        customerDetails.style.minHeight='0';
+        customerDetails.style.position='static';
+        customerDetails.style.width='100%';
         panel.classList.add('open');
 
         inboxHost.style.minWidth='0';

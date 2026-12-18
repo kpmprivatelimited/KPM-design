@@ -392,8 +392,10 @@ async function handle(req,env) {
     if(!req.headers.get("content-type")?.startsWith("multipart/form-data;"))
       return fail(415,"File upload required");
 
-    const length=Number(req.headers.get("content-length"));
-    if(!length || length>MAX_ATTACHMENT_SIZE+65536)
+    // Browsers and HTTP/2 proxies are not required to expose Content-Length
+    // for multipart uploads. Validate the actual File size after parsing instead.
+    const lengthHeader=req.headers.get("content-length");
+    if(lengthHeader && Number(lengthHeader)>MAX_ATTACHMENT_SIZE+65536)
       return fail(413,"Maximum file size is 10 MB");
 
     const form=await req.formData();

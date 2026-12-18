@@ -161,7 +161,7 @@ function show(open){
   launcher.setAttribute('aria-expanded',String(open));
   if(open){
     if(workspace){
-      workspace.append(panel);
+      if(!panel.closest('.kpm-care-unified-layout'))workspace.append(panel);
       panel.style.cssText='position:relative;inset:auto;width:100%;height:600px;max-height:75vh;z-index:auto';
       if(connectionLabel)connectionLabel.hidden=true;
     }
@@ -250,7 +250,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       window.dispatchEvent(new CustomEvent('kpm-view-customer',{detail:{id:customerId}}));
     });
     customerDetails.append(viewCustomerButton);
-    if(workspace)workspace.insertBefore(customerDetails,workspace.firstChild);
+    if(workspace){workspace.insertBefore(customerDetails,workspace.firstChild);state.controller.signal.addEventListener('abort',()=>customerDetails.remove(),{once:true});}
     const current=()=>active===state && window.KPMAuth.getUser()?.id===user.id;
     async function api(path,method='GET',body){
       if(!current())throw Error('Session changed');
@@ -306,7 +306,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     box.replaceChildren();
     let chatView=null,callView=null,chatPageButton=null,callPageButton=null,callRows=null,actionBar=null;
     function switchInboxPage(page){
-      if(!staff)return;
+      if(!chatView||!callView)return;
       const calls=page==='calls';
       chatView.hidden=calls;callView.hidden=!calls;
       chatPageButton.style.background=calls?'#fff':'#174b32';
@@ -1082,6 +1082,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const c=call,path=endpoint(),actionId=c.actionId;
         const result=await api(path+'signal?after='+(c.seq||0));
         if(call!==c)return;
+        if(['ended','missed','failed','declined','rejected'].includes(result.status)){cleanup();return;}
         c.answered=c.answered||result.status==='accepted';
         if(!c.pendingAction&&actionId===c.actionId){
           c.recording=result.recording;
@@ -1105,7 +1106,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           while(c.pc.remoteDescription && c.pending.length)await c.pc.addIceCandidate(c.pending.shift());
         }
       }catch(e){
-        if(call){cleanup();note.textContent='Call ended or connection lost'}
+        if(call&&current()){note.textContent='Call connection interrupted; retrying…';console.warn('Support call polling failed',e.message);}
       }finally{busy=false}
     }
     controls();
@@ -1125,7 +1126,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const {conversations}=await api('conversations');
       if(request!==state.request)return;
       inboxConversations=conversations;
-      if(call&&!conversations.some(c=>c.id===state.cid))cleanup();
+      // Call lifecycle is governed by the call signalling endpoint, not inbox filtering.
       const visibleConversations=staff?conversations.filter(c=>inboxFilter==='closed'?['closed','resolved'].includes(conversationStatus(c)):!['closed','resolved'].includes(conversationStatus(c))):conversations;
       list.replaceChildren(...visibleConversations.map(c=>{
         const item=document.createElement('button');item.type='button';item.dataset.conversationId=c.id;
@@ -1142,7 +1143,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       list.value=state.cid||'';
       const selected=visibleConversations.find(c=>c.id===state.cid);
       if(staff){
-        customerDetails.style.display='block';
+        customerDetails.style.display=selected?'block':'none';
         detailGrid.replaceChildren();
         const fields=[
           ['Customer name',selected?.customer_name||'Not available'],
@@ -1467,7 +1468,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         await refresh();
       }catch(e){report(e)}finally{state.sending=false}
     };
-    state.timer=setInterval(()=>{if(!document.hidden&&panel.classList.contains('open'))refresh().catch(report)},5000);
+    state.timer=setInterval(()=>{if(!document.hidden&&(staff||panel.classList.contains('open')))refresh().catch(report)},5000);
     refresh().catch(report);
   }
 

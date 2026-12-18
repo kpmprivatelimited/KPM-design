@@ -245,7 +245,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     if(!user||active)return;
     const session=JSON.parse(sessionStorage.getItem('kpm-account-session-'+user.role)||'null');
     if(!session||session.user.id!==user.id||session.expiresAt<=Date.now())return;
-    const staff=user.role==='admin';
+    const staff=user.role==='admin'||user.role==='super_admin'||user.superAdmin===true;
     panel.classList.toggle('kpm-staff',staff);
     // The sign-in prompt is only for unauthenticated visitors. Once any portal
     // session is verified, clear it so it cannot remain visible in Admin Care.

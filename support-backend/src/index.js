@@ -226,32 +226,16 @@ async function handle(req,env) {
         if(!recordingPermission || recordingOwner)
           return denied();
 
-        // The authorised staff member's Record action requests consent first.
-        // Their own consent is recorded here; the other participant must
-        // explicitly allow recording before a recording owner is created.
-        if(call.recording_status==="not_requested"){
-          const ownConsent=caller
-            ?"recording_consent_caller"
-            :"recording_consent_callee";
-          const requested=await sql(
-            "UPDATE support_calls SET "+ownConsent+"=1,recording_status='consent_pending' WHERE id=? AND status='accepted' AND recording_status='not_requested'",
-            call.id
-          ).run();
-          if(!requested.meta.changes)
-            return fail(409,"Recording consent request changed");
-          return json({recordingStatus:"consent_pending"});
-        }
-
-        if(call.recording_status!=="consented")
-          return denied();
-
+        // Authorized staff starts recording directly. The customer client
+        // receives the recording notice and acknowledges delivery automatically;
+        // no customer approval action is required.
         const results=await db.batch([
           sql(
-            "INSERT INTO support_recording_owners(call_id,user_id) SELECT id,? FROM support_calls WHERE id=? AND status='accepted' AND recording_status='consented' AND (?=1 OR EXISTS(SELECT 1 FROM support_recording_access WHERE user_id=? AND enabled=1)) ON CONFLICT(call_id) DO NOTHING",
+            "INSERT INTO support_recording_owners(call_id,user_id) SELECT id,? FROM support_calls WHERE id=? AND status='accepted' AND recording_status IN ('not_requested','consent_pending','consented') AND (?=1 OR EXISTS(SELECT 1 FROM support_recording_access WHERE user_id=? AND enabled=1)) ON CONFLICT(call_id) DO NOTHING",
             uid,call.id,Number(admin),uid
           ),
           sql(
-            "UPDATE support_calls SET recording_status='notifying' WHERE id=? AND status='accepted' AND recording_status='consented' AND EXISTS(SELECT 1 FROM support_recording_owners WHERE call_id=? AND user_id=?)",
+            "UPDATE support_calls SET recording_status='notifying' WHERE id=? AND status='accepted' AND recording_status IN ('not_requested','consent_pending','consented') AND EXISTS(SELECT 1 FROM support_recording_owners WHERE call_id=? AND user_id=?)",
             call.id,call.id,uid
           )
         ]);
@@ -260,6 +244,7 @@ async function handle(req,env) {
            !results[1].meta.changes)
           return fail(409,"Recording changed");
 
+        await audit("call.recording_started","call",call.id,{notice:"customer_notice_sent_by_client",recordingOwner:uid}).run();
         return json({recordingStatus:"notifying"});
       }
 

@@ -88,7 +88,7 @@ jobs:
           const form = new FormData();
           form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }), "metadata.json");
           for (const [name, path] of modules) {
-            form.append(name, new Blob([readFileSync(path)], { type: "application/javascript+module" }), name.split("/").pop());
+            form.append(name, new Blob([readFileSync(path)], { type: "application/javascript+module" }), name);
           }
 
           const headers = { Authorization: `Bearer ${token}` };

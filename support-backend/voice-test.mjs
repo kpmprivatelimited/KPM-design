@@ -147,12 +147,15 @@ await admin.getByRole('button',{
 const history=admin.locator('dialog[open]');
 
 await history.getByRole('button',{
-  name:'Load recording',exact:true
+  name:'Play recording',exact:true
 }).first().click();
 
 const playback=history.locator('audio[controls]').first();
 
 await playback.waitFor();
+await history.getByRole('link',{name:'Download recording',exact:true}).first().waitFor();
+await history.getByLabel('Playback speed',{exact:true}).first().selectOption('1.5');
+await admin.waitForFunction(()=>document.querySelector('dialog[open] audio[controls]')?.playbackRate===1.5);
 
 await playback.evaluate(async audio=>{
   await audio.play();

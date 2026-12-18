@@ -1,0 +1,106 @@
+name: Deploy KPM Support API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "support-backend/src/**"
+      - ".github/workflows/deploy-kpm-support-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kpm-support-api-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout KPM-design
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Upload and deploy production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+
+          const accountId = "380665d8ef80d502a0f38ae8d64b305e";
+          const workerName = "kpm-support-api";
+          const base = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${workerName}`;
+          const token = process.env.CLOUDFLARE_API_TOKEN;
+          if (!token) throw new Error("CLOUDFLARE_API_TOKEN GitHub secret is missing");
+
+          const metadata = {
+            main_module: "index.js",
+            compatibility_date: "2026-01-01",
+            compatibility_flags: [],
+            usage_model: "standard",
+            keep_bindings: ["secret_text"],
+            bindings: [
+              { type: "service", name: "ACCOUNTS", service: "kpm-marketplace-api-preview", environment: "production" },
+              { type: "plain_text", name: "ALLOWED_ORIGINS", text: "https://kpmprivatelimited.github.io" },
+              { type: "d1", name: "DB", id: "733bdc54-cd44-461f-8cd0-d5c5582a96b9" },
+              { type: "plain_text", name: "GOOGLE_DRIVE_FOLDER_ID", text: "1GhzrjFcTGtT7JZoubzRS_xhA6EUAKPVY" },
+              { type: "plain_text", name: "SUPPORT_ENV", text: "production" }
+            ],
+            annotations: {
+              "workers/message": "KPM Care Hold/Resume and recording consent fix",
+              "workers/commit_sha": process.env.GITHUB_SHA
+            }
+          };
+
+          const form = new FormData();
+          form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }), "metadata.json");
+          form.append("index.js", new Blob([readFileSync("support-backend/src/index.js")], { type: "application/javascript+module" }), "index.js");
+          form.append("google-drive.js", new Blob([readFileSync("support-backend/src/google-drive.js")], { type: "application/javascript+module" }), "google-drive.js");
+
+          const headers = { Authorization: `Bearer ${token}` };
+          const uploadResponse = await fetch(`${base}/versions`, { method: "POST", headers, body: form });
+          const upload = await uploadResponse.json();
+          if (!uploadResponse.ok || !upload.success || !upload.result?.id) {
+            throw new Error("Worker version upload failed: " + JSON.stringify(upload.errors || upload));
+          }
+          const versionId = upload.result.id;
+          console.log("Uploaded Worker version:", versionId);
+
+          const deploymentResponse = await fetch(`${base}/deployments`, {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              strategy: "percentage",
+              versions: [{ version_id: versionId, percentage: 100 }],
+              annotations: { "workers/message": "Deploy KPM Care Hold/Resume and recording consent fix" }
+            })
+          });
+          const deployment = await deploymentResponse.json();
+          if (!deploymentResponse.ok || !deployment.success) {
+            throw new Error("Worker deployment failed: " + JSON.stringify(deployment.errors || deployment));
+          }
+          console.log("Production deployment created:", deployment.result?.id);
+
+          const settingsResponse = await fetch(`${base}/settings`, { headers });
+          const settings = await settingsResponse.json();
+          if (!settingsResponse.ok || !settings.success) throw new Error("Could not verify Worker settings");
+          const secretNames = (settings.result?.bindings || []).filter(b => b.type === "secret_text").map(b => b.name);
+          const requiredSecrets = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "TURN_CONFIG"];
+          const missingSecrets = requiredSecrets.filter(name => !secretNames.includes(name));
+          if (missingSecrets.length) throw new Error("Required secrets missing after deploy: " + missingSecrets.join(", "));
+          console.log("Existing production secrets preserved.");
+
+          const healthResponse = await fetch("https://kpm-support-api.kpmprivatelimited.workers.dev/health");
+          const health = await healthResponse.json();
+          if (!healthResponse.ok || health.service !== "kpm-support" || health.mode !== "production") {
+            throw new Error("Production health check failed: " + JSON.stringify(health));
+          }
+          console.log("Production Worker health check passed.");
+          NODE

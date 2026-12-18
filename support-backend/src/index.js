@@ -223,20 +223,17 @@ async function handle(req,env) {
         return fail(409,"Active call required");
 
       if(b.action==="start"){
-        if(!recordingPermission ||
-           recordingOwner ||
-           call.recording_status!=="consented" ||
-           call.recording_consent_caller!==1 ||
-           call.recording_consent_callee!==1)
+        if(!recordingPermission || recordingOwner ||
+           !["not_requested","consented"].includes(call.recording_status))
           return denied();
 
         const results=await db.batch([
           sql(
-            "INSERT INTO support_recording_owners(call_id,user_id) SELECT id,? FROM support_calls WHERE id=? AND status='accepted' AND recording_status='consented' AND recording_consent_caller=1 AND recording_consent_callee=1 AND (?=1 OR EXISTS(SELECT 1 FROM support_recording_access WHERE user_id=? AND enabled=1)) ON CONFLICT(call_id) DO NOTHING",
+            "INSERT INTO support_recording_owners(call_id,user_id) SELECT id,? FROM support_calls WHERE id=? AND status='accepted' AND recording_status IN ('not_requested','consented') AND (?=1 OR EXISTS(SELECT 1 FROM support_recording_access WHERE user_id=? AND enabled=1)) ON CONFLICT(call_id) DO NOTHING",
             uid,call.id,Number(admin),uid
           ),
           sql(
-            "UPDATE support_calls SET recording_status='notifying' WHERE id=? AND status='accepted' AND recording_status='consented' AND EXISTS(SELECT 1 FROM support_recording_owners WHERE call_id=? AND user_id=?)",
+            "UPDATE support_calls SET recording_status='notifying' WHERE id=? AND status='accepted' AND recording_status IN ('not_requested','consented') AND EXISTS(SELECT 1 FROM support_recording_owners WHERE call_id=? AND user_id=?)",
             call.id,call.id,uid
           )
         ]);
@@ -290,16 +287,20 @@ async function handle(req,env) {
       if(method==="GET"){
         const cursor=Number(new URL(req.url).searchParams.get("after")||0);
         if(!Number.isSafeInteger(cursor)||cursor<0)return fail(400,"Invalid cursor");
-        const events=await sql("SELECT rowid seq,event_type,details_json FROM support_call_events WHERE call_id=? AND actor_id=? AND event_type IN ('offer','answer','ice') AND rowid>? AND created_at>datetime('now','-5 minutes') ORDER BY rowid LIMIT 100",call.id,peer,cursor).all();
+        const events=await sql("SELECT rowid seq,event_type,details_json FROM support_call_events WHERE call_id=? AND actor_id=? AND event_type IN ('offer','answer','ice','hold','resume') AND rowid>? AND created_at>datetime('now','-5 minutes') ORDER BY rowid LIMIT 100",call.id,peer,cursor).all();
+        const hold=await sql("SELECT event_type FROM support_call_events WHERE call_id=? AND event_type IN ('hold','resume') ORDER BY rowid DESC LIMIT 1",call.id).first();
         return json({
           events:events.results,
           status:call.status,
           recording:call.recording_status,
           recordingOwner:recordingOwner?.user_id||null,
-          recordingPermission
+          recordingPermission,
+          holdStatus:hold?.event_type||null
         });
       }
-      if(method!=="POST" || !["offer","answer","ice"].includes(b.type) || b.type==="offer"&&!caller || b.type==="answer"&&(caller||call.status!=="accepted") || !b.data)return denied();
+      if(method!=="POST" || !["offer","answer","ice","hold","resume"].includes(b.type) ||
+         b.type==="offer"&&!caller || b.type==="answer"&&(caller||call.status!=="accepted") ||
+         ["hold","resume"].includes(b.type)&&(!admin||call.status!=="accepted") || !b.data)return denied();
       await sql("INSERT INTO support_call_events(id,call_id,actor_id,event_type,details_json) VALUES(?,?,?,?,?)",id(),call.id,uid,b.type,JSON.stringify(b.data)).run();
       return json({ok:true},201);
     }

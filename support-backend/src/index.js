@@ -61,6 +61,51 @@ async function handle(req,env) {
     await db.batch([sql("INSERT INTO support_access VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled",b.userId,Number(b.enabled)),audit("support.access","admin",b.userId,{enabled:b.enabled})]);
     return json({enabled:b.enabled});
   }
+
+  // KPM Care: Partner recording permissions.
+  if(path==="/api/support/recording-permission" && method==="GET"){
+    const permission=user.role==="partner"
+      ? await sql("SELECT enabled FROM support_recording_access WHERE user_id=?",uid).first()
+      : null;
+
+    return json({
+      enabled:admin || permission?.enabled===1,
+      canManage:root
+    });
+  }
+
+  if(path==="/api/support/recording-access"){
+    if(!root)return denied();
+
+    if(method==="GET"){
+      const rows=await sql(
+        "SELECT u.id,u.display_name,COALESCE(a.enabled,0) enabled FROM support_users u LEFT JOIN support_recording_access a ON u.id=a.user_id WHERE u.portal_role='partner' ORDER BY u.display_name"
+      ).all();
+
+      return json({users:rows.results});
+    }
+
+    if(method==="PATCH"){
+      if(typeof b.enabled!=="boolean" ||
+         typeof b.userId!=="string" ||
+         !await sql("SELECT 1 FROM support_users WHERE id=? AND portal_role='partner'",b.userId).first()){
+        return fail(400,"Invalid partner");
+      }
+
+      await db.batch([
+        sql(
+          "INSERT INTO support_recording_access(user_id,enabled,updated_by) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP",
+          b.userId,Number(b.enabled),uid
+        ),
+        audit("recording.access","partner",b.userId,{enabled:b.enabled})
+      ]);
+
+      return json({enabled:b.enabled});
+    }
+
+    return fail(405,"Method unavailable");
+  }
+
   const base="/api/support/conversations";
   if(path===base && method==="POST"){
     if(admin) return denied();

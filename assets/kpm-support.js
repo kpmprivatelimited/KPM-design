@@ -724,6 +724,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     });
     const record=button('Record',()=>consentRecording(true));
     const allowRecording=button('Allow recording',()=>consentRecording(true));
+    const declineRecording=button('Decline recording',()=>consentRecording(false));
     const startRecording=button('Start recording',()=>recording('start'));
     const stop=button('Stop recording',()=>recording('stop'));
     async function consentRecording(consent){
@@ -1007,6 +1008,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       record.textContent='Record';
       allowRecording.hidden=!live||r!=='consent_pending'||c.recordingConsentGiven===true;
       allowRecording.disabled=!!c.pendingAction;
+      declineRecording.hidden=!live||r!=='consent_pending'||c.recordingConsentGiven===true;
+      declineRecording.disabled=!!c.pendingAction;
       startRecording.hidden=!c.recordingPermission||!live||r!=='consented'||!window.MediaRecorder;
       startRecording.disabled=!!c.pendingAction;
       stop.hidden=c.recordingOwner!==user.id||!live||!(pending||running);
@@ -1075,7 +1078,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     const accept=button('Answer',()=>{sound().catch(()=>{});return connect(false)});
     const hangup=button('End call',()=>finish(accept.hidden?'ended':'declined'));
-    actions.append(accept,mute,speaker,record,allowRecording,startRecording,stop,hold,hangup);
+    actions.append(accept,mute,speaker,record,allowRecording,declineRecording,startRecording,stop,hold,hangup);
     function controls(){
 
       callButton.hidden=!!call;

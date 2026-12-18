@@ -982,7 +982,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       speaker.hidden=!live;
       const r=c.stopped?'stopped':c.recording||'not_requested';
       const pending=r==='notifying',running=r==='recording';
-      record.hidden=!staff||!c.recordingPermission||!live||r!=='not_requested'||!window.MediaRecorder;
+      record.hidden=!staff||!c.recordingPermission||!live||!['not_requested','consent_pending','consented'].includes(r)||!window.MediaRecorder;
       record.disabled=!!c.pendingAction;
       stop.hidden=c.recordingOwner!==user.id||!live||!(pending||running);
       stop.disabled=!!c.pendingAction;

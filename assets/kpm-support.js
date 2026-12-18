@@ -623,7 +623,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
 
       const play=document.createElement('button');
       play.type='button';
-      play.textContent='Load recording';
+      play.textContent='Play recording';
       container.append(play);
 
       play.onclick=async()=>{
@@ -631,7 +631,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         play.textContent='Loading recording...';
 
         try{
-          const {blob,name}=await loadSavedRecording(cid,id);
+          const {blob}=await loadSavedRecording(cid,id);
           const url=URL.createObjectURL(blob);
 
           const player=document.createElement('audio');
@@ -639,13 +639,14 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           player.src=url;
           player.style.width='100%';
 
-          const link=document.createElement('a');
-          link.href=url;
-          link.download=name;
-          link.textContent='Download recording';
-          link.style.display='block';
-
-          container.append(player,link);
+          player.setAttribute('controlsList','nodownload');
+          player.setAttribute('aria-label','Call recording playback');
+          const speed=document.createElement('select');
+          speed.setAttribute('aria-label','Playback speed');
+          for(const rate of [0.75,1,1.25,1.5,2])speed.append(new Option(rate+'×',String(rate),false,rate===1));
+          speed.onchange=()=>{player.playbackRate=Number(speed.value)};
+          container.append(player,speed);
+          player.play().catch(()=>{});
           play.remove();
 
           state.controller.signal.addEventListener(

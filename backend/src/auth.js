@@ -1,3 +1,5 @@
+import { handleAccount, purgeAccounts } from "./account-auth/account-auth.js";
+import { recordLogin,isLoginBlocked } from "./account-auth/login-monitor.js";
 const encoder = new TextEncoder();
 const OTP_LIFETIME = 300, SESSION_LIFETIME = 12 * 3600, RATE_WINDOW = 900;
 const OPTIONAL_LOCAL_PASSWORD_MARKER = "otp-only:no-local-password";
@@ -45,7 +47,7 @@ function otp() {
  return String(buf[0]%1000000).padStart(6,"0");
 }
 async function body(request) {
- if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json") || !request.body) return null;
+ if (!request.headers.get("content-type")?.split(";")[0].trim().toLowerCase().match(/^application\/json$/) || !request.body) return null;
  const reader=request.body.getReader(), decoder=new TextDecoder();
  let size=0,text="";
  try {
@@ -66,21 +68,78 @@ function bearer(request) {
  const m=/^Bearer ([0-9a-f]{64})$/.exec(h);
  return m?m[1]:null;
 }
+// Keep provider response content out of logs and client responses. Only fixed
+// diagnostic categories and HTTP status are retained for operator troubleshooting.
+function deliveryCategory(status, message = "") {
+ if (/ip address|unauthori[sz]ed ip|whitelist|allowlist/.test(message)) return "ip_restricted";
+ if (/key not found|invalid api key|invalid key|key is invalid/.test(message)) return "invalid_key";
+ if (/access denied for resource|permission|scope|forbidden/.test(message)) return "permission_denied";
+ if (/suspend|not activated|not enabled|disabled|blocked/.test(message)) return "service_restricted";
+ if (/sender|domain/.test(message)) return "sender_rejected";
+ if (/credit|quota|limit/.test(message) || status === 429) return "quota_or_rate";
+ if (status === 401 || status === 403) return "authorization_rejected";
+ if (status >= 300 && status < 400) return "redirect_rejected";
+ if (status === 400) return "invalid_request";
+ if (status >= 500) return "provider_error";
+ return "provider_rejected";
+}
+const BREVO_EMAIL_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+const BREVO_EMAIL_CANONICAL = BREVO_EMAIL_ENDPOINT + "/";
+const isRedirect = status => [301,302,303,307,308].includes(status);
+function brevoRedirect(status, location) {
+ if (!location) return {category:"redirect_missing_location"};
+ let target;
+ try { target = new URL(location, BREVO_EMAIL_ENDPOINT); } catch { return {category:"redirect_invalid_location"}; }
+ // Never forward API credentials or an OTP to another origin, a URL containing
+ // credentials, or a different provider endpoint. Only one method-preserving
+ // canonical trailing-slash redirect on the exact Brevo origin is permitted.
+ if (target.origin !== new URL(BREVO_EMAIL_ENDPOINT).origin || target.username || target.password) return {category:"redirect_external_blocked"};
+ if (target.href !== BREVO_EMAIL_CANONICAL) return {category:"redirect_unexpected_path"};
+ if (![307,308].includes(status)) return {category:"redirect_method_change"};
+ return {category:"redirect_canonical",target:BREVO_EMAIL_CANONICAL};
+}
 async function deliver(cfg,channel,destination,code) {
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
  try {
   if(cfg.provider==="brevo"){
-   const reply=await fetch("https://api.brevo.com/v3/smtp/email",{method:"POST",redirect:"error",signal:ctrl.signal,
+   const options={method:"POST",redirect:"manual",signal:ctrl.signal,
     headers:{"content-type":"application/json","accept":"application/json","api-key":cfg.apiKey},
     body:JSON.stringify({sender:{name:"KPM Private Limited",email:cfg.from},to:[{email:destination}],
-     subject:"Your KPM verification code",textContent:"Your KPM sign-in code is "+code+". It expires in 5 minutes. Never share this code. If you did not request it, ignore this email."})});
-   return reply.status===201;
+     subject:"Your KPM verification code",textContent:"Your KPM sign-in code is "+code+". It expires in 5 minutes. Never share this code. If you did not request it, ignore this email."})};
+   let reply=await fetch(BREVO_EMAIL_ENDPOINT,options);
+   if(isRedirect(reply.status)){
+    const redirect=brevoRedirect(reply.status,reply.headers.get("location"));
+    if(!redirect.target) return {ok:false,status:reply.status,category:redirect.category};
+    reply=await fetch(redirect.target,options);
+    if(isRedirect(reply.status)) return {ok:false,status:reply.status,category:"redirect_chain_blocked"};
+   }
+   if(reply.status===201) return {ok:true,status:201,category:"accepted"};
+   // Bound provider error parsing; never store the provider's raw body or headers.
+   const error=await body(reply);
+   return {ok:false,status:reply.status,category:deliveryCategory(reply.status,typeof error?.message==="string"?error.message.toLowerCase():"")};
   }
   const reply=await fetch(cfg.url,{method:"POST",redirect:"error",signal:ctrl.signal,
    headers:{"content-type":"application/json","authorization":"Bearer "+cfg.deliveryToken},
    body:JSON.stringify({channel,destination,code,expiresInSeconds:OTP_LIFETIME})});
-  return reply.ok;
- } catch{return false;} finally {clearTimeout(timer);}
+  return {ok:reply.ok,status:reply.status,category:reply.ok?"accepted":deliveryCategory(reply.status)};
+ } catch(error){
+  const m=String(error?.message||"").toLowerCase();
+  const category=error?.name==="AbortError"?"timeout":
+   /header|invalid value|invalid character/.test(m)?"invalid_header":
+   /dns|resolve/.test(m)?"dns_error":
+   /tls|ssl|certificate/.test(m)?"tls_error":
+   /redirect/.test(m)?"redirect_error":
+   /forbidden|denied|blocked|not allowed/.test(m)?"network_policy_error":
+   /connect|network|fetch/.test(m)?"connection_error":"delivery_exception";
+  return {ok:false,status:0,category};
+ } finally {clearTimeout(timer);}
+}
+async function recordDeliveryFailure(env,cfg,result) {
+ // No recipient, code, challenge ID, key, IP or raw error is recorded.
+ const metadata=JSON.stringify({provider:cfg.provider==="brevo"?"brevo":"custom",httpStatus:result.status,category:result.category});
+ try {await env.DB.prepare("INSERT INTO audit_logs(id,action,entity_type,metadata_json) VALUES(?,'otp_delivery_failure','auth_delivery',?)")
+  .bind(crypto.randomUUID(),metadata).run();}
+ catch {console.warn("otp_delivery_failure",metadata);}
 }
 async function start(request,env,cfg,headers,staff=false) {
  const table=staff?"staff_challenges":"auth_challenges";
@@ -112,8 +171,11 @@ async function start(request,env,cfg,headers,staff=false) {
  }
  const delivered=await deliver(cfg,channel,destination,code);
  const sent=await env.DB.prepare(`UPDATE ${table} SET status=? WHERE id=? AND status='pending' AND expires_at>? RETURNING id`)
-  .bind(delivered?"sent":"failed",id,nowSeconds()).first();
- if(!delivered||!sent)return response({error:"DELIVERY_UNAVAILABLE",message:"Could not send a code. Try again later."},503,headers);
+  .bind(delivered.ok?"sent":"failed",id,nowSeconds()).first();
+ if(!delivered.ok||!sent){
+  await recordDeliveryFailure(env,cfg,delivered.ok?{status:delivered.status,category:"challenge_expired"}:delivered);
+  return response({error:"DELIVERY_UNAVAILABLE",message:"Could not send a code. Try again later."},503,headers);
+ }
  return response({challengeId:id,expiresInSeconds:OTP_LIFETIME},202,headers);
 }
 async function customerByContact(env,channel,destination) {
@@ -127,7 +189,8 @@ async function customerByContact(env,channel,destination) {
  if(!created?.[0]?.success||!created?.[1]?.success)throw new Error("Unable to register.");
  return env.DB.prepare(`SELECT u.id,u.email,u.phone FROM users u WHERE u.${field}=? AND u.status='active'
    AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code='customer')
-   AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code<>'customer')`).bind(destination).first();
+   AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code<>'customer')
+   AND NOT EXISTS(SELECT 1 FROM account_credentials ac WHERE ac.user_id=u.id)`).bind(destination).first();
 }
 async function verify(request,env,cfg,headers) {
  const data=await body(request),id=data?.challengeId,code=data?.code;
@@ -163,14 +226,24 @@ async function logout(request,env,headers){
 }
 export async function handleAuth(request,env,headers) {
  const path=new URL(request.url).pathname;
+ if(path.startsWith("/api/auth/account/"))return handleAccount(request,env,headers,{configuration,body,bearer,deliver,recordDeliveryFailure,openSeed,totp});
  const handlers={"POST /api/auth/otp/request":start,"POST /api/auth/otp/verify":verify,"GET /api/auth/me":me,"POST /api/auth/logout":logout};
  const handler=handlers[request.method+" "+path];
  if(!handler && !path.startsWith("/api/auth/staff/"))return response({error:"NOT_FOUND"},404,headers);
- const cfg=configuration(env);
- if(!cfg)return unavailable(headers);
+ // Revocation and session verification need the database, not OTP delivery
+ // credentials. A provider outage must not prevent signing out.
+ if (!env.DB || env.AUTH_ENABLED !== "true") return unavailable(headers);
  try {
-  if(path.startsWith("/api/auth/staff/"))return await staffAuth(request,env,cfg,headers,path);
-  if(handler===start||handler===verify)return await handler(request,env,cfg,headers);
+  if(handler===me||handler===logout)return await handler(request,env,headers);
+  if(path==="/api/auth/staff/logout"&&request.method==="POST")return await staffAuth(request,env,null,headers,path);
+  const cfg=configuration(env);
+  if(!cfg)return unavailable(headers);
+  if(path.startsWith("/api/auth/staff/")||handler===start||handler===verify){
+   if(await isLoginBlocked(env.DB,request))return response({error:"LOGIN_RESTRICTED"},403,headers);
+   const result=path.startsWith("/api/auth/staff/")?await staffAuth(request,env,cfg,headers,path):await handler(request,env,cfg,headers);
+   await recordLogin(env.DB,request,result,path.startsWith("/api/auth/staff/")?"email + authenticator":"email or phone OTP",true);
+   return result;
+  }
   return await handler(request,env,headers);
  } catch {return response({error:"AUTH_UNAVAILABLE",message:"Authentication is temporarily unavailable."},503,headers);}
 }
@@ -179,18 +252,20 @@ export async function handleAuth(request,env,headers) {
 // for the entire window; do not retain OTP destinations indefinitely.
 export async function purgeExpiredAuth(env) {
  if(!env.DB)return;
+ await purgeAccounts(env);
  const time=nowSeconds();
  await env.DB.batch([
   env.DB.prepare("DELETE FROM auth_challenges WHERE created_at<=?").bind(time-RATE_WINDOW),
   env.DB.prepare("DELETE FROM auth_sessions WHERE expires_at<=? OR (revoked_at IS NOT NULL AND revoked_at<=?)").bind(time,time-86400),
-  env.DB.prepare("DELETE FROM auth_email_quota WHERE created_at<=?").bind(time-86400)
+  env.DB.prepare("DELETE FROM auth_email_quota WHERE created_at<=?").bind(time-86400),
+  env.DB.prepare("DELETE FROM audit_logs WHERE action='otp_delivery_failure' AND created_at<=datetime(?,'unixepoch')").bind(time-7*86400)
  ]);
 }
 
 async function staffUser(env,email) {
  return env.DB.prepare(`SELECT u.id,r.code role,c.seed_cipher,c.invite_hash,c.invite_expires_at,c.last_step
  FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id JOIN staff_credentials c ON c.user_id=u.id
- WHERE u.email=? AND u.status='active' AND r.code IN ('admin','partner')
+ WHERE u.email=? AND NOT EXISTS(SELECT 1 FROM account_credentials ac WHERE ac.user_id=u.id) AND u.status='active' AND r.code IN ('admin','partner')
  AND NOT EXISTS(SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.id=ur2.role_id WHERE ur2.user_id=u.id AND r2.code<>r.code)
  AND (r.code='admin' OR EXISTS(SELECT 1 FROM partner_profiles pp WHERE pp.user_id=u.id AND pp.approval_status='approved'))`).bind(email).first();
 }
@@ -240,3 +315,4 @@ export async function purgeExpiredStaff(env){
  if(!env.DB||env.STAFF_AUTH_ENABLED!=="true")return;
  const time=nowSeconds();await env.DB.batch([env.DB.prepare("DELETE FROM staff_challenges WHERE created_at<=?").bind(time-900),env.DB.prepare("DELETE FROM commerce_staff_sessions WHERE expires_at<=? OR revoked_at IS NOT NULL").bind(time)]);
 }
+

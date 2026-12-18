@@ -223,8 +223,26 @@ async function handle(req,env) {
         return fail(409,"Active call required");
 
       if(b.action==="start"){
-        if(!recordingPermission || recordingOwner ||
-           call.recording_status!=="consented")
+        if(!recordingPermission || recordingOwner)
+          return denied();
+
+        // The authorised staff member's Record action requests consent first.
+        // Their own consent is recorded here; the other participant must
+        // explicitly allow recording before a recording owner is created.
+        if(call.recording_status==="not_requested"){
+          const ownConsent=caller
+            ?"recording_consent_caller"
+            :"recording_consent_callee";
+          const requested=await sql(
+            "UPDATE support_calls SET "+ownConsent+"=1,recording_status='consent_pending' WHERE id=? AND status='accepted' AND recording_status='not_requested'",
+            call.id
+          ).run();
+          if(!requested.meta.changes)
+            return fail(409,"Recording consent request changed");
+          return json({recordingStatus:"consent_pending"});
+        }
+
+        if(call.recording_status!=="consented")
           return denied();
 
         const results=await db.batch([

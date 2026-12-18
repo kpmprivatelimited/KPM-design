@@ -125,10 +125,22 @@ const savedPath="calls/"+savedCall+"/";
 await call("c",savedPath+"status","POST",{status:"accepted"});
 
 
-await call("c",savedPath+"recording","POST",{action:"start"},403);
-await call("c",savedPath+"recording-consent","POST",{consent:true});
-await call("a",savedPath+"recording-consent","POST",{consent:true});
-await call("c",savedPath+"recording","POST",{action:"start"});
+assert.equal(
+  (await call("c",savedPath+"recording","POST",{action:"start"})).recordingStatus,
+  "consent_pending"
+);
+assert.equal(
+  (await call("a",savedPath+"signal")).recording,
+  "consent_pending"
+);
+assert.equal(
+  (await call("a",savedPath+"recording-consent","POST",{consent:true})).recordingStatus,
+  "consented"
+);
+assert.equal(
+  (await call("c",savedPath+"recording","POST",{action:"start"})).recordingStatus,
+  "notifying"
+);
 await call("a",savedPath+"recording","POST",{action:"notified"});
 await call("c",savedPath+"recording","POST",{action:"stop"});
 
@@ -252,9 +264,15 @@ await call("c",rc+"recording","POST",{action:"start"},409);
 await call("a",rc+"status","POST",{status:"accepted"});
 await call("a",rc+"recording","POST",{action:"start"},403);
 
-await call("c",rc+"recording","POST",{action:"start"},403);
-await call("c",rc+"recording-consent","POST",{consent:true});
-await call("a",rc+"recording-consent","POST",{consent:true});
+assert.equal(
+  (await call("c",rc+"recording","POST",{action:"start"})).recordingStatus,
+  "consent_pending"
+);
+assert.equal((await call("a",rc+"signal")).recording,"consent_pending");
+assert.equal(
+  (await call("a",rc+"recording-consent","POST",{consent:true})).recordingStatus,
+  "consented"
+);
 assert.equal((await call("c",rc+"recording","POST",{action:"start"})).recordingStatus,"notifying");
 await call("c",rc+"recording","POST",{action:"notified"},403);
 assert.equal((await call("a",rc+"signal")).recording,"notifying");
@@ -330,21 +348,26 @@ await call("c",partnerCall+"status","POST",{
   status:"accepted"
 });
 
-await call("b",partnerCall+"recording","POST",{
-  action:"start"
-},403);
+assert.equal(
+  (await call("b",partnerCall+"recording","POST",{
+    action:"start"
+  })).recordingStatus,
+  "consent_pending"
+);
 
-await call("b",partnerCall+"recording-consent","POST",{
-  consent:true
-});
+assert.equal(
+  (await call("c",partnerCall+"recording-consent","POST",{
+    consent:true
+  })).recordingStatus,
+  "consented"
+);
 
-await call("c",partnerCall+"recording-consent","POST",{
-  consent:true
-});
-
-await call("b",partnerCall+"recording","POST",{
-  action:"start"
-});
+assert.equal(
+  (await call("b",partnerCall+"recording","POST",{
+    action:"start"
+  })).recordingStatus,
+  "notifying"
+);
 
 await call("c",partnerCall+"recording","POST",{
   action:"notified"

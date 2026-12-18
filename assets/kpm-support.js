@@ -974,7 +974,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       }catch(e){
         if(c!==call)return;
         if(action==='stop')await finish('ended');
-        else if(action==='start')output.textContent='Could not start recording. Check the connection.';
+        else if(action==='start')output.textContent='Could not start recording: '+(e?.message||'Please retry.');
       }finally{
         c.pendingAction=false;
         if(c===call)renderCall();

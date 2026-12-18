@@ -410,8 +410,22 @@ async function handle(req,env) {
       return fail(415,"File type not supported");
 
     const mid=id();
-    const stored=await uploadDriveFile(env,
-      new File([file],name,{type:"application/octet-stream"}));
+    let stored;
+    try{
+      stored=await uploadDriveFile(env,
+        new File([file],name,{type:"application/octet-stream"}));
+    }catch(e){
+      const message=String(e?.message||"");
+      console.error("KPM attachment Drive upload failed",message);
+      const safeMessages=[
+        "Google Drive is not configured",
+        "Google Drive authorization failed",
+        "Google Drive token unavailable",
+        "Google Drive folder is not configured",
+        "Google Drive upload failed"
+      ];
+      return fail(502,safeMessages.includes(message)?message:"Attachment storage failed");
+    }
 
     try{
       await db.batch([
@@ -424,7 +438,8 @@ async function handle(req,env) {
       ]);
     }catch(e){
       await deleteDriveFile(env,stored.id).catch(()=>{});
-      throw e;
+      console.error("KPM attachment database save failed",String(e?.message||e));
+      return fail(503,"Attachment database save failed");
     }
     return json({id:mid},201);
   }

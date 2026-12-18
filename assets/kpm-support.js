@@ -327,7 +327,27 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       actionBar=document.createElement('div');
       actionBar.setAttribute('aria-label','Inbox actions');
       actionBar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;padding:10px;border:1px solid #dfe7dc;border-radius:14px;background:#f8faf6';
-      chatView.append(filterBar,list,actionBar);
+      const inboxSearch=document.createElement('input');
+      inboxSearch.type='search';
+      inboxSearch.placeholder='Search conversations';
+      inboxSearch.setAttribute('aria-label','Search conversations');
+      inboxSearch.style.cssText='width:100%;box-sizing:border-box;padding:12px 15px;margin:8px 0;border:1px solid #dce6df;border-radius:12px;background:#fff;color:#173e2d;font-size:14px';
+
+      function filterInboxSearch(){
+        const query=inboxSearch.value.trim().toLowerCase();
+        for(const item of list.querySelectorAll('[data-conversation-id]')){
+          item.hidden=!item.textContent.toLowerCase().includes(query);
+          item.style.display=item.hidden?'none':'block';
+        }
+      }
+
+      inboxSearch.addEventListener('input',filterInboxSearch);
+
+      const searchObserver=new MutationObserver(filterInboxSearch);
+      searchObserver.observe(list,{childList:true});
+      state.controller.signal.addEventListener('abort',()=>searchObserver.disconnect(),{once:true});
+
+      chatView.append(inboxSearch,filterBar,list,actionBar);
       callRows=document.createElement('div');callRows.style.cssText='display:grid;gap:8px;max-height:420px;overflow:auto';
       const callRefresh=document.createElement('button');callRefresh.type='button';callRefresh.textContent='Refresh calls';callRefresh.style.cssText='margin:0 0 10px;padding:8px 13px;border:1px solid #d8e2d7;border-radius:9px;background:#fff;color:#17452f;cursor:pointer';
       callRefresh.addEventListener('click',()=>loadCallInbox().catch(report));
@@ -343,12 +363,69 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         inboxHost.append(pageTabs,chatView,callView);
         // Authentication can initialize support before the panel is opened.
         workspace.insertBefore(inboxHost,panel.parentNode===workspace?panel:null);
+
+        const unifiedLayout=document.createElement('div');
+        unifiedLayout.className='kpm-care-unified-layout';
+        unifiedLayout.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;width:100%;min-width:0';
+
+        workspace.insertBefore(unifiedLayout,inboxHost);
+        unifiedLayout.append(inboxHost,panel);
+
+        inboxHost.style.minWidth='0';
+        panel.style.minWidth='0';
+        panel.style.width='100%';
+
+        list.style.maxHeight='480px';
+        list.style.overflowY='auto';
+
+        state.controller.signal.addEventListener('abort',()=>{
+          if(panel.parentNode===unifiedLayout)workspace.append(panel);
+          unifiedLayout.remove();
+        },{once:true});
       }else{
         panel.insertBefore(pageTabs,box);
         box.append(chatView,callView);
       }
       switchInboxPage('chats');
-    }else box.append(list);
+    }else{
+      const personalTabs=document.createElement('div');
+      personalTabs.style.cssText='display:flex;gap:8px;padding:8px;flex-wrap:wrap';
+
+      chatPageButton=document.createElement('button');
+      chatPageButton.type='button';
+      chatPageButton.textContent='My Chats';
+
+      callPageButton=document.createElement('button');
+      callPageButton.type='button';
+      callPageButton.textContent='My Calls';
+
+      for(const tab of [chatPageButton,callPageButton]){
+        tab.style.cssText='flex:1;padding:9px;border:1px solid #d8e2d7;border-radius:12px;background:#fff;color:#17452f;cursor:pointer';
+      }
+
+      chatView=document.createElement('section');
+      callView=document.createElement('section');
+      callView.hidden=true;
+
+      callRows=document.createElement('div');
+      callRows.style.cssText='display:grid;gap:8px;max-height:260px;overflow:auto';
+
+      const reloadCalls=document.createElement('button');
+      reloadCalls.type='button';
+      reloadCalls.textContent='Refresh calls';
+      reloadCalls.addEventListener('click',()=>loadCallInbox().catch(report));
+
+      chatView.append(list);
+      callView.append(reloadCalls,callRows);
+      personalTabs.append(chatPageButton,callPageButton);
+      box.append(personalTabs,chatView,callView);
+
+      chatPageButton.addEventListener('click',()=>switchInboxPage('chats'));
+      callPageButton.addEventListener('click',()=>switchInboxPage('calls'));
+
+      box.style.maxHeight='340px';
+      switchInboxPage('chats');
+    }
     box.hidden=false;
     if(!staff)customerDetails.style.display='none';
     messages.replaceChildren();
@@ -357,7 +434,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const drafts=new Map();
     let callLoadPromise=null;
     async function loadCallInbox(){
-      if(!staff||!callRows)return;
+      if(!callRows)return;
       if(callLoadPromise)return callLoadPromise;
       callRows.textContent='Loading recent call records…';
       callLoadPromise=(async()=>{

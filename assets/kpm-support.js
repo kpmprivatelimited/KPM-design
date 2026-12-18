@@ -471,7 +471,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       box.append(chatView,callView);
       activeTab.addEventListener('click',()=>switchInboxPage('chats'));
 
-      chatPageButton.addEventListener('click',()=>switchInboxPage('chats'));
+      chatPageButton.addEventListener('click',()=>switchInboxPage('history'));
       callPageButton.addEventListener('click',()=>switchInboxPage('calls'));
 
       box.style.maxHeight='340px';

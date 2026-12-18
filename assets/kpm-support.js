@@ -85,6 +85,27 @@ const css=document.createElement('style');css.textContent=`
 .care-call .care-actions button:last-child{background:#e5484d!important}
 .care-call .sound-key{background:#354c70!important;color:#fff!important}
 
+/* Responsive Care workspace */
+#kpm-support-panel{box-sizing:border-box;overflow:hidden}
+#kpm-support-panel:not(.kpm-staff){width:min(520px,calc(100vw - 32px));height: min(740px,calc(100dvh - 110px))}
+#kpm-support-panel .kpm-top,#kpm-support-panel .kpm-chat-form,#kpm-support-panel .kpm-footnote{flex-shrink:0}
+#kpm-support-panel .kpm-chat-messages{min-height:0;overscroll-behavior:contain;font-size:15px}
+#kpm-support-panel .kpm-bubble{font-size:14px}
+#kpm-support-panel .kpm-chat-form input{font-size:16px}
+#kpm-support-panel .kpm-chat-form button{flex-shrink:0}
+#kpm-support-panel .kpm-personal-nav{display:flex;gap:6px;padding:8px;background:#fff;flex-shrink:0}
+#kpm-support-panel .kpm-personal-nav button{flex:1;min-height:44px;border:1px solid #d8e2d7;border-radius:10px;background:white;color:#17452f;font-weight:600}
+#kpm-support-panel .kpm-personal-nav button[aria-pressed=true]{background:#174b32;color:white}
+#kpm-support-panel.kpm-history-mode .kpm-chat-messages,#kpm-support-panel.kpm-history-mode .kpm-chat-form{display:none}
+#kpm-support-panel.kpm-history-mode .kpm-personal-box{flex:1;min-height:0;max-height:none!important;overflow:auto}
+#kpm-support-panel:not(.kpm-history-mode) .kpm-personal-box{flex-shrink:0;max-height:70px!important}
+@media(max-width:700px),(pointer:coarse) and (max-device-width:700px){
+#kpm-support-panel:not(.kpm-staff){inset:0!important;width:100%!important;height:100dvh!important;max-height:none!important;border-radius:0;z-index:10002}
+#kpm-support-panel .kpm-chat-form{padding:8px 10px max(8px,env(safe-area-inset-bottom))}
+#kpm-support-panel .kpm-top{padding:12px}
+#kpm-support-panel .kpm-status{margin-top:6px}
+#support-workspace .kpm-care-unified-layout{grid-template-columns:minmax(0,1fr)!important}
+}
 `;document.head.appendChild(css);
 const chatSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg>';
 const callSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg>';
@@ -207,6 +228,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     active=null;
     box.hidden=true;
     box.replaceChildren();
+    panel.querySelector('.kpm-personal-nav')?.remove();
+    panel.classList.remove('kpm-history-mode');
+    box.classList.remove('kpm-personal-box');
     messages.replaceChildren(...original);
     input.value='';
     input.disabled=true;
@@ -222,6 +246,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const session=JSON.parse(sessionStorage.getItem('kpm-account-session-'+user.role)||'null');
     if(!session||session.user.id!==user.id||session.expiresAt<=Date.now())return;
     const staff=user.role==='admin';
+    panel.classList.toggle('kpm-staff',staff);
     // The sign-in prompt is only for unauthenticated visitors. Once any portal
     // session is verified, clear it so it cannot remain visible in Admin Care.
     loginLink.remove();
@@ -284,7 +309,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     list.style.cssText='display:grid;gap:8px;max-height:250px;overflow:auto;padding:4px 2px';
     list.value='';
     list.textContent='Loading customer conversations…';
-    list.addEventListener('click',e=>{const item=e.target.closest('[data-conversation-id]');if(!item||list.disabled)return;selectThread(item.dataset.conversationId,!state.cid);refresh().catch(report)});
+    list.addEventListener('click',e=>{const item=e.target.closest('[data-conversation-id]');if(!item||list.disabled)return;selectThread(item.dataset.conversationId,!state.cid);if(!staff)switchInboxPage('chats');refresh().catch(report)});
     let inboxFilter='active',inboxConversations=[],closeChatButton=null,reopenChatButton=null;
     function conversationStatus(c){const values=[c?.ticket_status,c?.status].map(v=>String(v||'').toLowerCase());if(values.includes('closed'))return 'closed';if(values.includes('resolved'))return 'resolved';if(values.includes('pending'))return 'in_progress';return values.find(Boolean)||'open'}
     function updateChatActions(){const selected=inboxConversations.find(c=>c.id===state.cid);const isClosed=['closed','resolved'].includes(conversationStatus(selected));if(closeChatButton)closeChatButton.hidden=!selected||isClosed;if(reopenChatButton)reopenChatButton.hidden=!selected||!isClosed}
@@ -308,6 +333,15 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     function switchInboxPage(page){
       if(!chatView||!callView)return;
       const calls=page==='calls';
+      if(!staff){
+        const history=page==='history';
+        panel.classList.toggle('kpm-history-mode',calls||history);
+        chatView.hidden=!history;callView.hidden=!calls;
+        for(const tab of panel.querySelectorAll('.kpm-personal-nav button'))tab.setAttribute('aria-pressed',String(tab.dataset.page===page));
+        if(calls)loadCallInbox().catch(report);
+        if(!calls&&!history)messages.scrollTop=messages.scrollHeight;
+        return;
+      }
       chatView.hidden=calls;callView.hidden=!calls;
       chatPageButton.style.background=calls?'#fff':'#174b32';
       chatPageButton.style.color=calls?'#17452f':'#fff';
@@ -352,7 +386,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const callRefresh=document.createElement('button');callRefresh.type='button';callRefresh.textContent='Refresh calls';callRefresh.style.cssText='margin:0 0 10px;padding:8px 13px;border:1px solid #d8e2d7;border-radius:9px;background:#fff;color:#17452f;cursor:pointer';
       callRefresh.addEventListener('click',()=>loadCallInbox().catch(report));
       callView.append(callRefresh,callRows);
-      chatPageButton.addEventListener('click',()=>switchInboxPage('chats'));
+      chatPageButton.addEventListener('click',()=>switchInboxPage('history'));
       callPageButton.addEventListener('click',()=>switchInboxPage('calls'));
       // Staff inbox navigation and inbox content belong to the Admin workspace,
       // not inside the customer-facing KPM Care chat panel.
@@ -427,8 +461,15 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
 
       chatView.append(list);
       callView.append(reloadCalls,callRows);
-      personalTabs.append(chatPageButton,callPageButton);
-      box.append(personalTabs,chatView,callView);
+      const activeTab=document.createElement('button');activeTab.type='button';activeTab.textContent='Chat';activeTab.dataset.page='chats';
+      chatPageButton.textContent='History';chatPageButton.dataset.page='history';
+      callPageButton.textContent='Calls';callPageButton.dataset.page='calls';
+      personalTabs.className='kpm-personal-nav';
+      personalTabs.append(activeTab,chatPageButton,callPageButton);
+      panel.insertBefore(personalTabs,messages);
+      box.classList.add('kpm-personal-box');
+      box.append(chatView,callView);
+      activeTab.addEventListener('click',()=>switchInboxPage('chats'));
 
       chatPageButton.addEventListener('click',()=>switchInboxPage('chats'));
       callPageButton.addEventListener('click',()=>switchInboxPage('calls'));

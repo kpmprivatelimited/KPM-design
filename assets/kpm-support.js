@@ -631,7 +631,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         play.textContent='Loading recording...';
 
         try{
-          const {blob}=await loadSavedRecording(cid,id);
+          const {blob,name}=await loadSavedRecording(cid,id);
           const url=URL.createObjectURL(blob);
 
           const player=document.createElement('audio');
@@ -645,7 +645,12 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           speed.setAttribute('aria-label','Playback speed');
           for(const rate of [0.75,1,1.25,1.5,2])speed.append(new Option(rate+'×',String(rate),false,rate===1));
           speed.onchange=()=>{player.playbackRate=Number(speed.value)};
-          container.append(player,speed);
+          const download=document.createElement('a');
+          download.href=url;
+          download.download=name;
+          download.textContent='Download recording';
+          download.style.cssText='display:block;margin:8px 0;color:#174b32;font-weight:600';
+          container.append(player,speed,download);
           player.play().catch(()=>{});
           play.remove();
 

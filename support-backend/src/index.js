@@ -224,16 +224,16 @@ async function handle(req,env) {
 
       if(b.action==="start"){
         if(!recordingPermission || recordingOwner ||
-           !["not_requested","consented"].includes(call.recording_status))
+           call.recording_status!=="consented")
           return denied();
 
         const results=await db.batch([
           sql(
-            "INSERT INTO support_recording_owners(call_id,user_id) SELECT id,? FROM support_calls WHERE id=? AND status='accepted' AND recording_status IN ('not_requested','consented') AND (?=1 OR EXISTS(SELECT 1 FROM support_recording_access WHERE user_id=? AND enabled=1)) ON CONFLICT(call_id) DO NOTHING",
+            "INSERT INTO support_recording_owners(call_id,user_id) SELECT id,? FROM support_calls WHERE id=? AND status='accepted' AND recording_status='consented' AND (?=1 OR EXISTS(SELECT 1 FROM support_recording_access WHERE user_id=? AND enabled=1)) ON CONFLICT(call_id) DO NOTHING",
             uid,call.id,Number(admin),uid
           ),
           sql(
-            "UPDATE support_calls SET recording_status='notifying' WHERE id=? AND status='accepted' AND recording_status IN ('not_requested','consented') AND EXISTS(SELECT 1 FROM support_recording_owners WHERE call_id=? AND user_id=?)",
+            "UPDATE support_calls SET recording_status='notifying' WHERE id=? AND status='accepted' AND recording_status='consented' AND EXISTS(SELECT 1 FROM support_recording_owners WHERE call_id=? AND user_id=?)",
             call.id,call.id,uid
           )
         ]);

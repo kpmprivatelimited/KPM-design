@@ -693,7 +693,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     card.className='care-call';
     card.hidden=true;
     card.setAttribute('aria-label','KPM voice call');
-    card.innerHTML='<small>KPM CARE</small><div class="care-avatar">KPM</div><h2 aria-live="polite"></h2><div class="care-clock"></div><p role="status"></p><div class="care-output" role="status"></div><div class="care-notice">The agent may record this call. A notice will appear when recording starts.</div><div class="care-actions"></div>';
+    card.innerHTML='<small>KPM CARE</small><div class="care-avatar">KPM</div><h2 aria-live="polite"></h2><div class="care-clock"></div><p role="status"></p><div class="care-output" role="status"></div><div class="care-notice" role="status" aria-live="polite"></div><div class="care-actions"></div>';
     document.body.append(card);
     const actions=card.lastChild,info=card.querySelector('p'),heading=card.querySelector('h2');
     const mute=button('Mute',()=>{
@@ -722,39 +722,43 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         speaker.setAttribute('aria-pressed',String(!!audio.sinkId));
       }catch(e){output.textContent=e.name==='AbortError'?'Output unchanged':'Use your device’s audio output menu to select the speaker.'}
     });
-    async function recordingConsent(consent){
+    const record=button('Record',()=>recording('start'));
+    const stop=button('Stop recording',()=>recording('stop'));
+    const hold=button('Hold',async()=>{
       const c=call;
-      if(!c||c.pendingAction)return;
-      c.pendingAction=true;
+      if(!c||!staff||!c.pc||c.pc.connectionState!=='connected'||c.holdPending)return;
+      c.holdPending=true;renderCall();
       try{
-        const data=await api(endpoint()+'recording-consent','POST',{consent});
-        if(call===c){
-          c.recording=data.recordingStatus;
-          if(consent)c.localRecordingConsent=true;
-        }
+        await api(endpoint()+'signal','POST',{type:c.onHold?'resume':'hold',data:{}});
+        if(call===c){c.onHold=!c.onHold;applyHold(c,c.onHold)}
       }catch(e){report(e)}
-      finally{
-        c.pendingAction=false;
-        if(call===c)renderCall();
+      finally{if(call===c){c.holdPending=false;renderCall()}}
+    });
+    function applyHold(c,held){
+      if(!c)return;
+      if(staff){
+        const track=c.stream?.getAudioTracks()[0];
+        if(track)track.enabled=!held;
+      }else{
+        const track=c.stream?.getAudioTracks()[0];
+        if(track)track.enabled=!held;
+        if(held){
+          const announce=()=>{
+            if(call!==c||!c.onHold||!('speechSynthesis' in window))return;
+            window.speechSynthesis.cancel();
+            const utterance=new SpeechSynthesisUtterance('Please be on hold. Our support agent will connect you shortly.');
+            utterance.rate=0.92;utterance.pitch=1;utterance.volume=1;
+            utterance.onend=()=>{if(call===c&&c.onHold)c.holdTimer=setTimeout(announce,900)};
+            utterance.onerror=()=>{if(call===c&&c.onHold)c.holdTimer=setTimeout(announce,1800)};
+            window.speechSynthesis.speak(utterance);
+          };
+          clearTimeout(c.holdTimer);announce();
+        }else{
+          clearTimeout(c.holdTimer);c.holdTimer=null;
+          if('speechSynthesis' in window)window.speechSynthesis.cancel();
+        }
       }
     }
-
-    const record=button('Record',async()=>{
-      if(call?.recording==='consented'){
-        await recording('start');
-      }else{
-        await recordingConsent(true);
-      }
-    });
-
-    const allowRecording=button('Allow recording',()=>recordingConsent(true));
-    const declineRecording=button('Decline recording',()=>recordingConsent(false));
-
-    allowRecording.hidden=true;
-    declineRecording.hidden=true;
-    actions.append(allowRecording,declineRecording);
-
-    const stop=button('Stop recording',()=>recording('stop'));
     function notifyTone(c){
       if(c.notifiedTone||ctx?.state!=='running')return;
       c.notifiedTone=true;
@@ -978,21 +982,18 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       speaker.hidden=!live;
       const r=c.stopped?'stopped':c.recording||'not_requested';
       const pending=r==='notifying',running=r==='recording';
-      record.hidden=!(staff||c.recordingPermission)||!live||!['not_requested','consented'].includes(r)||!window.MediaRecorder;
-      record.textContent=r==='consented'?'Start recording':'Record';
-      allowRecording.hidden=!live||r!=='consent_pending'||!!c.localRecordingConsent;
-      declineRecording.hidden=allowRecording.hidden;
-      allowRecording.disabled=!!c.pendingAction;
-      declineRecording.disabled=!!c.pendingAction;
+      record.hidden=!(staff||c.recordingPermission)||!live||!['not_requested'].includes(r)||!window.MediaRecorder;
+      record.textContent='Record';
       stop.hidden=c.recordingOwner!==user.id||!live||!(pending||running);
       stop.disabled=!!c.pendingAction;
+      hold.hidden=!staff||!live;
+      hold.textContent=c.onHold?'Resume':'Hold';
+      hold.disabled=!!c.holdPending;
       card.classList.toggle('recording',running||pending);
-      info.textContent=r==='consent_pending'?
-        (c.localRecordingConsent?'Waiting for recording permission':'The other participant requests permission to record this call.'):
-        r==='consented'?'Recording permission granted':
-        r==='rejected'?'Recording declined. Voice call continues':
-        pending?(c.recordingOwner===user.id?'Sending recording notice…':'The other participant is starting a recording of both voices.'):
-        running?'● Recording both voices':r==='stopped'?'Recording stopped':
+      info.textContent=c.onHold?'Support agent is on hold':
+        pending?'Recording is starting — this call is being recorded':
+        running?(staff?'● Recording both voices':'● This call is being recorded'):
+        r==='stopped'?'Recording stopped':
         live?'Voice connected':incoming?'Tap Answer to connect':'Waiting for an answer';
       if(pending||running)notifyTone(c);
       if(pending&&c.recordingOwner&&c.recordingOwner!==user.id&&live&&!c.pendingAction&&Date.now()>(c.nextNotice||0)){
@@ -1049,7 +1050,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     const accept=button('Answer',()=>{sound().catch(()=>{});return connect(false)});
     const hangup=button('End call',()=>finish(accept.hidden?'ended':'declined'));
-    actions.append(accept,mute,speaker,...([record,stop]),hangup);
+    actions.append(accept,mute,speaker,record,stop,hold,hangup);
     function controls(){
 
       callButton.hidden=!!call;
@@ -1062,6 +1063,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     function cleanup(){
       const old=call;
       silence(old);
+      if(old){clearTimeout(old.holdTimer);old.holdTimer=null}
+      if('speechSynthesis' in window)window.speechSynthesis.cancel();
       endRecording(old);
       call=null;
       clearInterval(old?.monitor);
@@ -1141,6 +1144,10 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         if(call!==c)return;
         if(['ended','missed','failed','declined','rejected'].includes(result.status)){cleanup();return;}
         c.answered=c.answered||result.status==='accepted';
+        if(typeof result.holdStatus==='string'){
+          const held=result.holdStatus==='hold';
+          if(c.onHold!==held){c.onHold=held;applyHold(c,held)}
+        }
         if(!c.pendingAction&&actionId===c.actionId){
           c.recording=result.recording;
           c.recordingOwner=result.recordingOwner||null;
@@ -1151,7 +1158,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         for(const event of result.events){
           if(call!==c)return;
           const data=JSON.parse(event.details_json);
-          if(event.event_type==='ice')c.pending.push(data);
+          if(event.event_type==='hold'||event.event_type==='resume'){
+            c.onHold=event.event_type==='hold';applyHold(c,c.onHold);
+          }else if(event.event_type==='ice')c.pending.push(data);
           else{
             await c.pc.setRemoteDescription(data);
             if(event.event_type==='offer'){

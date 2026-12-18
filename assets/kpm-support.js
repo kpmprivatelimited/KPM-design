@@ -370,6 +370,12 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
 
         workspace.insertBefore(unifiedLayout,inboxHost);
         unifiedLayout.append(inboxHost,panel);
+        inboxHost.prepend(customerDetails);
+        inboxHost.style.display='flex';
+        inboxHost.style.flexDirection='column';
+        inboxHost.style.gap='12px';
+        customerDetails.style.margin='0';
+        panel.classList.add('open');
 
         inboxHost.style.minWidth='0';
         panel.style.minWidth='0';

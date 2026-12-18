@@ -61,6 +61,55 @@ async function handle(req,env) {
     await db.batch([sql("INSERT INTO support_access VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled",b.userId,Number(b.enabled)),audit("support.access","admin",b.userId,{enabled:b.enabled})]);
     return json({enabled:b.enabled});
   }
+
+  // KPM Care: Partner recording permissions.
+  if(path==="/api/support/recording-permission" && method==="GET"){
+    const permission=user.role==="partner"
+      ? await sql("SELECT enabled FROM support_recording_access WHERE user_id=?",uid).first()
+      : null;
+
+    return json({
+      enabled:admin || permission?.enabled===1,
+      canManage:root
+    });
+  }
+
+  if(path==="/api/support/recording-access"){
+    if(!root)return denied();
+
+    if(method==="GET"){
+      const rows=await sql(
+        "SELECT u.id,u.display_name,COALESCE(a.enabled,0) enabled FROM support_users u LEFT JOIN support_recording_access a ON u.id=a.user_id WHERE u.portal_role='partner' ORDER BY u.display_name"
+      ).all();
+
+      return json({users:rows.results});
+    }
+
+    if(method==="PATCH"){
+      if(typeof b.enabled!=="boolean" ||
+         typeof b.userId!=="string" ||
+         !await sql("SELECT 1 FROM support_users WHERE id=? AND portal_role='partner'",b.userId).first()){
+        return fail(400,"Invalid partner");
+      }
+
+      await db.batch([
+        sql(
+          "INSERT INTO support_recording_access(user_id,enabled,updated_by) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP",
+          b.userId,Number(b.enabled),uid
+        ),
+        sql(
+          "UPDATE support_calls SET recording_status='stopped' WHERE ?=0 AND recording_status IN ('notifying','recording') AND id IN (SELECT call_id FROM support_recording_owners WHERE user_id=?)",
+          Number(b.enabled),b.userId
+        ),
+        audit("recording.access","partner",b.userId,{enabled:b.enabled})
+      ]);
+
+      return json({enabled:b.enabled});
+    }
+
+    return fail(405,"Method unavailable");
+  }
+
   const base="/api/support/conversations";
   if(path===base && method==="POST"){
     if(admin) return denied();
@@ -155,34 +204,100 @@ async function handle(req,env) {
       if(status!=="accepted")await sql("DELETE FROM support_call_events WHERE call_id=?",call.id).run();
       return json({status});
     }
+
+    const recordingPermission = admin || (
+      user.role==="partner" &&
+      !!await sql(
+        "SELECT 1 FROM support_recording_access WHERE user_id=? AND enabled=1",
+        uid
+      ).first()
+    );
+
+    const recordingOwner = await sql(
+      "SELECT user_id FROM support_recording_owners WHERE call_id=?",
+      call.id
+    ).first();
+
     if(callPath[2]==="recording" && method==="POST"){
-      if(call.status!=="accepted")return fail(409,"Active call required");
-      // The remote UI reports notification delivery, never consent.
-      const next=b.action==="start"&&admin&&call.recording_status==="consented"&&call.recording_consent_caller===1&&call.recording_consent_callee===1?"notifying":
-        b.action==="notified"&&!admin&&call.recording_status==="notifying"?"recording":
-        b.action==="stop"&&admin&&["notifying","recording"].includes(call.recording_status)?"stopped":null;
+      if(call.status!=="accepted")
+        return fail(409,"Active call required");
+
+      if(b.action==="start"){
+        if(!recordingPermission ||
+           recordingOwner ||
+           call.recording_status!=="consented" ||
+           call.recording_consent_caller!==1 ||
+           call.recording_consent_callee!==1)
+          return denied();
+
+        const results=await db.batch([
+          sql(
+            "INSERT INTO support_recording_owners(call_id,user_id) SELECT id,? FROM support_calls WHERE id=? AND status='accepted' AND recording_status='consented' AND recording_consent_caller=1 AND recording_consent_callee=1 AND (?=1 OR EXISTS(SELECT 1 FROM support_recording_access WHERE user_id=? AND enabled=1)) ON CONFLICT(call_id) DO NOTHING",
+            uid,call.id,Number(admin),uid
+          ),
+          sql(
+            "UPDATE support_calls SET recording_status='notifying' WHERE id=? AND status='accepted' AND recording_status='consented' AND EXISTS(SELECT 1 FROM support_recording_owners WHERE call_id=? AND user_id=?)",
+            call.id,call.id,uid
+          )
+        ]);
+
+        if(!results[0].meta.changes ||
+           !results[1].meta.changes)
+          return fail(409,"Recording changed");
+
+        return json({recordingStatus:"notifying"});
+      }
+
+      const owner=recordingOwner?.user_id;
+
+      const next=
+        b.action==="notified" &&
+        owner===peer &&
+        call.recording_status==="notifying"
+          ?"recording":
+        b.action==="stop" &&
+        owner===uid &&
+        ["notifying","recording"].includes(
+          call.recording_status
+        )
+          ?"stopped":null;
+
       if(!next)return denied();
-      const update=await sql("UPDATE support_calls SET recording_status=? WHERE id=? AND status='accepted' AND recording_status=?",next,call.id,call.recording_status).run();
-      if(!update.meta.changes)return fail(409,"Recording changed");
+
+      const update=await sql(
+        "UPDATE support_calls SET recording_status=? WHERE id=? AND status='accepted' AND recording_status=?",
+        next,call.id,call.recording_status
+      ).run();
+
+      if(!update.meta.changes)
+        return fail(409,"Recording changed");
+
       return json({recordingStatus:next});
     }
+
     if(callPath[2]==="recording-consent" && method==="POST"){
       if(call.status!=="accepted" || typeof b.consent!=="boolean")return fail(409,"Active call required");
       if(["notifying","recording","stopped"].includes(call.recording_status))return denied();
-      if(!admin && b.consent && call.recording_status!=="consent_pending")return denied();
+      if(!recordingPermission && b.consent && call.recording_status!=="consent_pending")return denied();
       const field=caller?"recording_consent_caller":"recording_consent_callee";
       const other=caller?"recording_consent_callee":"recording_consent_caller";
       const consent=b.consent===true?1:0;
-      await sql("UPDATE support_calls SET "+field+"=?,recording_status=CASE WHEN ?=0 THEN 'rejected' WHEN "+other+"=1 THEN 'consented' ELSE 'consent_pending' END WHERE id=? AND recording_status!='rejected'",consent,consent,call.id).run();
+      await sql("UPDATE support_calls SET "+field+"=?,recording_status=CASE WHEN ?=0 THEN 'rejected' WHEN "+other+"=1 THEN 'consented' ELSE 'consent_pending' END WHERE id=? AND status='accepted' AND recording_status IN ('not_requested','consent_pending','consented')",consent,consent,call.id).run();
       const row=await sql("SELECT recording_status FROM support_calls WHERE id=?",call.id).first();
-      return json({recordingStatus:row.recording_status,recordingAvailable:admin&&row.recording_status==="consented"});
+      return json({recordingStatus:row.recording_status,recordingAvailable:recordingPermission&&row.recording_status==="consented"});
     }
     if(callPath[2]==="signal"){
       if(method==="GET"){
         const cursor=Number(new URL(req.url).searchParams.get("after")||0);
         if(!Number.isSafeInteger(cursor)||cursor<0)return fail(400,"Invalid cursor");
         const events=await sql("SELECT rowid seq,event_type,details_json FROM support_call_events WHERE call_id=? AND actor_id=? AND event_type IN ('offer','answer','ice') AND rowid>? AND created_at>datetime('now','-5 minutes') ORDER BY rowid LIMIT 100",call.id,peer,cursor).all();
-        return json({events:events.results,status:call.status,recording:call.recording_status});
+        return json({
+          events:events.results,
+          status:call.status,
+          recording:call.recording_status,
+          recordingOwner:recordingOwner?.user_id||null,
+          recordingPermission
+        });
       }
       if(method!=="POST" || !["offer","answer","ice"].includes(b.type) || b.type==="offer"&&!caller || b.type==="answer"&&(caller||call.status!=="accepted") || !b.data)return denied();
       await sql("INSERT INTO support_call_events(id,call_id,actor_id,event_type,details_json) VALUES(?,?,?,?,?)",id(),call.id,uid,b.type,JSON.stringify(b.data)).run();
@@ -206,7 +321,16 @@ async function handle(req,env) {
     const params=new URL(req.url).searchParams;
     if(method==="GET"){
       const file=await sql("SELECT id,name,mime,parts,bytes,call_id FROM support_files WHERE id=? AND conversation_id=?",params.get("id"),cid).first();
-      if(!file||file.call_id&&!admin)return denied();
+      if(!file)return denied();
+
+      if(file.call_id&&!admin){
+        if(user.role!=="partner" ||
+           !await sql(
+             "SELECT 1 FROM support_recording_owners o JOIN support_recording_access a ON a.user_id=o.user_id WHERE o.call_id=? AND o.user_id=? AND a.enabled=1",
+             file.call_id,uid
+           ).first())
+          return denied();
+      }
       const index=Number(params.get("part"));
       if(!Number.isInteger(index)||index<0||index>=file.parts)return fail(400,"Invalid part");
       const row=await sql("SELECT data FROM support_file_parts WHERE file_id=? AND part=?",file.id,index).first();
@@ -214,7 +338,22 @@ async function handle(req,env) {
     }
     if(method!=="POST")return denied();
     const callId=params.get("call")||null;
-    if(callId&&(!admin||!await sql("SELECT 1 FROM support_calls WHERE id=? AND conversation_id=? AND (caller_id=? OR callee_id=?) AND recording_status IN ('recording','stopped')",callId,cid,uid,uid).first()))return denied();
+    if(callId){
+      const allowed=await sql(
+        "SELECT 1 FROM support_calls k JOIN support_recording_owners o ON o.call_id=k.id WHERE k.id=? AND k.conversation_id=? AND o.user_id=? AND (k.caller_id=? OR k.callee_id=?) AND k.recording_status IN ('recording','stopped')",
+        callId,cid,uid,uid,uid
+      ).first();
+
+      const permitted=admin || (
+        user.role==="partner" &&
+        !!await sql(
+          "SELECT 1 FROM support_recording_access WHERE user_id=? AND enabled=1",
+          uid
+        ).first()
+      );
+
+      if(!allowed||!permitted)return denied();
+    }
     const mime=req.headers.get("content-type")?.split(";")[0];
     const kinds=callId?{"audio/webm":"webm","audio/mp4":"m4a","audio/ogg":"ogg"}:{"image/png":"png","image/jpeg":"jpg","image/webp":"webp","application/pdf":"pdf","text/plain":"txt"};
     if(!Object.hasOwn(kinds,mime))return fail(415,"Unsupported file type");
@@ -242,7 +381,7 @@ async function handle(req,env) {
   }
   if(action==="history" && method==="GET"){
     await sql("UPDATE support_calls SET status=CASE WHEN status='ringing' THEN 'missed' ELSE 'ended' END,ended_at=CURRENT_TIMESTAMP WHERE conversation_id=? AND ((status='ringing' AND started_at<=datetime('now','-1 minute')) OR (status='accepted' AND started_at<datetime('now','-2 hours')))",cid).run();
-    const rows=await sql("SELECT k.id,k.caller_id=? outgoing,k.caller_id=c.created_by customer_started,k.status,k.started_at,k.ended_at,CASE WHEN ?=1 THEN f.id END recording_id FROM support_calls k JOIN support_conversations c ON c.id=k.conversation_id LEFT JOIN support_files f ON f.call_id=k.id WHERE k.conversation_id=? ORDER BY k.rowid DESC LIMIT 100 OFFSET ?",uid,Number(admin),cid,pageOffset).all();
+    const rows=await sql("SELECT k.id,k.caller_id=? outgoing,k.caller_id=c.created_by customer_started,k.status,k.started_at,k.ended_at,CASE WHEN ?=1 OR EXISTS(SELECT 1 FROM support_recording_owners o JOIN support_recording_access a ON a.user_id=o.user_id WHERE o.call_id=k.id AND o.user_id=? AND a.enabled=1) THEN f.id END recording_id FROM support_calls k JOIN support_conversations c ON c.id=k.conversation_id LEFT JOIN support_files f ON f.call_id=k.id WHERE k.conversation_id=? ORDER BY k.rowid DESC LIMIT 100 OFFSET ?",uid,Number(admin),uid,cid,pageOffset).all();
     return json({calls:rows.results});
   }
   if(action==="attachments" && method==="POST"){

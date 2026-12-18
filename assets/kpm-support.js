@@ -71,6 +71,20 @@ const css=document.createElement('style');css.textContent=`
 .care-call:not(.ringing) .care-actions button:last-child{width:76%;margin-top:8px!important}
 @media(max-width:480px){.care-call{width:100vw;height:100dvh;max-height:100dvh;border-radius:0}}
 @media(max-height:540px){.care-call{justify-content:flex-start}.care-call .care-avatar{display:none}}
+/* KPM Care professional gradient call theme */
+.care-call,.care-call[data-direction=outgoing]{background:radial-gradient(ellipse at 50% 12%,#344e85 0%,#142039 62%,#101a30 100%);color:#fff;border:1px solid #526b9a;box-shadow:0 0 0 120vmax #101827b8,0 24px 65px #080f2580}
+.care-call small{color:#b6c8ed;border-color:#526b9a}
+.care-call h2{color:#fff;font:600 28px system-ui}
+.care-call .care-avatar,.care-call[data-direction=outgoing] .care-avatar{background:linear-gradient(145deg,#5579bb,#263c69);color:#e0eaff;border:2px solid #6486c3;box-shadow:0 0 0 12px #344e8580,0 0 0 24px #344e8540;margin:32px 0}
+.care-call p,.care-call .care-output,.care-call .care-notice,.care-call .care-clock{color:#b6c8ed}
+.care-call.recording p{color:#ff9393}
+.care-call .care-actions{background:#243653;border-radius:22px;padding:16px;box-sizing:border-box}
+.care-call .care-actions button{background:#354c70!important;color:#fff!important;box-shadow:none}
+.care-call .care-actions button[aria-pressed=true]{background:#5274ad!important}
+.care-call .care-actions button:first-child{background:#20ad68!important}
+.care-call .care-actions button:last-child{background:#e5484d!important}
+.care-call .sound-key{background:#354c70!important;color:#fff!important}
+
 `;document.head.appendChild(css);
 const chatSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg>';
 const callSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg>';
@@ -313,7 +327,27 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       actionBar=document.createElement('div');
       actionBar.setAttribute('aria-label','Inbox actions');
       actionBar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;padding:10px;border:1px solid #dfe7dc;border-radius:14px;background:#f8faf6';
-      chatView.append(filterBar,list,actionBar);
+      const inboxSearch=document.createElement('input');
+      inboxSearch.type='search';
+      inboxSearch.placeholder='Search conversations';
+      inboxSearch.setAttribute('aria-label','Search conversations');
+      inboxSearch.style.cssText='width:100%;box-sizing:border-box;padding:12px 15px;margin:8px 0;border:1px solid #dce6df;border-radius:12px;background:#fff;color:#173e2d;font-size:14px';
+
+      function filterInboxSearch(){
+        const query=inboxSearch.value.trim().toLowerCase();
+        for(const item of list.querySelectorAll('[data-conversation-id]')){
+          item.hidden=!item.textContent.toLowerCase().includes(query);
+          item.style.display=item.hidden?'none':'block';
+        }
+      }
+
+      inboxSearch.addEventListener('input',filterInboxSearch);
+
+      const searchObserver=new MutationObserver(filterInboxSearch);
+      searchObserver.observe(list,{childList:true});
+      state.controller.signal.addEventListener('abort',()=>searchObserver.disconnect(),{once:true});
+
+      chatView.append(inboxSearch,filterBar,list,actionBar);
       callRows=document.createElement('div');callRows.style.cssText='display:grid;gap:8px;max-height:420px;overflow:auto';
       const callRefresh=document.createElement('button');callRefresh.type='button';callRefresh.textContent='Refresh calls';callRefresh.style.cssText='margin:0 0 10px;padding:8px 13px;border:1px solid #d8e2d7;border-radius:9px;background:#fff;color:#17452f;cursor:pointer';
       callRefresh.addEventListener('click',()=>loadCallInbox().catch(report));
@@ -329,12 +363,69 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         inboxHost.append(pageTabs,chatView,callView);
         // Authentication can initialize support before the panel is opened.
         workspace.insertBefore(inboxHost,panel.parentNode===workspace?panel:null);
+
+        const unifiedLayout=document.createElement('div');
+        unifiedLayout.className='kpm-care-unified-layout';
+        unifiedLayout.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;width:100%;min-width:0';
+
+        workspace.insertBefore(unifiedLayout,inboxHost);
+        unifiedLayout.append(inboxHost,panel);
+
+        inboxHost.style.minWidth='0';
+        panel.style.minWidth='0';
+        panel.style.width='100%';
+
+        list.style.maxHeight='480px';
+        list.style.overflowY='auto';
+
+        state.controller.signal.addEventListener('abort',()=>{
+          if(panel.parentNode===unifiedLayout)workspace.append(panel);
+          unifiedLayout.remove();
+        },{once:true});
       }else{
         panel.insertBefore(pageTabs,box);
         box.append(chatView,callView);
       }
       switchInboxPage('chats');
-    }else box.append(list);
+    }else{
+      const personalTabs=document.createElement('div');
+      personalTabs.style.cssText='display:flex;gap:8px;padding:8px;flex-wrap:wrap';
+
+      chatPageButton=document.createElement('button');
+      chatPageButton.type='button';
+      chatPageButton.textContent='My Chats';
+
+      callPageButton=document.createElement('button');
+      callPageButton.type='button';
+      callPageButton.textContent='My Calls';
+
+      for(const tab of [chatPageButton,callPageButton]){
+        tab.style.cssText='flex:1;padding:9px;border:1px solid #d8e2d7;border-radius:12px;background:#fff;color:#17452f;cursor:pointer';
+      }
+
+      chatView=document.createElement('section');
+      callView=document.createElement('section');
+      callView.hidden=true;
+
+      callRows=document.createElement('div');
+      callRows.style.cssText='display:grid;gap:8px;max-height:260px;overflow:auto';
+
+      const reloadCalls=document.createElement('button');
+      reloadCalls.type='button';
+      reloadCalls.textContent='Refresh calls';
+      reloadCalls.addEventListener('click',()=>loadCallInbox().catch(report));
+
+      chatView.append(list);
+      callView.append(reloadCalls,callRows);
+      personalTabs.append(chatPageButton,callPageButton);
+      box.append(personalTabs,chatView,callView);
+
+      chatPageButton.addEventListener('click',()=>switchInboxPage('chats'));
+      callPageButton.addEventListener('click',()=>switchInboxPage('calls'));
+
+      box.style.maxHeight='340px';
+      switchInboxPage('chats');
+    }
     box.hidden=false;
     if(!staff)customerDetails.style.display='none';
     messages.replaceChildren();
@@ -343,7 +434,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const drafts=new Map();
     let callLoadPromise=null;
     async function loadCallInbox(){
-      if(!staff||!callRows)return;
+      if(!callRows)return;
       if(callLoadPromise)return callLoadPromise;
       callRows.textContent='Loading recent call records…';
       callLoadPromise=(async()=>{
@@ -477,7 +568,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
 
     function recordingControls(container,cid,id){
-      if(!staff||!id)return;
+      if(!id || (!staff && user.role!=='partner'))return;
 
       const play=document.createElement('button');
       play.type='button';
@@ -580,7 +671,10 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       c.pendingAction=true;
       try{
         const data=await api(endpoint()+'recording-consent','POST',{consent});
-        if(call===c)c.recording=data.recordingStatus;
+        if(call===c){
+          c.recording=data.recordingStatus;
+          if(consent)c.localRecordingConsent=true;
+        }
       }catch(e){report(e)}
       finally{
         c.pendingAction=false;
@@ -701,23 +795,38 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const mix=c.mix=ctx.createMediaStreamDestination();
       c.sources=[c.stream,audio.srcObject].map(stream=>ctx.createMediaStreamSource(stream));
       c.sources.forEach(x=>x.connect(mix));
-      const recordingCid=state.cid;
+      const recordingCid=c.conversation_id;
       const rec=c.recorder=new MediaRecorder(mix.stream),parts=[];
       rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
       rec.onstop=async()=>{
-        if(!current()||!parts.length)return;
+        if(!current()||!parts.length||c.revoked)return;
+        if(user.role==='partner'){
+          try{
+            const permission=await api('recording-permission');
+            if(!permission.enabled||c.revoked)return;
+          }catch(e){
+            console.error('Recording permission verification failed',e);
+            return;
+          }
+        }
+        if(!current()||c.revoked)return;
         const link=document.createElement('a');
         const blob=new Blob(parts,{type:rec.mimeType});
         link.href=URL.createObjectURL(blob);
         link.download='KPM-'+c.id+(rec.mimeType.includes('mp4')?'.m4a':'.webm');
         link.textContent='Download recording · '+new Date().toLocaleTimeString();
         link.style.display='block';
-        downloads.prepend(link);
+        if(user.role!=='partner'){
+          downloads.prepend(link);
+        }else{
+          URL.revokeObjectURL(link.href);
+          link.removeAttribute('href');
+        }
         downloads.scrollIntoView({block:'nearest'});
         show(true);
 
         try{
-          if(!recordingCid||!staff)return;
+          if(!recordingCid||c.recordingOwner!==user.id)return;
 
           if(blob.size>32*1024*1024)
             throw Error('Recording exceeds 32 MB');
@@ -744,8 +853,16 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
             throw Error('Recording upload failed: '+response.status);
 
           link.textContent='Recording saved online - Download';
+          if(user.role==='partner'&&!c.revoked){
+            output.textContent='Recording saved. Open My Calls to access it.';
+          }
         }catch(e){
-          link.textContent='Online save failed - Download local recording';
+          if(user.role==='partner'){
+            URL.revokeObjectURL(link.href);
+            link.remove();
+          }else{
+            link.textContent='Online save failed - Download local recording';
+          }
           console.error(e);
         }
       };
@@ -767,7 +884,10 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const data=await api(endpoint()+'recording','POST',{action});
         if(c!==call)return;
         c.recording=data.recordingStatus;
-        if(action==='start')c.notifyTime=Date.now();
+        if(action==='start'){
+          c.recordingOwner=user.id;
+          c.notifyTime=Date.now();
+        }
       }catch(e){
         if(c!==call)return;
         if(action==='stop')await finish('ended');
@@ -801,32 +921,42 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       speaker.hidden=!live;
       const r=c.stopped?'stopped':c.recording||'not_requested';
       const pending=r==='notifying',running=r==='recording';
-      record.hidden=!staff||!live||!['not_requested','consented'].includes(r)||!window.MediaRecorder;
+      record.hidden=!(staff||c.recordingPermission)||!live||!['not_requested','consented'].includes(r)||!window.MediaRecorder;
       record.textContent=r==='consented'?'Start recording':'Record';
-      allowRecording.hidden=!!staff||!live||r!=='consent_pending';
+      allowRecording.hidden=!live||r!=='consent_pending'||!!c.localRecordingConsent;
       declineRecording.hidden=allowRecording.hidden;
       allowRecording.disabled=!!c.pendingAction;
       declineRecording.disabled=!!c.pendingAction;
-      stop.hidden=!staff||!live||!(pending||running);
+      stop.hidden=c.recordingOwner!==user.id||!live||!(pending||running);
       stop.disabled=!!c.pendingAction;
       card.classList.toggle('recording',running||pending);
       info.textContent=r==='consent_pending'?
-        (staff?'Waiting for recording permission':'KPM Care requests permission to record this call.'):
+        (c.localRecordingConsent?'Waiting for recording permission':'The other participant requests permission to record this call.'):
         r==='consented'?'Recording permission granted':
         r==='rejected'?'Recording declined. Voice call continues':
-        pending?(staff?'Sending recording notice…':'The agent is starting a recording of both voices.'):
-        running?'● Recording both voices on the agent’s device':r==='stopped'?'Recording stopped':
+        pending?(c.recordingOwner===user.id?'Sending recording notice…':'The other participant is starting a recording of both voices.'):
+        running?'● Recording both voices':r==='stopped'?'Recording stopped':
         live?'Voice connected':incoming?'Tap Answer to connect':'Waiting for an answer';
       if(pending||running)notifyTone(c);
-      if(pending&&!staff&&live&&!c.pendingAction&&Date.now()>(c.nextNotice||0)){
+      if(pending&&c.recordingOwner&&c.recordingOwner!==user.id&&live&&!c.pendingAction&&Date.now()>(c.nextNotice||0)){
         c.nextNotice=Date.now()+2500;
         requestAnimationFrame(()=>{if(call===c&&c.recording==='notifying'&&!c.stopped)recording('notified')});
       }
-      if(pending&&staff&&Date.now()-c.notifyTime>15000&&!c.pendingAction){
+      if(pending&&c.recordingOwner===user.id&&Date.now()-c.notifyTime>15000&&!c.pendingAction){
         output.textContent='Recording unavailable. Both participants need the latest portal.';
         recording('stop');
       }
-      if(live&&staff&&running&&!c.stopped){
+      if(user.role==='partner' &&
+         c.recordingOwner===user.id &&
+         c.recordingPermission===false){
+        c.revoked=true;
+        c.stopped=true;
+        output.textContent='Recording permission revoked by Super Admin.';
+        endRecording(c);
+        stop.hidden=true;
+      }
+
+      if(live&&c.recordingOwner===user.id&&running&&!c.stopped){
         try{capture(c);if(!c.recorder)info.textContent='Waiting for audio…'}
         catch{output.textContent='Recording unavailable';recording('stop')}
       }else if(r==='stopped')endRecording(c);
@@ -857,12 +987,12 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       let result;
       try{result=await api('calls','POST',{conversationId:cid,type:'voice'})}
       finally{state.dialing=false;list.disabled=false}
-      call={id:result.id,caller_id:user.id};
+      call={id:result.id,caller_id:user.id,conversation_id:cid};
       controls();await connect(true);
     }
     const accept=button('Answer',()=>{sound().catch(()=>{});return connect(false)});
     const hangup=button('End call',()=>finish(accept.hidden?'ended':'declined'));
-    actions.append(accept,mute,speaker,...(staff?[record,stop]:[]),hangup);
+    actions.append(accept,mute,speaker,...([record,stop]),hangup);
     function controls(){
 
       callButton.hidden=!!call;
@@ -953,7 +1083,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const result=await api(path+'signal?after='+(c.seq||0));
         if(call!==c)return;
         c.answered=c.answered||result.status==='accepted';
-        if(!c.pendingAction&&actionId===c.actionId)c.recording=result.recording;
+        if(!c.pendingAction&&actionId===c.actionId){
+          c.recording=result.recording;
+          c.recordingOwner=result.recordingOwner||null;
+          c.recordingPermission=result.recordingPermission===true;
+        }
         renderCall();
         if(!c.ready)return;
         for(const event of result.events){
@@ -1172,6 +1306,66 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       reopenChatButton=button('Reopen chat',async()=>{if(state.cid){await api(thread()+'reopen','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
       button('Create ticket',async()=>{if(state.cid)note.textContent='Ticket '+(await api(thread()+'ticket','POST',{})).ticket.id});
       if(user.superAdmin===true){
+        const partnerGrants=document.createElement('div');
+
+        button('Partner recording permissions',async()=>{
+          if(partnerGrants.childElementCount){
+            partnerGrants.replaceChildren();
+            return;
+          }
+
+          partnerGrants.replaceChildren();
+
+          try{
+            const {users}=await api('recording-access');
+
+            const heading=document.createElement('strong');
+            heading.textContent='Partner recording access';
+            partnerGrants.append(heading);
+
+            for(const u of users||[]){
+              const row=document.createElement('div');
+              const name=document.createElement('span');
+              const toggle=document.createElement('button');
+
+              name.textContent=u.display_name+' ';
+              toggle.type='button';
+
+              function label(){
+                toggle.textContent=u.enabled?'ON':'OFF';
+                toggle.style.background=u.enabled?'#15803d':'#64748b';
+                toggle.style.color='#fff';
+                toggle.setAttribute('aria-pressed',String(!!u.enabled));
+              }
+
+              toggle.onclick=async()=>{
+                toggle.disabled=true;
+                try{
+                  const result=await api('recording-access','PATCH',{
+                    userId:u.id,
+                    enabled:!u.enabled
+                  });
+                  u.enabled=result.enabled;
+                  label();
+                }catch(e){report(e)}
+                finally{toggle.disabled=false}
+              };
+
+              label();
+              row.append(name,toggle);
+              partnerGrants.append(row);
+            }
+
+            if(!users?.length){
+              const empty=document.createElement('p');
+              empty.textContent='No Partners have signed into support yet.';
+              partnerGrants.append(empty);
+            }
+
+            actionBar?.append(partnerGrants);
+          }catch(e){report(e)}
+        });
+
         const grants=document.createElement('div');
         button('Admin permissions',async()=>{
           if(grants.childElementCount){grants.replaceChildren();return}

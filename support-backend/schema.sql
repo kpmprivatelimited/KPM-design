@@ -34,3 +34,19 @@ CREATE TABLE IF NOT EXISTS support_file_parts(
   data TEXT NOT NULL,
   PRIMARY KEY(file_id,part)
 );
+
+CREATE TABLE IF NOT EXISTS support_recording_access (
+  user_id TEXT PRIMARY KEY REFERENCES support_users(id),
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+  updated_by TEXT REFERENCES support_users(id),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS support_recording_owners (
+  call_id TEXT PRIMARY KEY
+    REFERENCES support_calls(id),
+  user_id TEXT NOT NULL
+    REFERENCES support_users(id),
+  created_at TEXT NOT NULL
+    DEFAULT CURRENT_TIMESTAMP
+);

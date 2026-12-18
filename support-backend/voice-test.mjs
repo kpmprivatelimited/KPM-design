@@ -120,7 +120,7 @@ await admin.getByRole('button',{
 }).waitFor();
 
 await admin.getByText(
-  '● Recording both voices on the agent’s device',
+  '● Recording both voices',
   {exact:true}
 ).waitFor();
 

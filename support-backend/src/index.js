@@ -35,10 +35,12 @@ async function handle(req,env) {
   }catch{
     return fail(503,"Unable to verify your session. Please retry.");
   }
-  if(!user?.id || !["customer","partner","admin"].includes(user.role)) return denied();
+  if(!user?.id || !["customer","partner","admin","super_admin"].includes(user.role)) return denied();
   const uid = String(user.id);
-  const admin = user.role==="admin";
-  const root = admin && user.superAdmin===true;
+  // The portal exposes Super Admin as either an admin with superAdmin=true
+  // or the explicit super_admin role. Normalize both before inbox scoping.
+  const admin = user.role==="admin" || user.role==="super_admin";
+  const root = admin && (user.role==="super_admin" || user.superAdmin===true);
   const role = root?"super_admin":user.role;
   const db = env.DB;
   const sql = (s,...args) => args.length?db.prepare(s).bind(...args):db.prepare(s);

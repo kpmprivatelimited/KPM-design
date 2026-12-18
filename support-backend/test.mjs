@@ -19,7 +19,7 @@ const DB={
 };
 const origin="https://portal.example";
 const env={DB,ALLOWED_ORIGINS:origin,KPM_AUTH_API_ORIGIN:"https://auth.example"};
-const users={a:"customer",b:"partner",c:"admin",d:"admin",e:"customer"};
+const users={a:"customer",b:"partner",c:"admin",d:"admin",e:"customer",f:"super_admin"};
 globalThis.fetch=async(url,{headers})=>{
   assert.equal(url,"https://auth.example/api/auth/account/me");
   const id=headers.authorization.at(-1);
@@ -47,6 +47,9 @@ await call("c",list,"GET",undefined,403);
 await call("c","access","PATCH",{userId:"c",enabled:true},403);
 await call("d","access","PATCH",{userId:"c",enabled:true});
 assert.equal((await call("c",list)).conversations.length,2);
+// The explicit super_admin role must receive the same full inbox access as
+// the legacy admin + superAdmin flag representation.
+assert.equal((await call("f",list)).conversations.length,2);
 assert.equal((await call("b",list)).conversations[0].id,b);
 
 await call("a",path+"assign","PATCH",{assignedTo:"c"},403);

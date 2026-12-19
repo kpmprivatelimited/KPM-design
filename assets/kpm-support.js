@@ -241,6 +241,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
   }
   window.addEventListener('kpm-signed-out',reset);
   function start(){
+    try{
     const user=window.KPMAuth?.getUser();
     if(!user||active)return;
     const session=JSON.parse(sessionStorage.getItem('kpm-account-session-'+user.role)||'null');
@@ -1527,6 +1528,13 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     };
     state.timer=setInterval(()=>{if(!document.hidden&&(staff||panel.classList.contains('open')))refresh().catch(report)},5000);
     refresh().catch(report);
+    }catch(e){
+      console.error('KPM Care initialization failed',e);
+      if(active?.controller){active.controller.abort();clearInterval(active.timer);active=null;}
+      status.textContent='Support initialization failed';
+      note.textContent=String(e?.message||'Unable to initialise the support inbox. Please reload and try again.');
+      if(connectionLabel)connectionLabel.textContent=note.textContent;
+    }
   }
 
   if(supportOrigin){

@@ -426,7 +426,7 @@ async function handle(req,env) {
         "Google Drive folder is not configured",
         "Google Drive upload failed"
       ];
-      return fail(502,safeMessages.includes(message)?message:"Attachment storage failed");
+      return fail(502,safeMessages.includes(message)||/^Google Drive authorization failed \([a-z0-9_-]{1,64}\)$/.test(message)?message:"Attachment storage failed");
     }
 
     try{

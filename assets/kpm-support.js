@@ -1051,7 +1051,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     const accept=button('Answer',()=>{sound().catch(()=>{});return connect(false)});
     const hangup=button('End call',()=>finish(accept.hidden?'ended':'declined'));
-    actions.append(accept,mute,speaker,record,allowRecording,declineRecording,startRecording,stop,hold,hangup);
+    actions.append(accept,mute,speaker,record,stop,hold,hangup);
     function controls(){
 
       // Keep the call launcher visible; while a call is active its handler safely ignores extra taps.

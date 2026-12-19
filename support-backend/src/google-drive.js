@@ -22,7 +22,13 @@ export async function getDriveToken(env) {
   );
 
   if (!response.ok) {
-    throw new Error("Google Drive authorization failed");
+    let providerError = "unknown_error";
+    try {
+      const failure = await response.json();
+      providerError = String(failure?.error || "unknown_error").replace(/[^a-z0-9_-]/gi, "").slice(0, 64);
+    } catch {}
+    console.error("KPM Google Drive token refresh rejected", { status: response.status, error: providerError });
+    throw new Error("Google Drive authorization failed (" + providerError + ")");
   }
 
   const data = await response.json();

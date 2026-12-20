@@ -151,10 +151,22 @@ async function signIn(role,username="test-"+role){
 }
 
 page.on("pageerror", error => errors.push(error.stack || error.message));
-  await page.addInitScript(() => {
-    sessionStorage.setItem("kpm-checkout-preview", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }]));
-  });
-
+let submitted, invoiceProfile={version:0,fields:{}};
+await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
+ const r=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
+ if(r.method()==='OPTIONS')return route.fulfill({status:204,headers});
+ if(r.url().endsWith('/portal/invoice-profile')){
+  if(sessions.get(r.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
+  if(r.method()==='POST')invoiceProfile={fields:r.postDataJSON().fields,version:invoiceProfile.version+1};
+  return route.fulfill({headers,json:{data:invoiceProfile}});
+ }
+ if(r.method()==='POST'&&r.url().endsWith('/orders')){
+  if(sessions.get(r.headers().authorization?.slice(7))?.role!=='customer')return route.fulfill({status:403,headers,json:{}});
+  submitted=r.postDataJSON();
+  return route.fulfill({status:201,headers,json:{id:'ordered'}});
+ }
+ return route.fulfill({headers,json:{data:[]}});
+});
 try {
   for (const route of routes) {
     const response = await page.goto(base + route, { waitUntil: "domcontentloaded" });
@@ -167,7 +179,8 @@ try {
 
   await page.goto(base + "/", { waitUntil: "domcontentloaded" });
   if (await page.locator("#bogo").count() !== 0) throw new Error("Removed BOGO campaign section is still visible.");
-  if (await page.locator(".category-strip-compact").count() !== 1 || await page.locator(".category-button").count() !== 7) throw new Error("Compact seven-button category strip is missing.");
+  await page.locator(".category-button").getByText("Naturals").waitFor({timeout:5000});
+  if(await page.locator(".category-button").count()!==1)throw Error("Categories must match the published catalogue");
   await page.locator(".product").first().waitFor({timeout:5000});
   if(await page.locator(".product").count()!==1)throw Error("Storefront must reflect API listings only");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
@@ -190,7 +203,8 @@ try {
   await page.locator("#tab-onboarding.active").waitFor({ state: "attached" });
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
-  if (!(await page.locator("#tab-products").innerText()).includes("Add product")) {
+  await page.getByRole("button",{name:"Submit for review"}).waitFor({timeout:5000});
+  if (!(await page.locator("#tab-products").innerText()).includes("Product name")) {
     throw new Error("Partner product workspace is not reachable.");
   }
 
@@ -316,6 +330,22 @@ try {
     await page.locator('#cat-items').getByText(expected).waitFor({timeout:5000});
   }
 
+  await page.locator('button[data-tab="settings"]').click();
+  await page.locator('#bill-email').fill('accounts@example.test');
+  await page.locator('#bill-gstin').fill('33ABCDE1234F1Z5');
+  await page.locator('#bill-tax').fill('5');
+  await page.getByRole('button',{name:'Save invoice details'}).click();
+  await page.locator('#billing-status').filter({hasText:'Saved.'}).waitFor({timeout:5000});
+  await page.getByText('Open Invoice Studio',{exact:true}).click();
+  await page.locator('#pv-contact').filter({hasText:'accounts@example.test'}).waitFor({timeout:5000});
+  if(await page.locator('#gstin').inputValue()!=='33ABCDE1234F1Z5')throw Error('GSTIN was not filled');
+  await page.locator('#price').fill('200');
+  if(!(await page.locator('#pv-total').innerText()).includes('210.00'))throw Error('Invoice rate was not applied');
+  await page.locator('#kind').selectOption('partner');
+  if(await page.locator('#gstin').inputValue()||await page.locator('#pv-contact').innerText())throw Error('Partner template retained KPM details');
+  await page.goto(base+'/admin/',{waitUntil:'domcontentloaded'});
+  await page.getByRole("button",{name:"Logout",exact:true}).waitFor({timeout:7000});
+
   // A refresh restores the verified admin session; logout returns to the gate.
   await page.reload({waitUntil:"domcontentloaded"});
   await page.getByRole("button",{name:"Logout",exact:true}).waitFor();
@@ -345,7 +375,7 @@ try {
     contentType: "application/json",
     body: JSON.stringify([{ Status: "Success", PostOffice: [{ Name: "Chennai GPO", District: "Chennai", State: "Tamil Nadu" }] }])
   }));
-  await page.evaluate(() => sessionStorage.setItem("kpm-checkout-preview", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }])));
+  await page.evaluate(() => sessionStorage.setItem("kpm-bag", JSON.stringify([{ id: "TEST-1", title: "Fresh Coconut", price: 30, seller: "KPM Naturals", qty: 1 }])));
   const checkoutResponse = await page.goto(base + "/customer/checkout/", { waitUntil: "domcontentloaded" });
   await page.waitForLoadState("domcontentloaded");
   const pinCount = await page.locator("#delivery-pin").count();
@@ -361,9 +391,19 @@ try {
   await page.locator("#delivery-village").selectOption("__manual__");
   if (!(await page.locator("#delivery-village-manual").isVisible())) throw new Error("Manual post-office entry fallback did not open.");
 
+  await page.locator('#delivery-village-manual').fill('Test PO');
+  for(const [field,value] of Object.entries({name:'Test',mobile:'9000000000',address:'Street'}))await page.locator('[name="'+field+'"]').fill(value);
+  await page.locator('#place-order').click();
+  await page.waitForURL('**/customer/#orders',{timeout:6000});
+  if(submitted?.delivery?.village!=='Test PO'||submitted.items[0].expectedPrice!==3000||!submitted.requestKey)throw Error('Checkout submission missing');
+  if(await page.evaluate(()=>sessionStorage.getItem('kpm-bag')))throw Error('Submitted bag not cleared');
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of ["/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {
+  for (const route of ["/", "/customer/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {
     await page.goto(base + route, { waitUntil: "domcontentloaded" });
+    if(route==="/customer/"){
+      await page.locator("#kpm-login-gate").waitFor({state:"detached",timeout:5000});
+      if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error("Customer layout overflows mobile viewport");
+    }
     if (errors.length) throw new Error("Mobile browser JavaScript error on " + route + ": " + errors.join(" | "));
   }
   console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");

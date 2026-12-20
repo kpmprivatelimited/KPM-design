@@ -200,3 +200,25 @@ assert.equal((await call(
 console.log("Additional attachment isolation: PASS");
 
 console.log("ALL ATTACHMENT SECURITY TESTS PASSED");
+
+db.exec(readFileSync(new URL("./migrations/003-drive-check.sql",import.meta.url),"utf8"));
+const probe=async()=>{
+ const work=[];
+ const health=await worker.fetch(new Request("https://support.test/health"),{...env,SUPPORT_ENV:"production"},{waitUntil:p=>work.push(p)});
+ assert.equal((await health.text()).includes("drive"),false);
+ await Promise.all(work);
+ return db.prepare("SELECT status FROM support_provider_health").get().status;
+};
+let folderChecks=0;
+globalThis.fetch=async(url)=>{
+ if(url.includes("oauth2.googleapis.com"))return Response.json({access_token:"dummy"});
+ assert.ok(url.includes("drive/v3/files/test-folder?"));
+ folderChecks++;
+ return Response.json({mimeType:"application/vnd.google-apps.folder",trashed:false,capabilities:{canAddChildren:folderChecks===1}});
+};
+assert.equal(await probe(),"ready");
+assert.equal(await probe(),"ready");
+assert.equal(folderChecks,1);
+db.exec("UPDATE support_provider_health SET checked_at=0");
+assert.equal(await probe(),"folder_not_writable");
+console.log("Private, throttled Drive readiness check: PASS");

@@ -50,6 +50,23 @@ const origin='https://kpm-support-staging.kpmprivatelimited.workers.dev';
    await page.locator('.kpm-chat-form button[aria-label^=Send]').click();
    await page.getByText('Test message',{exact:true}).waitFor();
    assert.equal(messages.length,1);
+   if(role==='admin'){
+     await page.route('**/api/support/customer-history?**',route=>route.fulfill({json:{rows:[{id:'first',subject:'Order help',ticket:'T1',ticketStatus:'closed',assigned:'Agent A',created_at:'2026-01-01 00:00:00'}]}}));
+     await page.route('**/api/support/conversations/first/activity?**',route=>route.fulfill({json:{rows:[{kind:'conversation.assigned',actor:'Agent B',detail:'Agent A',time:'2026-01-01 00:01:00'}]}}));
+     await page.route('**/api/support/conversations/first/history?**',route=>route.fulfill({json:{calls:[]}}));
+     await page.evaluate(()=>{
+       const host=document.createElement('div');host.id='customer-care-history';document.body.append(host);
+       window.dispatchEvent(new CustomEvent('kpm-customer',{detail:'buyer'}));
+     });
+     const host=page.locator('#customer-care-history');
+     await host.getByText('Support history · 1 ticket',{exact:true}).waitFor();
+     await host.locator('summary').click();
+     await host.getByText(/Agent B/).waitFor();
+     await host.getByLabel('Ticket status').selectOption('open');
+     assert.equal(await host.locator('details').count(),0);
+     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kpm-customer')));
+     assert.equal(await host.innerText(),'');
+   }
    await page.evaluate(()=>window.dispatchEvent(new Event('kpm-signed-out')));
    assert.equal(await page.getByText('Test message',{exact:true}).count(),0);
    assert.deepEqual(errors,[]);

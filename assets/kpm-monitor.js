@@ -10,7 +10,7 @@ function sum(rows){
  for(const r of rows)values.set(r.currency,(values.get(r.currency)||0)+r.amount);
  return [...values].map(([c,n])=>money(n,c)).join(" + ")||money(0,"INR");
 }
-const labels={shipped:"Dispatched",canceled:"Cancelled"};
+const labels={requested:"Placed",accepted:"Confirmed",packed:"Processing",shipped:"Dispatched",canceled:"Cancelled"};
 function label(value){
  const key=String(value||"unknown").trim().toLowerCase().replace(/[ -]/g,"_");
  return Object.hasOwn(labels,key)?labels[key]:key.replaceAll("_"," ").replace(/^./,s=>s.toUpperCase());

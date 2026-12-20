@@ -619,6 +619,98 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       return {blob,name:first.name};
     }
 
+    // Load only the selected customer's records. Opening history never marks messages read.
+    if(staff)window.addEventListener('kpm-customer',async event=>{
+      const host=document.getElementById('customer-care-history');
+      if(!host)return;
+      host.querySelectorAll('audio').forEach(player=>player.pause());
+      host.replaceChildren();
+      if(!event.detail||!current())return;
+      const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
+      const box=node('div','Loading support history…');host.append(box);
+      const stamp=s=>s?new Date(s.replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'';
+      async function pages(path,field='rows'){
+        const rows=[];
+        while(box.isConnected&&current()){
+          const batch=(await api(path+(path.includes('?')?'&':'?')+'offset='+rows.length))[field];
+          rows.push(...batch);
+          if(batch.length<100)break;
+        }
+        return rows;
+      }
+      async function details(thread,slot){
+        const base='conversations/'+encodeURIComponent(thread.id)+'/';
+        slot.textContent='Loading activity…';
+        try{
+          const [activity,calls]=await Promise.all([pages(base+'activity'),pages(base+'history','calls')]);
+          if(!slot.isConnected||!current())return;
+          slot.replaceChildren(node('p','Conversation created · '+stamp(thread.created_at)));
+          if(thread.ticket)slot.append(node('p','Ticket opened · '+stamp(thread.opened)+' · Last updated '+stamp(thread.updated)));
+          const search=node('input','');search.type='search';search.placeholder='Search messages or agents';slot.append(search);
+          for(const x of activity){
+            const row=node('div','');row.className='record';
+            row.append(node('strong',[stamp(x.time),x.actor,x.kind.replaceAll('_',' ')].filter(Boolean).join(' · ')),node('p',x.detail||''));
+            if(x.attachment){
+              const link=node('button','Download '+x.attachment);link.type='button';
+              link.onclick=async()=>{
+                link.disabled=true;
+                try{
+                  const r=await fetch(supportOrigin+'/api/support/'+base+'attachments?messageId='+encodeURIComponent(x.id),{
+                    headers:{Authorization:'Bearer '+session.token},redirect:'error',
+                    signal:AbortSignal.any([state.controller.signal,AbortSignal.timeout(60000)])});
+                  if(!r.ok)throw Error();
+                  const blob=await r.blob();if(!link.isConnected||!current())return;
+                  const a=node('a','');a.download=x.attachment;a.href=URL.createObjectURL(blob);a.click();
+                  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+                }catch{link.textContent='Download failed · Retry'}finally{link.disabled=false}
+              };
+              row.append(link);
+            }
+            const call=calls.find(c=>c.id===x.id);
+            if(call?.ended_at)row.append(node('p','Elapsed time including ringing · '+Math.max(0,(Date.parse(call.ended_at+'Z')-Date.parse(call.started_at+'Z'))/1000)+' seconds'));
+            if(call?.recording_id)recordingControls(row,thread.id,call.recording_id);
+            slot.append(row);
+          }
+          search.oninput=()=>{for(const n of slot.querySelectorAll('.record'))n.hidden=!n.textContent.toLowerCase().includes(search.value.trim().toLowerCase())};
+        }catch(e){slot.textContent='Unable to load activity. Close and reopen to retry. '+e.message;slot.dataset.loaded=''}
+      }
+      try{
+        const rows=await pages('customer-history?customer='+encodeURIComponent(event.detail));
+        if(!current()||!box.isConnected)return;
+        const tickets=rows.filter(t=>t.ticket);
+        box.replaceChildren(node('h3','Support history · '+tickets.length+(tickets.length===1?' ticket':' tickets')));
+        const summary=node('div','');summary.className='metrics';
+        const filter=node('select','');filter.add(new Option('All statuses',''));filter.setAttribute('aria-label','Ticket status');
+        for(const key of ['open','in_progress','waiting','resolved','closed']){
+          const label=key[0].toUpperCase()+key.slice(1).replace('_',' ');
+          filter.add(new Option(label,key));
+          const count=node('div',label);count.append(node('strong',tickets.filter(x=>x.ticketStatus===key).length));summary.append(count);
+        }
+        const q=node('input','');q.type='search';q.placeholder='Ticket, subject or handler';
+        const controls=node('div','');controls.className='filters';
+        const from=node('input',''),to=node('input','');from.type=to.type='date';
+        from.setAttribute('aria-label','Created from');to.setAttribute('aria-label','Created through');
+        controls.append(q,filter,from,to);box.append(summary,controls);
+        const list=node('div','');box.append(list);
+        function render(){
+          list.querySelectorAll('audio').forEach(player=>player.pause());
+          list.replaceChildren();
+          for(const t of rows){
+            const day=new Date(Date.parse((t.opened||t.created_at).replace(' ','T')+'Z')+19800000).toISOString().slice(0,10);
+            if((filter.value&&t.ticketStatus!==filter.value)||(from.value&&day<from.value)||(to.value&&day>to.value)||!JSON.stringify(t).toLowerCase().includes(q.value.trim().toLowerCase()))continue;
+            const fold=node('details',''),slot=node('div','');
+            fold.append(node('summary',[t.subject,t.ticket||'No ticket',t.ticketStatus||t.status,t.assigned||t.assigned_to||'Unassigned',stamp(t.created_at)].join(' · ')),slot);
+            fold.ontoggle=()=>{
+              if(fold.open&&!slot.dataset.loaded){slot.dataset.loaded='yes';details(t,slot)}
+              if(!fold.open)slot.querySelectorAll('audio').forEach(player=>player.pause());
+            };
+            list.append(fold);
+          }
+          if(!list.children.length)list.append(node('p','No matching support records in your inbox.'));
+        }
+        controls.oninput=render;render();
+      }catch(e){box.textContent='Support history unavailable. '+e.message}
+    },{signal:state.controller.signal});
     function recordingControls(container,cid,id){
       if(!id || (!staff && user.role!=='partner'))return;
 
@@ -633,6 +725,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
 
         try{
           const {blob,name}=await loadSavedRecording(cid,id);
+          if(!current()||!container.isConnected)return;
           const url=URL.createObjectURL(blob);
 
           const player=document.createElement('audio');
@@ -699,7 +792,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const actions=card.lastChild,info=card.querySelector('p'),heading=card.querySelector('h2');
     const mute=button('Mute',()=>{
       const track=call?.stream?.getAudioTracks()[0];
-      if(track){track.enabled=!track.enabled;mute.textContent=track.enabled?'Mute':'Unmute'}
+      if(track&&!call.onHold){call.muted=!call.muted;track.enabled=!call.muted;mute.textContent=track.enabled?'Mute':'Unmute'}
     });
     const output=card.querySelector('.care-output');
     const speaker=button('Speaker',async()=>{
@@ -730,26 +823,25 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(!c||!staff||!c.pc||c.pc.connectionState!=='connected'||c.holdPending)return;
       c.holdPending=true;renderCall();
       try{
-        await api(endpoint()+'signal','POST',{type:c.onHold?'resume':'hold',data:{}});
-        if(call===c){c.onHold=!c.onHold;applyHold(c,c.onHold)}
+        const next=!c.onHold;
+        await api(endpoint()+'signal','POST',{type:next?'hold':'resume',data:{}});
+        if(call===c){c.onHold=next;applyHold(c,next)}
       }catch(e){report(e)}
       finally{if(call===c){c.holdPending=false;renderCall()}}
     });
     function applyHold(c,held){
       if(!c)return;
-      if(staff){
-        const track=c.stream?.getAudioTracks()[0];
-        if(track)track.enabled=!held;
-      }else{
-        const track=c.stream?.getAudioTracks()[0];
-        if(track)track.enabled=!held;
+      for(const track of c.stream?.getAudioTracks()||[])track.enabled=!held&&!c.muted;
+      for(const track of audio.srcObject?.getAudioTracks()||[])track.enabled=!held;
+      if(!staff){
         if(held){
           const announce=()=>{
             if(call!==c||!c.onHold||!('speechSynthesis' in window))return;
             window.speechSynthesis.cancel();
             const utterance=new SpeechSynthesisUtterance('Please be on hold. Our support agent will connect you shortly.');
             utterance.rate=0.92;utterance.pitch=1;utterance.volume=1;
-            utterance.onend=()=>{if(call===c&&c.onHold)c.holdTimer=setTimeout(announce,900)};
+            const started=Date.now();
+            utterance.onend=()=>{if(call===c&&c.onHold)c.holdTimer=setTimeout(announce,Math.max(300,10000-(Date.now()-started)))};
             utterance.onerror=()=>{if(call===c&&c.onHold)c.holdTimer=setTimeout(announce,1800)};
             window.speechSynthesis.speak(utterance);
           };
@@ -979,7 +1071,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       accept.hidden=!incoming||!!c.connecting||live;
       hangup.textContent=accept.hidden?'End call':'Decline';
       mute.hidden=!live;
-      if(!c.stream)mute.textContent='Mute';
+      mute.disabled=!!c.onHold;mute.textContent=c.muted?'Unmute':'Mute';
       speaker.hidden=!live;
       const r=c.stopped?'stopped':c.recording||'not_requested';
       const pending=r==='notifying',running=r==='recording';
@@ -991,7 +1083,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       hold.textContent=c.onHold?'Resume':'Hold';
       hold.disabled=!!c.holdPending;
       card.classList.toggle('recording',running||pending);
-      info.textContent=c.onHold?'Support agent is on hold':
+      info.textContent=c.onHold?(running?'On hold · Recording active':'Support agent is on hold'):
         pending?'Recording is starting — this call is being recorded':
         running?(staff?'● Recording both voices':'● This call is being recorded'):
         r==='stopped'?'Recording stopped':
@@ -1110,7 +1202,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         call.stream=stream;
         stream.getTracks().forEach(t=>pc.addTrack(t,stream));
         const path=endpoint();
-        pc.ontrack=e=>{if(call===currentCall){audio.srcObject=e.streams[0];audio.play().catch(()=>{currentCall.blocked=true})}};
+        pc.ontrack=e=>{if(call===currentCall){audio.srcObject=e.streams[0];if(currentCall.onHold)applyHold(currentCall,true);audio.play().catch(()=>{currentCall.blocked=true})}};
         pc.onicecandidate=e=>{if(e.candidate&&call===currentCall)api(path+'signal','POST',{type:'ice',data:e.candidate.toJSON()}).catch(report)};
         pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&call===currentCall){if(relayCheck)diagnostics.textContent='TURN connection failed';finish('failed').catch(report)}};
         if(outgoing){
@@ -1142,11 +1234,14 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           return;
         }
         const c=call,path=endpoint(),actionId=c.actionId;
-        const result=await api(path+'signal?after='+(c.seq||0));
+        const result=await api(path+'signal?after='+(c.seq||0)).catch(e=>{
+          if(e.message==='Call ended')return {status:'ended'};
+          throw e;
+        });
         if(call!==c)return;
         if(['ended','missed','failed','declined','rejected'].includes(result.status)){cleanup();return;}
         c.answered=c.answered||result.status==='accepted';
-        if(typeof result.holdStatus==='string'){
+        if(!c.holdPending&&typeof result.holdStatus==='string'){
           const held=result.holdStatus==='hold';
           if(c.onHold!==held){c.onHold=held;applyHold(c,held)}
         }
@@ -1161,7 +1256,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           if(call!==c)return;
           const data=JSON.parse(event.details_json);
           if(event.event_type==='hold'||event.event_type==='resume'){
-            c.onHold=event.event_type==='hold';applyHold(c,c.onHold);
+            // The latest server state above supersedes older events in this batch.
           }else if(event.event_type==='ice')c.pending.push(data);
           else{
             await c.pc.setRemoteDescription(data);
@@ -1365,6 +1460,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       reopenChatButton=button('Reopen chat',async()=>{if(state.cid){await api(thread()+'reopen','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
       button('Create ticket',async()=>{if(state.cid)note.textContent='Ticket '+(await api(thread()+'ticket','POST',{})).ticket.id});
       if(user.superAdmin===true){
+        button('Check Drive access',async()=>{
+          const check=await api('drive-status');
+          const labels={ready:'The attachment folder is writable.',reauthorize:'Renew Google Drive authorization.',configuration_missing:'Drive settings are incomplete.',folder_not_writable:'The folder does not allow uploads.',checking:'Check in progress. Try again shortly.',folder_unavailable:'Check Drive folder access.',authorization_failed:'Check Google authorization.'};
+          note.textContent=(labels[check.status]||'Check unavailable.')+' Checked '+new Date(check.checked_at*1000).toLocaleString('en-IN');
+        });
         const partnerGrants=document.createElement('div');
 
         button('Partner recording permissions',async()=>{

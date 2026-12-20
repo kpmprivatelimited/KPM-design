@@ -148,3 +148,36 @@ export async function deleteDriveFile(env, fileId) {
     throw new Error("Google Drive cleanup failed");
   }
 }
+
+// Only the Worker can read the OAuth secret. Store a coarse outcome privately,
+// never a token, folder identifier, attachment name or Google response.
+export async function checkDriveAccess(env) {
+  const db = env.DB;
+  const row = await db.prepare(`INSERT INTO support_provider_health(provider,checked_at,status)
+    VALUES('drive',unixepoch(),'checking') ON CONFLICT(provider) DO UPDATE SET
+    checked_at=excluded.checked_at,status='checking'
+    WHERE checked_at < unixepoch()-3600 RETURNING checked_at`).first();
+  if (!row) return;
+  let status = "configuration_missing";
+  if (env.GOOGLE_DRIVE_FOLDER_ID && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REFRESH_TOKEN) {
+    try {
+      status = "authorization_failed";
+      const token = await getDriveToken(env);
+      status = "folder_unavailable";
+      const response = await fetch("https://www.googleapis.com/drive/v3/files/" +
+        encodeURIComponent(env.GOOGLE_DRIVE_FOLDER_ID) +
+        "?supportsAllDrives=true&fields=mimeType,trashed,capabilities(canAddChildren)", {
+        headers: {Authorization: "Bearer " + token}, signal: AbortSignal.timeout(8000)
+      });
+      if (response.ok) {
+        const folder = await response.json();
+        status = !folder.trashed && folder.mimeType === "application/vnd.google-apps.folder"
+          && folder.capabilities?.canAddChildren === true ? "ready" : "folder_not_writable";
+      }
+    } catch (e) {
+      if (e.message?.includes("(invalid_grant)")) status = "reauthorize";
+    }
+  }
+  await db.prepare("UPDATE support_provider_health SET status=? WHERE provider='drive' AND checked_at=?")
+    .bind(status,row.checked_at).run();
+}

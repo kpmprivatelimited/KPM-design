@@ -222,3 +222,31 @@ assert.equal(folderChecks,1);
 db.exec("UPDATE support_provider_health SET checked_at=0");
 assert.equal(await probe(),"folder_not_writable");
 console.log("Private, throttled Drive readiness check: PASS");
+
+const {getDriveToken,checkDriveAccess}=await import("./src/google-drive.js");
+globalThis.fetch=async(url,options)=>{
+ assert.equal(url,"https://oauth2.googleapis.com/token");
+ assert.equal(options.redirect,"error");
+ assert.equal(typeof options.body,"string");
+ assert.deepEqual(Object.fromEntries(new URLSearchParams(options.body)), {
+   client_id:"client",client_secret:"a+b=c",refresh_token:"1//a&b",grant_type:"refresh_token"
+ });
+ return Response.json({access_token:"dummy"});
+};
+assert.equal(await getDriveToken({
+ GOOGLE_CLIENT_ID:'  "client"\r\n',GOOGLE_CLIENT_SECRET:"GOOGLE_CLIENT_SECRET='a+b=c'",
+ GOOGLE_REFRESH_TOKEN:" 1//a&b\n"
+}),"dummy");
+for(const [reason,status] of [["invalid_client","invalid_client"],["invalid_grant","reauthorize"],
+ ["unauthorized_client","client_denied"],["unknown_private_value","token_http_400"]]){
+ db.exec("UPDATE support_provider_health SET checked_at=unixepoch()-301");
+ globalThis.fetch=async()=>Response.json({error:reason},{status:400});
+ assert.equal(await probe(),status);
+ await assert.rejects(getDriveToken(env),e=>e.message==="Google Drive authorization failed");
+}
+db.exec("UPDATE support_provider_health SET checked_at=unixepoch()-45");
+globalThis.fetch=async()=>{throw Error("not public")};
+assert.equal(await probe(),"token_http_400");
+await checkDriveAccess(env,true);
+assert.equal(db.prepare("SELECT status FROM support_provider_health").get().status,"token_endpoint_unreachable");
+console.log("OAuth refresh formatting, private diagnostics and retry limits: PASS");

@@ -1462,7 +1462,24 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(user.superAdmin===true){
         button('Check Drive access',async()=>{
           const check=await api('drive-status');
-          const labels={ready:'The attachment folder is writable.',reauthorize:'Renew Google Drive authorization.',configuration_missing:'Drive settings are incomplete.',folder_not_writable:'The folder does not allow uploads.',checking:'Check in progress. Try again shortly.',folder_unavailable:'Check Drive folder access.',authorization_failed:'Check Google authorization.'};
+          const labels={
+            ready:'The attachment folder is writable.',
+            reauthorize:'Google rejected the refresh token. Reconnect using the same OAuth client.',
+            invalid_client:'Google rejected the OAuth client ID or client secret. Check the pair in Cloudflare.',
+            client_denied:'Google denied this app access. Check the OAuth app audience and permissions.',
+            invalid_request:'Google rejected the OAuth request. Check the configured credentials.',
+            invalid_scope:'Check the Drive permissions granted to the app.',
+            token_endpoint_unreachable:'Could not reach Google. Retry in a minute.',
+            google_unavailable:'Google is temporarily unavailable. Retry later.',
+            token_missing:'Google did not return an access token.',
+            configuration_missing:'Drive settings are incomplete.',
+            folder_denied:'Check the Drive API and the app’s folder permissions.',
+            folder_not_found:'The connected account cannot find this folder. Check the folder ID and sharing.',
+            folder_not_writable:'The folder does not allow uploads.',
+            checking:'Check in progress. Try again shortly.',
+            folder_unavailable:'Check Drive folder access.',
+            authorization_failed:'Check Google authorization.'
+          };
           note.textContent=(labels[check.status]||'Check unavailable.')+' Checked '+new Date(check.checked_at*1000).toLocaleString('en-IN');
         });
         const partnerGrants=document.createElement('div');

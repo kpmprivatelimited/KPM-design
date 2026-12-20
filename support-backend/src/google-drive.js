@@ -26,13 +26,19 @@ export async function getDriveToken(env) {
   let response;
   try {
     response = await fetch("https://oauth2.googleapis.com/token", {
-      method:"POST", redirect:"error", signal:AbortSignal.timeout(8000),
+      // The deployed 2026-01-01 Workers runtime supports manual redirect handling.
+      // Reject 3xx below without resending the token to another URL.
+      method:"POST", redirect:"manual", signal:AbortSignal.timeout(8000),
       headers:{"Content-Type":"application/x-www-form-urlencoded", "Accept":"application/json"},
       body:body.toString()
     });
-  } catch {
+  } catch (error) {
+    const reason = error?.name;
+    if (reason === "TimeoutError" || reason === "AbortError") throw new DriveAuthError("token_timeout");
+    if (reason === "TypeError") throw new DriveAuthError("token_request_failed");
     throw new DriveAuthError("token_endpoint_unreachable");
   }
+  if (response.status >= 300 && response.status < 400) throw new DriveAuthError("token_redirect");
 
   const data = await response.json().catch(()=>null);
   if (!response.ok) {
@@ -174,7 +180,9 @@ export async function checkDriveAccess(env, adminRetry = false) {
     checked_at=excluded.checked_at,status='checking'
     WHERE checked_at < unixepoch()-CASE
      WHEN ?=1 THEN 30 WHEN status='ready' THEN 3600
-     WHEN status='checking' THEN 90 ELSE 300 END RETURNING checked_at`)
+     WHEN status='checking' THEN 90
+     WHEN status IN ('token_endpoint_unreachable','token_timeout','token_request_failed') THEN 60
+     ELSE 300 END RETURNING checked_at`)
     .bind(Number(adminRetry)).first();
   if (!row) return;
   let status = "configuration_missing";
@@ -186,7 +194,7 @@ export async function checkDriveAccess(env, adminRetry = false) {
       const response = await fetch("https://www.googleapis.com/drive/v3/files/" +
         encodeURIComponent(env.GOOGLE_DRIVE_FOLDER_ID) +
         "?supportsAllDrives=true&fields=mimeType,trashed,capabilities(canAddChildren)", {
-        headers: {Authorization: "Bearer " + token}, signal: AbortSignal.timeout(8000)
+        headers: {Authorization: "Bearer " + token}, redirect:"manual", signal: AbortSignal.timeout(8000)
       });
       if (response.status === 404) status = "folder_not_found";
       if (response.status === 403) status = "folder_denied";

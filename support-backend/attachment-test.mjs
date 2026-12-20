@@ -226,7 +226,7 @@ console.log("Private, throttled Drive readiness check: PASS");
 const {getDriveToken,checkDriveAccess}=await import("./src/google-drive.js");
 globalThis.fetch=async(url,options)=>{
  assert.equal(url,"https://oauth2.googleapis.com/token");
- assert.equal(options.redirect,"error");
+ assert.equal(options.redirect,"manual");
  assert.equal(typeof options.body,"string");
  assert.deepEqual(Object.fromEntries(new URLSearchParams(options.body)), {
    client_id:"client",client_secret:"a+b=c",refresh_token:"1//a&b",grant_type:"refresh_token"
@@ -250,3 +250,13 @@ assert.equal(await probe(),"token_http_400");
 await checkDriveAccess(env,true);
 assert.equal(db.prepare("SELECT status FROM support_provider_health").get().status,"token_endpoint_unreachable");
 console.log("OAuth refresh formatting, private diagnostics and retry limits: PASS");
+
+let attempts=0;
+globalThis.fetch=async(url,options)=>{
+ assert.equal(options.redirect,"manual");
+ attempts++;
+ return new Response(null,{status:307,headers:{Location:"https://redirect.example.test/"}});
+};
+await assert.rejects(getDriveToken(env),e=>e.status==="token_redirect");
+assert.equal(attempts,1);
+console.log("Worker-compatible request rejects redirects without replay: PASS");

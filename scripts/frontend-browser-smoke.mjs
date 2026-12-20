@@ -377,8 +377,12 @@ try {
   if(submitted?.delivery?.village!=='Test PO'||submitted.items[0].expectedPrice!==3000||!submitted.requestKey)throw Error('Checkout submission missing');
   if(await page.evaluate(()=>sessionStorage.getItem('kpm-bag')))throw Error('Submitted bag not cleared');
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of ["/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {
+  for (const route of ["/", "/customer/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {
     await page.goto(base + route, { waitUntil: "domcontentloaded" });
+    if(route==="/customer/"){
+      await page.locator("#kpm-login-gate").waitFor({state:"detached",timeout:5000});
+      if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error("Customer layout overflows mobile viewport");
+    }
     if (errors.length) throw new Error("Mobile browser JavaScript error on " + route + ": " + errors.join(" | "));
   }
   console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");

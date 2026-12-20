@@ -678,11 +678,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const rows=await pages('customer-history?customer='+encodeURIComponent(event.detail));
         if(!current()||!box.isConnected)return;
         const tickets=rows.filter(t=>t.ticket);
-        box.replaceChildren(node('h3','Support history · '+tickets.length+' tickets'));
+        box.replaceChildren(node('h3','Support history · '+tickets.length+(tickets.length===1?' ticket':' tickets')));
         const summary=node('div','');summary.className='metrics';
         const filter=node('select','');filter.add(new Option('All statuses',''));filter.setAttribute('aria-label','Ticket status');
         for(const key of ['open','in_progress','waiting','resolved','closed']){
-          const label=key.replace('_',' ');
+          const label=key[0].toUpperCase()+key.slice(1).replace('_',' ');
           filter.add(new Option(label,key));
           const count=node('div',label);count.append(node('strong',tickets.filter(x=>x.ticketStatus===key).length));summary.append(count);
         }

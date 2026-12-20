@@ -71,6 +71,9 @@ cases("portal checkout, account isolation, manual payment, tracking and moderati
  const address=await post("addresses","customer",delivery);
  await post("addresses","other",{...delivery,id:address.id},409);
  const payload={requestKey:"request-00000001",items:[{variantId:"v1",quantity:1}],delivery};
+ const stale={...payload,items:[{...payload.items[0],expectedPrice:100}]};
+ assert.equal((await call("/orders","customer","POST",stale)).status,409);
+ assert.equal(qty("v1"),5);
  const {id}=await(await call("/orders","customer","POST",payload)).json();
  assert.ok(id);
  assert.equal((await call("/orders","customer","POST",payload)).status,200);

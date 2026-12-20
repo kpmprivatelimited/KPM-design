@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,copyFileSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {join,dirname} from 'node:path';
+import {tmpdir} from 'node:os';
+import {pathToFileURL} from 'node:url';
+
+// Package exactly the paths in the upload manifest. Imports that work with a
+// full source checkout may point outside the uploaded Worker module tree.
+test('deployed marketplace Worker loads from just the uploaded modules',async()=>{
+ const repo=new URL('../../',import.meta.url);
+ const workflow=readFileSync(new URL('.github/workflows/deploy-kpm-marketplace-api.yml',repo),'utf8');
+ const manifest=JSON.parse(workflow.match(/const modules = (\[[\s\S]*?\]);/)[1]);
+ const folder=mkdtempSync(join(tmpdir(),'kpm-marketplace-'));
+ try{
+  writeFileSync(join(folder,'package.json'),'{"type":"module"}');
+  for(const [name,source] of manifest){
+   assert.ok(!name.includes('..')&&!name.startsWith('/')&&source.startsWith('backend/'));
+   const target=join(folder,name);
+   mkdirSync(dirname(target),{recursive:true});
+   copyFileSync(new URL(source,repo),target);
+  }
+  const {default:worker}=await import(pathToFileURL(join(folder,'index.js')).href);
+  const request=path=>worker.fetch(new Request('https://marketplace.test/api/'+path),{DB:{},AUTH_ENABLED:'true',COMMERCE_ENABLED:'true'});
+  assert.equal((await request('health')).status,200);
+  assert.equal((await request('commerce/portal/addresses')).status,401);
+ }finally{rmSync(folder,{recursive:true,force:true})}
+});

@@ -1,1 +1,1 @@
-export {handleCommerce} from "../account-auth/commerce.js";
+export {handleCommerce} from "./account-auth/commerce.js";

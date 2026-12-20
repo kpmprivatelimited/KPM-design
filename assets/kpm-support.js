@@ -1460,6 +1460,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       reopenChatButton=button('Reopen chat',async()=>{if(state.cid){await api(thread()+'reopen','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
       button('Create ticket',async()=>{if(state.cid)note.textContent='Ticket '+(await api(thread()+'ticket','POST',{})).ticket.id});
       if(user.superAdmin===true){
+        button('Check Drive access',async()=>{
+          const check=await api('drive-status');
+          const labels={ready:'The attachment folder is writable.',reauthorize:'Renew Google Drive authorization.',configuration_missing:'Drive settings are incomplete.',folder_not_writable:'The folder does not allow uploads.',checking:'Check in progress. Try again shortly.',folder_unavailable:'Check Drive folder access.',authorization_failed:'Check Google authorization.'};
+          note.textContent=(labels[check.status]||'Check unavailable.')+' Checked '+new Date(check.checked_at*1000).toLocaleString('en-IN');
+        });
         const partnerGrants=document.createElement('div');
 
         button('Partner recording permissions',async()=>{

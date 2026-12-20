@@ -74,6 +74,7 @@ async function orders(db,a,url,headers){
  (SELECT moderation_status FROM reviews WHERE order_item_id=i.id LIMIT 1) reviewed,
  ${a.role==="partner"?"":`(SELECT reason FROM portal_returns WHERE order_id=s.id) returnReason,
  (SELECT decision_note FROM portal_returns WHERE order_id=s.id) returnNote,
+ (SELECT fee FROM portal_order_fees WHERE order_id=s.id) fee,
  (SELECT details FROM portal_delivery WHERE order_id=s.id) delivery,
  (SELECT status FROM payment_claims WHERE order_id=s.id) payment,
  (SELECT reference FROM payment_claims WHERE order_id=s.id) reference,`}
@@ -82,7 +83,7 @@ async function orders(db,a,url,headers){
  LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN products p ON p.id=v.product_id ORDER BY s.created_at DESC,s.id DESC,i.id`)
  .bind(...bindings,limitOf(url),offsetOf(url),...(a.role==="partner"?[a.partner_id]:[])).all();
  const result=new Map();
- for(const x of rows.results||[]){if(!result.has(x.id))result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:0,items:[],timeline:x.timeline,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
+ for(const x of rows.results||[]){if(!result.has(x.id))result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:x.fee??0,fee:x.fee,items:[],timeline:x.timeline,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
  const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({itemId:x.itemId,reviewed:x.reviewed,variantId:x.variantId,name:x.name,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
  return json({data:[...result.values()]},200,headers);
 }
@@ -95,7 +96,9 @@ async function requestOrder(req,db,a,headers){
  items.sort((x,y)=>x.variantId.localeCompare(y.variantId));
  const delivery=b.delivery===undefined?null:address(b.delivery);
  if(b.delivery!==undefined&&!delivery)return error("INVALID_ADDRESS",400,headers);
- const fp=await hash(JSON.stringify(delivery?{items,delivery}:items));
+ const fee=b.fee??null;
+ if(fee!==null&&(!delivery||!integer(fee,0,10000000)))return error("INVALID_ORDER",400,headers);
+ const fp=await hash(JSON.stringify(delivery?{items,delivery,...(fee===null?{}:{fee})}:items));
  const previous=()=>db.prepare("SELECT r.order_id AS id,r.request_fingerprint AS fingerprint,o.status,o.total_minor AS totalMinor FROM commerce_order_requests r JOIN orders o ON o.id=r.order_id WHERE r.customer_id=? AND r.request_key=?").bind(a.id,b.requestKey).first();
  const replay=old=>old.fingerprint===fp?json({id:old.id,status:old.status,totalMinor:old.totalMinor},200,headers):error("IDEMPOTENCY_CONFLICT",409,headers);
  const old=await previous();if(old)return replay(old);
@@ -104,8 +107,20 @@ async function requestOrder(req,db,a,headers){
  const batch=[db.prepare("INSERT INTO orders(id,customer_id,status,total_minor,currency,delivery_mode) VALUES(?,?,'requested',0,'INR','pending_review')").bind(id,a.id),
  db.prepare("INSERT INTO commerce_order_requests(order_id,customer_id,request_key,request_fingerprint) VALUES(?,?,?,?)").bind(id,a.id,b.requestKey,fp)];
  if(delivery)batch.push(db.prepare("INSERT INTO portal_delivery(order_id,details) VALUES(?,?)").bind(id,JSON.stringify(delivery)));
+ // Compare the displayed PIN quote and unit prices in the same transaction as stock reservation.
+ if(delivery)batch.push(db.prepare(`INSERT INTO portal_order_fees(order_id,fee)
+ VALUES(?,CASE WHEN (SELECT fee FROM portal_rates WHERE id=?) IS ? THEN ? ELSE NULL END)`)
+ .bind(id,delivery.pin,fee,fee??0));
  for(const x of items)batch.push(db.prepare(`INSERT INTO order_items(id,order_id,variant_id,partner_id,quantity,unit_price_minor)
- VALUES(?,?,?,(SELECT p.partner_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=?),?,(SELECT price_minor FROM product_variants WHERE id=? AND price_minor>0 AND price_minor=COALESCE(?,price_minor)))`).bind(crypto.randomUUID(),id,x.variantId,x.variantId,x.quantity,x.variantId,x.expectedPrice??null));
+ VALUES(?,?,?,(SELECT p.partner_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=?),?,(SELECT original FROM portal_prices WHERE id=? AND net>0 AND net=COALESCE(?,net)))`).bind(crypto.randomUUID(),id,x.variantId,x.variantId,x.quantity,x.variantId,x.expectedPrice??null));
+ // Reserve with the original list price required by commerce_reserve_stock, then
+ // snapshot and apply the net prices before any part of the batch becomes visible.
+ batch.push(
+  db.prepare(`INSERT INTO portal_line_prices(item_id,original,net,commission_percent)
+   SELECT i.id,p.original,p.net,r.percent FROM order_items i JOIN portal_prices p ON p.id=i.variant_id
+   LEFT JOIN portal_commission_rules r ON r.id=i.partner_id WHERE i.order_id=?`).bind(id),
+  db.prepare("UPDATE order_items SET unit_price_minor=(SELECT net FROM portal_line_prices WHERE item_id=order_items.id) WHERE order_id=?").bind(id),
+  db.prepare("UPDATE orders SET total_minor=?+(SELECT SUM(quantity*unit_price_minor) FROM order_items WHERE order_id=?) WHERE id=?").bind(fee??0,id,id));
  await db.batch(batch);
  }catch(e){const retry=await previous();if(retry)return replay(retry);if(String(e).includes("COMMERCE_ORDER_LIMIT"))return error("ORDER_LIMIT",429,headers);if(/COMMERCE_STOCK_OR_PRODUCT_UNAVAILABLE|NOT NULL constraint failed|FOREIGN KEY constraint failed/.test(String(e)))return error("STOCK_UNAVAILABLE",409,headers);throw e;}
  const created=await previous();
@@ -284,6 +299,7 @@ export async function handleCommerce(req,env,headers){
  if(env.COMMERCE_ENABLED!=="true"||env.AUTH_ENABLED!=="true"||!env.DB)return error("COMMERCE_UNAVAILABLE",503,headers);
  try{
  const route=new URL(req.url);
+ if(route.pathname==="/api/commerce/whatsapp/webhook")return await whatsappWebhook(req,env,route);
  if(req.method==="GET"&&route.pathname==="/api/commerce/public"){
    const variant=route.searchParams.get("variant");
    const query=variant?env.DB.prepare("SELECT rating, body FROM reviews JOIN order_items i ON i.id=order_item_id WHERE i.variant_id=? AND moderation_status='approved' ORDER BY reviews.rowid DESC LIMIT 50").bind(variant)
@@ -336,6 +352,44 @@ async function portal(req,env,a,url,h){
  const uuid=()=>crypto.randomUUID();
  const payReady=env.MANUAL_UPI_ENABLED==="true"&&env.MERCHANT_UPI_ID&&env.MERCHANT_UPI_NAME;
  if(req.method==="GET"){
+  if(key==="whatsapp"&&admin){
+   if(!await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first())return denied();
+   const phone=env.WHATSAPP_PHONE_ID,version=env.WHATSAPP_GRAPH_VERSION;
+   const webhook=!!(env.WHATSAPP_APP_SECRET&&env.WHATSAPP_WEBHOOK_VERIFY_TOKEN&&phone);
+   let api=false;
+   if(env.WHATSAPP_ACCESS_TOKEN&&/^\d{5,30}$/.test(phone)&&/^v\d{1,3}\.0$/.test(version)){
+    try{
+     const response=await fetch("https://graph.facebook.com/"+version+"/"+phone+"?fields=id",{
+      headers:{Authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN},redirect:"error",signal:AbortSignal.timeout(6000)});
+     api=response.ok&&(await response.json()).id===phone;
+    }catch{}
+   }
+   return ok({api,webhook});
+  }
+  if(key==="documents"||key==="document"){
+   if(!seller&&!(admin&&await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first()))return denied();
+   if(key==="documents")return list(`SELECT d.id,d.document_type,d.review_status,d.uploaded_at,p.display_name
+    FROM partner_documents d JOIN portal_partner_images f ON f.id=d.id JOIN partner_profiles p ON p.id=d.partner_id
+    ${seller?"WHERE d.partner_id=?":""} ORDER BY d.rowid DESC`,...(seller?[a.partner_id]:[]));
+   const image=await query("SELECT f.jpeg FROM portal_partner_images f JOIN partner_documents d ON d.id=f.id WHERE f.id=?"+(seller?" AND d.partner_id=?":""),url.searchParams.get("id"),...(seller?[a.partner_id]:[])).first();
+   return image?ok(image):denied();
+  }
+  if(key==="quote"&&buyer){
+   const pin=url.searchParams.get("pin");
+   if(!/^[1-9]\d{5}$/.test(pin))return bad();
+   return ok({fee:(await query("SELECT fee FROM portal_rates WHERE id=?",pin).first())?.fee??null});
+  }
+  if(key==="discounts"&&admin)return list("SELECT v.id,p.name,v.price_minor,d.percent,prices.net FROM product_variants v JOIN products p ON p.id=v.product_id LEFT JOIN portal_discounts d ON d.id=v.id JOIN portal_prices prices ON prices.id=v.id WHERE p.ownership_type='kpm' AND v.is_active=1 ORDER BY p.name,v.id");
+  if(key==="rates"&&admin)return list("SELECT id,fee FROM portal_rates ORDER BY id");
+  if(key==="commissions"&&admin)return list("SELECT p.id,p.display_name,r.percent FROM partner_profiles p LEFT JOIN portal_commission_rules r ON r.id=p.id WHERE approval_status='approved' ORDER BY p.id");
+  if(key==="earnings"&&!buyer)return list(`SELECT i.order_id,i.partner_id,lp.commission_percent,
+     i.quantity*i.unit_price_minor AS gross,
+     (i.quantity*i.unit_price_minor*lp.commission_percent+50)/100 AS commission
+     FROM order_items i JOIN orders o ON o.id=i.order_id LEFT JOIN portal_line_prices lp ON lp.item_id=i.id
+     WHERE i.partner_id IS NOT NULL AND o.status='delivered'
+     AND EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status='verified')
+     AND NOT EXISTS(SELECT 1 FROM refunds f JOIN payments p ON p.id=f.payment_id WHERE p.order_id=o.id)
+     ${seller?"AND i.partner_id=?":""} ORDER BY o.created_at DESC,i.id`,...(seller?[a.partner_id]:[]));
   if(key==="addresses"&&buyer)return list("SELECT id,details FROM portal_addresses WHERE user_id=? ORDER BY updated_at DESC,id",a.id);
   if(key==="upi"&&buyer&&payReady){
    const order=await query("SELECT total_minor FROM orders WHERE id=? AND customer_id=? AND status='accepted'",url.searchParams.get("order"),a.id).first();
@@ -358,11 +412,45 @@ async function portal(req,env,a,url,h){
    ${seller?"WHERE i.partner_id=? AND r.moderation_status='approved'":""} ORDER BY r.rowid DESC`,...(seller?[a.partner_id]:[]));
   return denied();
  }
- const b=await body(req);
+ const b=await body(req,key==="documents"&&seller?850000:8192);
  if(!b)return bad();
+ if(req.method==="POST"&&key==="documents"){
+  if(seller){
+   if(!["Business registration","GST registration","Trading licence"].includes(b.type)||
+    typeof b.jpeg!=="string"||b.jpeg.length>820000||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(b.jpeg))return bad();
+   try{if(!atob(b.jpeg).endsWith("\xff\xd9"))return bad()}catch{return bad()}
+   const id=uuid();
+   await db.batch([
+    query(`INSERT INTO partner_documents(id,partner_id,document_type,private_object_key)
+      SELECT ?,?,?,? WHERE (SELECT count(*) FROM partner_documents WHERE partner_id=? AND review_status='pending')<5`,
+      id,a.partner_id,b.type,"private:"+id,a.partner_id),
+    query("INSERT INTO portal_partner_images(id,jpeg) VALUES(?,?)",id,b.jpeg)
+   ]);
+   return ok({id});
+  }
+  if(!admin||!await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first())return denied();
+  if(!idOK(b.id)||!["verified","rejected"].includes(b.status))return bad();
+  return change("UPDATE partner_documents SET review_status=?,reviewed_by=? WHERE id=? AND review_status='pending' AND EXISTS(SELECT 1 FROM portal_partner_images WHERE id=?)",b.status,a.id,b.id,b.id);
+ }
  const valid=(v,n)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
  if(req.method==="DELETE"&&key==="addresses"&&buyer&&idOK(b.id))
   return change("DELETE FROM portal_addresses WHERE id=? AND user_id=?",b.id,a.id);
+ if(admin&&["rates","discounts","commissions"].includes(key)){
+  if(!idOK(b.id))return bad();
+  if(key!=="discounts"&&!await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first())return denied();
+  const table={rates:"portal_rates",discounts:"portal_discounts",commissions:"portal_commission_rules"}[key];
+  if(req.method==="DELETE")return change("DELETE FROM "+table+" WHERE id=?",b.id);
+  if(req.method!=="POST")return bad();
+  if(key==="rates"&&/^[1-9]\d{5}$/.test(b.id)&&integer(b.fee,0,10000000))
+   return change("INSERT INTO portal_rates VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET fee=excluded.fee,actor=excluded.actor",b.id,b.fee,a.id);
+  if(key==="discounts"&&integer(b.percent,1,99))
+   return change(`INSERT INTO portal_discounts SELECT v.id,?,? FROM product_variants v JOIN products p ON p.id=v.product_id
+     WHERE v.id=? AND p.ownership_type='kpm' AND v.is_active=1 AND v.price_minor>0
+     ON CONFLICT(id) DO UPDATE SET percent=excluded.percent,actor=excluded.actor`,b.percent,a.id,b.id);
+  if(key==="commissions"&&integer(b.percent,0,100))
+   return change("INSERT INTO portal_commission_rules SELECT id,?,? FROM partner_profiles WHERE id=? AND approval_status='approved' ON CONFLICT(id) DO UPDATE SET percent=excluded.percent,actor=excluded.actor",b.percent,a.id,b.id);
+  return bad();
+ }
  if(req.method!=="POST")return bad();
  if(key==="addresses"&&buyer){
   const details=address(b);if(!details)return bad();
@@ -453,4 +541,45 @@ async function portal(req,env,a,url,h){
   return result[0].meta.changes?ok({id:b.id}):error("CONFLICT",409,h);
  }
  return denied();
+}
+
+// This callback never creates an order, sends a message or stores inbound content.
+async function whatsappWebhook(req,env,url){
+ const reject=status=>new Response(null,{status});
+ const secret=env.WHATSAPP_APP_SECRET,token=env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,phone=env.WHATSAPP_PHONE_ID;
+ if(!secret||!token||!phone)return reject(503);
+ if(req.method==="GET"){
+  const q=url.searchParams,challenge=q.get("hub.challenge");
+  if(q.get("hub.mode")!=="subscribe"||q.get("hub.verify_token")!==token||!challenge||challenge.length>256)return reject(403);
+  return new Response(challenge,{headers:{"content-type":"text/plain","cache-control":"no-store","x-content-type-options":"nosniff"}});
+ }
+ if(req.method!=="POST"||!req.body)return reject(405);
+ const signature=/^sha256=([a-f0-9]{64})$/i.exec(req.headers.get("x-hub-signature-256")||"");
+ if(!signature)return reject(403);
+ const reader=req.body.getReader(),bytes=new Uint8Array(1024*1024);
+ let size=0;
+ for(;;){
+  const {done,value}=await reader.read();if(done)break;
+  if(size+value.length>bytes.length){await reader.cancel();return reject(413)}
+  bytes.set(value,size);size+=value.length;
+ }
+ const raw=bytes.subarray(0,size);
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+ const mac=Uint8Array.from(signature[1].match(/../g),v=>parseInt(v,16));
+ if(!await crypto.subtle.verify("HMAC",key,mac,raw))return reject(403);
+ let payload;
+ try{payload=JSON.parse(new TextDecoder().decode(raw))}catch{return reject(400)}
+ if(payload?.object!=="whatsapp_business_account"||!Array.isArray(payload.entry))return reject(400);
+ const updates=[];
+ for(const entry of payload.entry)for(const change of entry.changes||[]){
+  if(change.field!=="messages"||change.value?.metadata?.phone_number_id!==phone)continue;
+  for(const event of change.value.statuses||[]){
+   if(typeof event.id!=="string"||!["sent","delivered","read","failed"].includes(event.status))continue;
+   updates.push(env.DB.prepare(`UPDATE whatsapp_events SET status=? WHERE provider_message_id=? AND
+    (status IN ('pending','queued','accepted') OR (status='sent' AND ? IN ('delivered','failed','read')) OR
+    (status='delivered' AND ?='read'))`).bind(event.status,event.id,event.status,event.status));
+  }
+ }
+ if(updates.length)await env.DB.batch(updates);
+ return new Response("OK");
 }

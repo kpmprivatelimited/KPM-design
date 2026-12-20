@@ -52,6 +52,7 @@
             function tag(name,value,style=''){const el=document.createElement(name);el.textContent=value;el.className=style;body.append(el);return el;}
             tag('small',[seller,attr.brand,product.category?.name].filter(Boolean).join(' · '));tag('h3',title);
             tag('p',variant.stockQuantity>0?'In stock':'Out of stock','rating');
+            if(variant.originalMinor>variant.priceMinor)tag('del',money(variant.originalMinor/100));
             tag('strong',money(price));const btn=tag('button',variant.stockQuantity>0?'Add to bag +':'Out of stock','add');
             btn.type='button';btn.disabled=variant.stockQuantity<1;
             card.append(art,body);

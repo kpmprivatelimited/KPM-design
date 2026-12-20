@@ -22,7 +22,7 @@
 <label class="field">Address type<select name="type"><option>Home</option><option>Work</option><option>Other</option></select></label>
 </div><p id="pin-lookup-status" class="hint" role="status">Enter a 6-digit PIN code to look up State, District and Village / Post office. If lookup is unavailable, manual text fields will appear.</p></section>
 <section class="panel"><h2>2. Manual UPI payment</h2><p class="hint">KPM will review availability and delivery first. Once accepted, open My orders for payment details. Pay once and submit your transaction reference for verification.</p></section></div>
-<aside><section class="panel"><h2>Order summary</h2><div id="checkout-items" class="items"></div><div class="total-row grand"><span>Product subtotal</span><b id="subtotal"></b></div><p class="secure-note">Delivery and packaging charges are excluded. Confirm any additional costs with KPM before paying.</p><button id="place-order" class="action" type="submit">Submit order request</button><p id="checkout-result" aria-live="polite"></p></section></aside>
+<aside><section class="panel"><h2>Order summary</h2><div id="checkout-items" class="items"></div><div class="total-row grand"><span>Product subtotal</span><b id="subtotal"></b></div><p class="secure-note" id="fee-info" aria-live="polite">Enter your PIN to check delivery charges.</p><button id="place-order" class="action" type="submit">Submit order request</button><p id="checkout-result" aria-live="polite"></p></section></aside>
 </form></main>
 <script>
 (()=>{
@@ -46,7 +46,26 @@ async function lookupPin(pin){if(pin.length!==6||!/^[0-9]{6}$/.test(pin))return;
 pinInput.addEventListener('input',()=>{const pin=pinInput.value.replace(/\D/g,'').slice(0,6);pinInput.value=pin;clearTimeout(pinTimer);if(pin.length===6)pinTimer=setTimeout(()=>lookupPin(pin),350);else{pinStatus.textContent='Enter all 6 digits to look up the address.';Object.values(addressFields).forEach(field=>{field.select.replaceChildren(new Option('Enter PIN code first',''));showManual(field,true);});}});
 
 const saved=document.getElementById('saved'),submit=document.getElementById('place-order'),result=document.getElementById('checkout-result');
+let quotedPin='',fee=null,sequence=0;
+const feeInfo=document.getElementById('fee-info');
+async function quote(){
+ const pin=pinInput.value,seq=++sequence;
+ quotedPin='';fee=null;
+ if(!/^[1-9]\d{5}$/.test(pin)){feeInfo.textContent='Enter a valid PIN to check delivery.';return}
+ feeInfo.textContent='Checking delivery…';
+ try{
+  const current=KPMAuth.getUser();
+  const r=await KPMAuth.request('/api/commerce/portal/quote?pin='+pin,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error();
+  const {data}=await r.json();
+  if(seq!==sequence||pin!==pinInput.value||current!==KPMAuth.getUser())return;
+  fee=data.fee;quotedPin=pin;
+  feeInfo.textContent=fee===null?'Delivery and packing costs are subject to KPM review. Confirm costs before payment.':'Delivery and packing '+money(fee/100)+' · Total '+money(subtotal+fee/100);
+ }catch{if(seq===sequence)feeInfo.textContent='Could not check delivery. Submit to retry the check.'}
+}
+pinInput.addEventListener('input',quote);
 window.addEventListener('kpm-signed-in',async()=>{
+ if(pinInput.value)quote();
  const user=KPMAuth.getUser();
  try{
   const r=await KPMAuth.request('/api/commerce/portal/addresses');
@@ -63,22 +82,26 @@ saved.onchange=()=>{
  for(const key of ['name','mobile','address','pin','city'])form.elements[key].value=d[key];
  form.elements.type.value=['Home','Work'].includes(d.type)?d.type:'Other';
  for(const [key,field] of Object.entries(addressFields)){showManual(field,true);field.manual.value=d[key]}
+ quote();
  pinStatus.textContent='Check your saved address before submitting.';
 };
-window.addEventListener('kpm-signed-out',()=>{form.reset();saved.hidden=true;saved.replaceChildren();result.textContent='';pinStatus.textContent='Enter a PIN code.'});
+window.addEventListener('kpm-signed-out',()=>{form.reset();quote();saved.hidden=true;saved.replaceChildren();result.textContent='';pinStatus.textContent='Enter a PIN code.'});
 form.onsubmit=async event=>{
  event.preventDefault();
  if(!bag.length||submit.disabled||!form.reportValidity())return;
  const user=KPMAuth.getUser();if(!user)return;
  const delivery=Object.fromEntries(new FormData(form));
  for(const [key,field] of Object.entries(addressFields))delivery[key]=field.manual.hidden?field.select.value:field.manual.value;
+ if(delivery.pin!==quotedPin){
+  await quote();result.textContent=quotedPin?'Review delivery charges, then submit again.':'Check your PIN and retry.';return;
+ }
  const items=bag.map(i=>({variantId:i.id,quantity:i.qty,expectedPrice:Math.round(i.price*100)}));
  submit.disabled=true;result.textContent='Submitting…';
  try{
   const key='kpm-order-request-'+user.id;
   const requestKey=sessionStorage.getItem(key)||crypto.randomUUID();
   sessionStorage.setItem(key,requestKey);
-  const response=await KPMAuth.request('/api/commerce/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey,items,delivery}),signal:AbortSignal.timeout(20000)});
+  const response=await KPMAuth.request('/api/commerce/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey,items,delivery,fee}),signal:AbortSignal.timeout(20000)});
   const data=await response.json();if(user!==KPMAuth.getUser())return;
   if(!response.ok||!data.id){
    if(data.error==='IDEMPOTENCY_CONFLICT')throw Error('A previous request may already exist. Check My orders before starting a new bag.');

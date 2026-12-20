@@ -43,7 +43,7 @@
   for(const [key,label,type='text',value='',max=100] of fields){
    const l=el('label',label),input=el('input');
    Object.assign(input,{name:key,type,value,required:true,maxLength:max});
-   if(type==='number'){input.min=key==='quantity'?0:1;input.max=key==='rating'?5:1000000000}
+   if(type==='number'){input.min=['quantity','fee','commission'].includes(key)?0:1;input.max=({rating:5,commission:100,discount:99,fee:10000000})[key]||1000000000}
    l.append(input);f.append(l);
   }
   const b=button(title,()=>f.reportValidity()&&save(Object.fromEntries(new FormData(f))));
@@ -62,6 +62,26 @@
   const cell=v=>'"'+String(v??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
   const csv=[cols,...rows.map(o=>cols.map(k=>o[k]))].map(row=>row.map(cell).join(',')).join('\r\n');
   const a=el('a');a.download='KPM-orders.csv';a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ }
+ function receipt(o){
+  const sheet=document.implementation.createHTMLDocument('KPM payment receipt');
+  const delivery=o.delivery||{};
+  const items=el('table');
+  for(const fields of [['Item','Quantity','Price','Amount'],...o.items.map(i=>[i.name||i.variantId,i.quantity,money(i.unitPriceMinor),money(i.unitPriceMinor*i.quantity)])]){
+   const row=el('tr');
+   for(const field of fields)row.append(el('td',field));
+   items.append(row);
+  }
+  const css=el('style','body{max-width:720px;margin:48px auto;font:16px/1.6 system-ui;padding:20px;color:#173729}table{width:100%;border-collapse:collapse}td{padding:10px;border-bottom:1px solid #ccc}tr:first-child{background:#edf5ee;font-weight:bold}td:last-child{text-align:right}');
+  sheet.head.append(css);
+  sheet.body.append(el('h1','KPM Private Limited'),el('h2','Payment receipt'),line('Order '+o.id),
+   line('Ordered '+date(o.createdAt)+' IST'),line(delivery.name||''),items,
+   line('Delivery and packing included · '+money(o.fee||0)),el('h2','Verified payment · '+money(o.totalMinor)),
+   line('UPI reference · '+o.reference),line('Order status at download · '+o.status),
+   line('For a tax invoice, contact KPM. This receipt confirms the recorded payment only.'));
+  const a=el('a');a.download='KPM-receipt-'+o.id+'.html';
+  a.href=URL.createObjectURL(new Blob(['<!doctype html>',sheet.documentElement.outerHTML],{type:'text/html;charset=utf-8'}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
  }
  function orderList(host,rows,refresh,mode){
   const admin=user().role==='admin',buyer=user().role==='customer';
@@ -84,6 +104,7 @@
    for(const o of shown){
     const n=el('details'),id=o.id;
     n.append(el('summary',o.status+' · '+money(o.totalMinor)+' · '+id),line(date(o.createdAt)),line(o.timeline||'Request received'));
+    if(o.fee>0)n.append(line("Delivery and packing · "+money(o.fee)));
     if(o.delivery)n.append(line(Object.values(o.delivery).filter(Boolean).join(', ')));
     if(o.returnReason)n.append(line('Return request · '+o.returnReason),line(o.returnNote||''));
     const returns=(label,status,caption)=>n.append(form(label,[['note',caption,'text','',500]],v=>confirm(label+' for order '+id+'?')&&save('returns',{id,status,note:v.note.trim()})));
@@ -97,6 +118,7 @@
      returns('Record completed refund','refunded','Bank refund reference');
     }
     if(o.tracking)n.append(line('Shipment · '+o.tracking));
+    if(o.payment==='verified'&&(buyer||admin))n.append(button('Download payment receipt',()=>receipt(o)));
     if(o.payment)n.append(line('UPI · '+o.payment+' · '+o.reference));
     for(const i of o.items){
      n.append(line((i.name||i.variantId)+' × '+i.quantity+' · '+money(i.unitPriceMinor*i.quantity)));
@@ -187,6 +209,67 @@
    if(key==='settings'){
     record(area,identity.name||identity.username,identity.email,identity.superAdmin?'Super Admin':'Admin');
     if(identity.superAdmin)area.append(button('Open CRM',()=>location.assign('crm/')));
+   }
+   if(key==='onboarding'||(key==='listings'&&identity.superAdmin)){
+    area.append(el('h3','Business document review'));
+    const docs=await all('portal/documents');
+    if(!docs.length)area.append(line('No documents submitted.'));
+    if(!admin&&docs.filter(x=>x.review_status==='pending').length<5){
+     const kind=el('select'),image=el('input');
+     kind.setAttribute('aria-label','Document type');image.type='file';image.accept='image/jpeg,image/png';image.setAttribute('aria-label','Document image');
+     for(const label of ['Business registration','GST registration','Trading licence'])kind.add(new Option(label,label));
+     area.append(line('Provide a legible JPEG or PNG of a business document only. Exclude personal ID and banking details.'),kind,image,button('Submit document',async()=>{
+      const file=image.files[0];
+      if(!file||file.size>8000000||!['image/jpeg','image/png'].includes(file.type))throw Error('Choose a JPEG or PNG up to 8 MB.');
+      const bitmap=await createImageBitmap(file),scale=Math.min(1,1900/Math.max(bitmap.width,bitmap.height));
+      const canvas=el('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+      const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+      const jpeg=canvas.toDataURL('image/jpeg',.8).split(',')[1];
+      if(!jpeg||jpeg.length>820000)throw Error('Use a smaller, cropped document image.');
+      if(user()===identity)await save('documents',{type:kind.value,jpeg});
+     }));
+    }
+    for(const x of docs){
+     const row=record(area,x.display_name,x.document_type,x.review_status,date(x.uploaded_at));
+     row.append(button('View document',async()=>{
+      const img=el('img');img.alt=x.document_type;img.style.maxWidth='100%';
+      img.src='data:image/jpeg;base64,'+(await api('portal/document?id='+encodeURIComponent(x.id))).jpeg;
+      row.append(img,button('Close image',()=>img.remove()));
+     }));
+     if(admin&&x.review_status==='pending')for(const status of ['verified','rejected'])row.append(button('Mark '+status,()=>confirm('Mark this document '+status+'?')&&save('documents',{id:x.id,status})));
+    }
+   }
+   if(key==='delivery'&&admin){
+    area.append(el('h3','Delivery and packing by PIN'),line('One charge per order. Unlisted PINs require manual review.'));
+    if(identity.superAdmin)area.append(form('Save PIN charge',[['id','Six-digit PIN','text','',6],['fee','Charge in paise','number']],v=>confirm('Apply '+money(Number(v.fee))+' to future orders for '+v.id+'?')&&save('rates',{id:v.id,fee:Number(v.fee)})));
+    for(const x of await all('portal/rates')){
+     const row=record(area,x.id,money(x.fee));
+     if(identity.superAdmin)row.append(button('Remove charge',()=>confirm('Return this PIN to manual review?')&&save('rates',{id:x.id},'DELETE')));
+    }
+   }
+   if(key==='payments'&&identity.superAdmin){
+    area.append(el('h3','Partner commission'),line('Rates apply to future orders only.'));
+    for(const x of await all('portal/commissions')){
+     const row=record(area,x.display_name,x.percent==null?'No rate set':x.percent+'%');
+     row.append(form('Set commission',[['commission','Whole percent','number',x.percent??'']],v=>confirm('Set commission to '+v.commission+'%?')&&save('commissions',{id:x.id,percent:Number(v.commission)})));
+     if(x.percent!=null)row.append(button('Remove rate',()=>confirm('Remove this rate for new orders?')&&save('commissions',{id:x.id},'DELETE')));
+    }
+   }
+   if(key==='payments'||key==='settlements'){
+    area.append(el('h3','Delivered and paid items'),line('Estimated proceeds before settlement. Payments are made separately.'));
+    const earnings=await all('portal/earnings');
+    if(!earnings.length)area.append(line('No eligible order lines.'));
+    for(const x of earnings)record(area,x.order_id,x.partner_id,'Gross '+money(x.gross),x.commission==null?'No rate at checkout':'Commission '+money(x.commission)+' · Net '+money(x.gross-x.commission));
+   }
+   if(key==='campaigns'&&admin){
+    area.append(el('h3','KPM product discounts'),line('Discounts change storefront prices. Announcements below only display a message.'));
+    for(const x of await all('portal/discounts')){
+     const row=record(area,x.name+' · '+x.id,'List '+money(x.price_minor)+' · Selling price '+money(x.net));
+     row.append(form('Apply discount',[['discount','Whole percent (1–99)','number',x.percent??'']],v=>confirm('Apply '+v.discount+'% off '+x.name+'?')&&save('discounts',{id:x.id,percent:Number(v.discount)})));
+     if(x.percent)row.append(button('Remove discount',()=>confirm('Restore list price?')&&save('discounts',{id:x.id},'DELETE')));
+    }
+    area.append(el('h3','Announcements'));
    }
    if(key==='onboarding'){
     const p=await api('portal/business');

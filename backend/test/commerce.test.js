@@ -8,7 +8,7 @@ const cases=DatabaseSync?test:test.skip;
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,"0")).join("");
 async function setup(){
  const db=new DatabaseSync(":memory:");
- for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","0007_portals.sql","../account-auth/login-monitor.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
+ for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","0007_portals.sql","0008_operations.sql","../account-auth/login-monitor.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
  const token={customer:"1".repeat(64),other:"2".repeat(64),admin:"3".repeat(64),partner:"4".repeat(64),second:"5".repeat(64),noMFA:"6".repeat(64)};
  const tm=Math.floor(Date.now()/1000);
  for(const [name,role] of Object.entries({customer:"customer",other:"customer",admin:"admin",partner:"partner",second:"partner",noMFA:"admin"})){
@@ -115,4 +115,91 @@ cases("portal checkout, account isolation, manual payment, tracking and moderati
  const item=await post("listings","partner",{name:"Tea",description:"Tea leaves",price:400,quantity:3});
  assert.equal(db.prepare("SELECT status FROM products WHERE id=?").get(item.id).status,"pending_review");
  await post("listings","admin",{id:item.id,status:"published"});
+});
+
+cases("quotes, discounts and commission snapshots stay consistent across orders, UPI and partner views",async()=>{
+ const {db,env,call,qty}=await setup();
+ try{
+ const save=(key,b,who="admin")=>call("/portal/"+key,who,"POST",b);
+ const read=async(key,who="admin")=>(await (await call(key,who)).json()).data;
+ const rate={id:"600001",fee:175};
+ assert.equal((await save("rates",rate)).status,403);
+ db.exec("INSERT INTO account_super_admin(user_id) VALUES('admin')");
+ assert.equal((await save("discounts",{id:"v3",percent:10},"customer")).status,403);
+ assert.equal((await save("discounts",{id:"v3",percent:100})).status,400);
+ assert.equal((await save("discounts",{id:"v1",percent:5})).status,409);
+ assert.equal((await save("discounts",{id:"v3",percent:10})).status,200);
+ assert.equal((await save("rates",rate)).status,200);
+ assert.equal((await save("commissions",{id:"p1",percent:7})).status,200);
+ const products=(await (await worker.fetch(new Request("https://kpm.test/api/products"),env)).json()).data;
+ assert.equal(products.find(x=>x.id==="own").variants[0].priceMinor,810);
+ assert.equal((await read("/portal/quote?pin=600001","customer")).fee,175);
+ const delivery={name:"Test",address:"1 Street",pin:"600001",mobile:"9000000000",state:"TN",district:"City",village:"PO",type:"Home"};
+ const items=[{variantId:"v1",quantity:2,expectedPrice:500},{variantId:"v3",quantity:1,expectedPrice:900}];
+ const order=fee=>call("/orders","customer","POST",{requestKey:"price-check-00001",items,delivery,fee});
+ assert.equal((await order(175)).status,409);
+ items[1].expectedPrice=810;
+ assert.equal((await order(1)).status,409);
+ assert.equal(qty("v1"),5);
+ const {id,totalMinor}=await (await order(175)).json();
+ assert.equal(totalMinor,1985);
+ assert.equal((await read("/orders","customer"))[0].totalMinor,1985);
+ assert.equal((await read("/orders","partner"))[0].totalMinor,1000);
+ await save("commissions",{id:"p1",percent:9});
+ await save("rates",{...rate,fee:200});
+ assert.equal((await (await order(175)).json()).totalMinor,1985);
+ assert.equal(qty("v1"),3);
+ db.prepare("UPDATE orders SET status='accepted' WHERE id=?").run(id);
+ Object.assign(env,{MANUAL_UPI_ENABLED:"true",MERCHANT_UPI_ID:"test@bank",MERCHANT_UPI_NAME:"Test"});
+ assert.equal((await read("/portal/upi?order="+id,"customer")).total,1985);
+ db.prepare("UPDATE orders SET status='delivered' WHERE id=?").run(id);
+ assert.equal((await read("/portal/earnings","partner")).length,0);
+ db.prepare("INSERT INTO payments(id,order_id,provider,amount_minor,status) VALUES('pay',?,'manual_upi',1985,'verified')").run(id);
+ assert.equal((await read("/portal/earnings","partner"))[0].commission,70);
+ assert.equal((await read("/portal/earnings","second")).length,0);
+ db.prepare("UPDATE orders SET status='return_requested' WHERE id=?").run(id);
+ assert.equal((await read("/portal/earnings","partner")).length,0);
+ }finally{db.close()}
+});
+
+cases("partner document images are private and only a super admin can decide once",async()=>{
+ const {call,db}=await setup();
+ try{
+ const type="Business registration",jpeg="/9j/2Q==";
+ const upload=await call("/portal/documents","partner","POST",{type,jpeg});
+ assert.equal(upload.status,200);
+ const {id}=(await upload.json()).data;
+ const read=who=>call("/portal/document?id="+id,who);
+ assert.equal((await read("admin")).status,403);
+ assert.equal((await read("customer")).status,403);
+ assert.equal((await read("second")).status,403);
+ db.exec("INSERT INTO account_super_admin(user_id) VALUES('admin')");
+ assert.equal((await (await read("admin")).json()).data.jpeg,jpeg);
+ const review=()=>call("/portal/documents","admin","POST",{id,status:"verified"});
+ assert.equal((await review()).status,200);
+ assert.equal((await review()).status,409);
+ }finally{db.close()}
+});
+
+cases("WhatsApp webhook stays closed until configured and only updates verified, known message IDs",async()=>{
+ const {db,env,call}=await setup();
+ try{
+ const path="/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=mock&hub.challenge=123";
+ assert.equal((await call(path)).status,503);
+ Object.assign(env,{WHATSAPP_APP_SECRET:"test",WHATSAPP_WEBHOOK_VERIFY_TOKEN:"mock",WHATSAPP_PHONE_ID:"1234567"});
+ assert.equal((await (await call(path)).text()),"123");
+ assert.equal((await call(path.replace("mock","wrong"))).status,403);
+ db.exec("INSERT INTO whatsapp_events(id,template_code,provider_message_id,status) VALUES('1','test','known','sent')");
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode("test"),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const event=async(status,phone="1234567",valid=true)=>{
+  const body=JSON.stringify({object:"whatsapp_business_account",entry:[{changes:[{field:"messages",value:{metadata:{phone_number_id:phone},statuses:[{id:"known",status},{id:"unknown",status}]}}]}]});
+  const mac=Buffer.from(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(body))).toString("hex");
+  return worker.fetch(new Request("https://kpm.test/api/commerce/whatsapp/webhook",{method:"POST",body:valid?body:body+" ",headers:{"x-hub-signature-256":"sha256="+mac}}),env);
+ };
+ const state=()=>db.prepare("SELECT status FROM whatsapp_events").get().status;
+ assert.equal((await event("read","1234567",false)).status,403);
+ await event("read","other");assert.equal(state(),"sent");
+ await event("read");await event("sent");assert.equal(state(),"read");
+ assert.equal(db.prepare("SELECT count(*) AS n FROM whatsapp_events").get().n,1);
+ }finally{db.close()}
 });

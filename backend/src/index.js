@@ -143,12 +143,13 @@ async function listPublicProducts(url, env, headers) {
         v.id AS variant_id,
         v.sku,
         v.attributes_json,
-        v.price_minor,
+        v.price_minor AS original_minor, prices.net AS price_minor,
         v.currency,
         COALESCE(i.quantity, 0) AS stock_quantity
       FROM selected_products selected
       INNER JOIN products p ON p.id = selected.id
       INNER JOIN product_variants v ON v.product_id = p.id AND v.is_active = 1
+      INNER JOIN portal_prices prices ON prices.id=v.id
       LEFT JOIN inventory i ON i.variant_id = v.id
       LEFT JOIN categories c ON c.id = p.category_id
       ORDER BY p.created_at DESC, p.name ASC, v.id ASC
@@ -172,6 +173,7 @@ async function listPublicProducts(url, env, headers) {
         sku: row.sku,
         attributes: row.attributes_json ? safeJson(row.attributes_json) : null,
         priceMinor: row.price_minor,
+        originalMinor: row.original_minor,
         currency: row.currency,
         stockQuantity: row.stock_quantity
       });

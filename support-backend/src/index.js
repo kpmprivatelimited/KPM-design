@@ -1,4 +1,5 @@
 import {
+  checkDriveAccess,
   uploadDriveFile,
   downloadDriveFile,
   deleteDriveFile,
@@ -45,6 +46,11 @@ async function handle(req,env) {
   const db = env.DB;
   const sql = (s,...args) => args.length?db.prepare(s).bind(...args):db.prepare(s);
   await sql("INSERT INTO support_users(id,portal_role,display_name) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET portal_role=excluded.portal_role,display_name=excluded.display_name",uid,role,String(user.name||user.username||role).slice(0,100)).run();
+  if(path==="/api/support/drive-status" && method==="GET"){
+    if(!root)return denied();
+    await checkDriveAccess(env);
+    return json(await sql("SELECT status,checked_at FROM support_provider_health WHERE provider='drive'").first());
+  }
   const access = path==="/api/support/access";
   if(access && !root) return denied();
   if(admin && !root && !await sql("SELECT 1 FROM support_access WHERE user_id=? AND enabled=1",uid).first()) return denied();
@@ -596,7 +602,9 @@ async function handle(req,env) {
   return fail(405,"Method unavailable");
 }
 
-export default {async fetch(req,env){
+export default {async fetch(req,env,ctx){
+  if(ctx?.waitUntil && req.method==="GET" && new URL(req.url).pathname==="/health" && env.SUPPORT_ENV==="production")
+    ctx.waitUntil(checkDriveAccess(env).catch(()=>console.warn("Drive readiness check unavailable")));
   const origin=req.headers.get("Origin");
   if(origin && (!origin.startsWith("https://") || !(env.ALLOWED_ORIGINS||"").split(",").map(s=>s.trim()).includes(origin))) return denied();
   let response;

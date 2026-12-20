@@ -240,6 +240,28 @@
 <div class="pagehead"><div><div class="eyebrow">PLATFORM CONFIGURATION</div><h1>Settings & audit logs</h1><p>Manage your administrator profile, KPM identity and security activity.</p></div><span class="preview">ADMIN SETTINGS</span></div>
 <section class="panel" style="margin-bottom:14px"><div class="panel-head"><h2>Admin profile</h2><span class="pill">Administrator</span></div><div id="my-tfa" style="margin:10px 0;padding:0 14px;border:1px solid #d6e6dc;border-radius:12px;background:#fff"></div>
 <div class="live" data-live="settings"></div></section>
+<section class="panel" style="margin-bottom:14px">
+<div class="panel-head"><h2>GST &amp; invoice details</h2><a href="invoices/">Open Invoice Studio</a></div>
+<p>Save KPM’s business details once for new invoices. The billing email appears on invoices. No email is sent from this form.</p>
+<form id="billing-profile" autocomplete="off">
+<fieldset id="billing-fields" disabled style="border:0;padding:0;min-width:0;margin:0">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0 14px">
+<div class="field"><label for="bill-name">Registered business name</label><input id="bill-name" name="seller" maxlength="160" required></div>
+<div class="field"><label for="bill-email">Billing email</label><input id="bill-email" name="email" type="email" maxlength="254"></div>
+<div class="field"><label for="bill-phone">Business phone</label><input id="bill-phone" name="phone" type="tel" maxlength="25"></div>
+<div class="field"><label for="bill-gstin">GSTIN</label><input id="bill-gstin" name="gstin" maxlength="15" pattern="[A-Za-z0-9]{15}" title="Enter 15 letters and digits" style="text-transform:uppercase"></div>
+<div class="field"><label for="bill-pan">PAN</label><input id="bill-pan" name="pan" maxlength="10" pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" style="text-transform:uppercase"></div>
+<div class="field"><label for="bill-hsn">Default HSN / SAC</label><input id="bill-hsn" name="hsn" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8"></div>
+<div class="field"><label for="bill-tax">Default GST rate (%)</label><input id="bill-tax" name="tax" type="number" min="0" max="100" step="0.01"></div>
+<div class="field"><label for="bill-address">Registered address</label><textarea id="bill-address" name="selleraddr" maxlength="500" rows="3"></textarea></div>
+<div class="field"><label for="bill-payment">Payment instructions shown on invoices</label><textarea id="bill-payment" name="payment" maxlength="500" rows="3"></textarea></div>
+<div class="field"><label for="bill-terms">Terms and notes</label><textarea id="bill-terms" name="terms" maxlength="1000" rows="3"></textarea></div>
+</div>
+<p>Leave the rate and HSN / SAC blank if they vary by item. Enter only information you want customers to see.</p>
+<button class="btn" type="submit">Save invoice details</button>
+</fieldset>
+<div class="toolbar"><button class="btn light" id="billing-reload" type="button">Reload settings</button><span role="status" id="billing-status"></span></div>
+</form></section>
 <nav class="toolbar"><a href="crm/">CRM</a><a href="integrations/">Integrations</a><button class="btn light" data-go="audit">Audit log</button></nav></section>
 <section id="tab-audit" class="tab"><div class="panel"><h2>Account audit log</h2><div class="live" data-live="audit" aria-live="polite"></div></div></section>
 <section id="tab-support" class="tab">
@@ -519,4 +541,4 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
  window.addEventListener('kpm-signed-out',()=>{revision++;clearTimeout(timer);modal.close();target=null;pass.value='';$('customer-delete-target').textContent='';$('customer-delete-error').textContent='';feedback.textContent='';$('customer-admin-search').value='';$('customer-admin-status').value='';clear();showMessage('Sign in to view registered customers.');});
 })();
 </script>
-<script src="../assets/kpm-catalogue.js?v=2" defer></script><script src="../assets/kpm-monitor.js?v=2" defer></script><script src="../assets/kpm-login-monitor.js?v=4" defer></script><script src="../assets/portals.js?v=2" defer></script></body></html>
+<script src="../assets/kpm-catalogue.js?v=2" defer></script><script src="../assets/kpm-monitor.js?v=2" defer></script><script src="../assets/kpm-login-monitor.js?v=4" defer></script><script src="../assets/portals.js?v=2" defer></script><script src="../assets/invoice-profile.js?v=1" defer></script></body></html>

@@ -338,6 +338,26 @@ function address(input){
  return /^[6-9]\d{9}$/.test(out.mobile)&&/^[1-9]\d{5}$/.test(out.pin)?out:null;
 }
 
+// Store only the fields used by Invoice Studio. Never accept mail credentials or buyer data.
+function billingFields(input){
+ const result={};
+ for(const [key,max] of Object.entries({seller:160,selleraddr:500,email:254,phone:25,gstin:15,pan:10,hsn:8,tax:6,payment:500,terms:1000})){
+  const value=input?.[key]??"";
+  if(typeof value!=="string"||value.length>max||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))return null;
+  result[key]=value.trim();
+ }
+ result.gstin=result.gstin.toUpperCase();
+ result.pan=result.pan.toUpperCase();
+ if(!result.seller||/[\r\n]/.test(result.seller))return null;
+ if(result.email&&!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(result.email))return null;
+ if(result.phone&&!/^\+?[\d ()-]{6,24}$/.test(result.phone))return null;
+ if(result.gstin&&!/^[0-9A-Z]{15}$/.test(result.gstin))return null;
+ if(result.pan&&!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(result.pan))return null;
+ if(result.hsn&&!/^\d{4,8}$/.test(result.hsn))return null;
+ if(result.tax&&(!/^\d{1,3}(\.\d{1,2})?$/.test(result.tax)||Number(result.tax)>100))return null;
+ return result;
+}
+
 async function portal(req,env,a,url,h){
  const db=env.DB,admin=a.role==="admin",buyer=a.role==="customer",seller=a.role==="partner";
  const key=url.pathname.slice("/api/commerce/portal/".length);
@@ -352,6 +372,10 @@ async function portal(req,env,a,url,h){
  const uuid=()=>crypto.randomUUID();
  const payReady=env.MANUAL_UPI_ENABLED==="true"&&env.MERCHANT_UPI_ID&&env.MERCHANT_UPI_NAME;
  if(req.method==="GET"){
+  if(key==="invoice-profile"&&admin){
+   const row=await query("SELECT details,version,updated_at FROM portal_invoice_profile WHERE singleton=1").first();
+   return ok(row?{fields:JSON.parse(row.details),version:row.version,updatedAt:row.updated_at}:{fields:{},version:0});
+  }
   if(key==="whatsapp"&&admin){
    if(!await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first())return denied();
    const phone=env.WHATSAPP_PHONE_ID,version=env.WHATSAPP_GRAPH_VERSION;
@@ -411,6 +435,21 @@ async function portal(req,env,a,url,h){
   if(key==="reviews"&&!buyer)return list(`SELECT r.id,p.name,r.rating,r.body,r.moderation_status FROM reviews r JOIN order_items i ON i.id=r.order_item_id JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
    ${seller?"WHERE i.partner_id=? AND r.moderation_status='approved'":""} ORDER BY r.rowid DESC`,...(seller?[a.partner_id]:[]));
   return denied();
+ }
+ if(key==="invoice-profile"){
+  if(!admin)return denied();
+  if(req.method!=="POST")return bad();
+  const b=await body(req,16384);
+  const fields=billingFields(b?.fields);
+  if(!fields||!integer(b?.version,0,2147483646))return bad();
+  const record=JSON.stringify(fields);
+  // Reject an outdated edit and audit successful saves without copying account data into logs.
+  const write=b.version===0
+   ?query("INSERT OR IGNORE INTO portal_invoice_profile(singleton,version,details,updated_by) VALUES(1,1,?,?)",record,a.id)
+   :query("UPDATE portal_invoice_profile SET version=version+1,details=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE singleton=1 AND version=?",record,a.id,b.version);
+  const [saved]=await db.batch([write,
+   query("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'invoice_profile_updated','invoice_profile','1' WHERE changes()=1",uuid(),a.id)]);
+  return saved.meta.changes===1?ok({fields,version:b.version+1}):error("CONFLICT",409,h);
  }
  const b=await body(req,key==="documents"&&seller?850000:8192);
  if(!b)return bad();

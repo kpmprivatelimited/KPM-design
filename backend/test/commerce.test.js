@@ -8,7 +8,7 @@ const cases=DatabaseSync?test:test.skip;
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,"0")).join("");
 async function setup(){
  const db=new DatabaseSync(":memory:");
- for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","0007_portals.sql","0008_operations.sql","../account-auth/login-monitor.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
+ for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","0007_portals.sql","0008_operations.sql","0009_invoice_profile.sql","../account-auth/login-monitor.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
  const token={customer:"1".repeat(64),other:"2".repeat(64),admin:"3".repeat(64),partner:"4".repeat(64),second:"5".repeat(64),noMFA:"6".repeat(64)};
  const tm=Math.floor(Date.now()/1000);
  for(const [name,role] of Object.entries({customer:"customer",other:"customer",admin:"admin",partner:"partner",second:"partner",noMFA:"admin"})){
@@ -201,5 +201,37 @@ cases("WhatsApp webhook stays closed until configured and only updates verified,
  await event("read","other");assert.equal(state(),"sent");
  await event("read");await event("sent");assert.equal(state(),"read");
  assert.equal(db.prepare("SELECT count(*) AS n FROM whatsapp_events").get().n,1);
+ }finally{db.close()}
+});
+
+cases("invoice defaults stay admin-only, survive reload, reject stale edits and only store allowed fields",async()=>{
+ const {call,db}=await setup();
+ try{
+  const path="/portal/invoice-profile";
+  const fields={seller:"KPM Test",gstin:"33abcde1234f1z5",email:"billing@example.test",tax:"0",hsn:"1000",buyer:"Ignore",password:"Ignore"};
+  const save=(version,patch={},role="admin")=>call(path,role,"POST",{version,fields:{...fields,...patch}});
+  const read=async()=>(await (await call(path,"admin")).json()).data;
+  assert.equal((await read()).version,0);
+  for(const role of ["customer","partner"]){
+   assert.equal((await call(path,role)).status,403);
+   assert.equal((await save(0,{},role)).status,403);
+  }
+  assert.equal((await call(path)).status,401);
+  for(const invalid of [{email:"invalid"},{gstin:"short"},{tax:"-1"},{tax:"150"},{seller:" "},{tax:"3x"}])
+   assert.equal((await save(0,invalid)).status,400);
+  assert.equal((await save(0)).status,200);
+  assert.equal((await save(0)).status,409);
+  const first=await read();
+  assert.equal(first.fields.gstin,"33ABCDE1234F1Z5");
+  assert.equal(first.fields.tax,"0");
+  assert.equal(first.fields.email,fields.email);
+  assert.equal(first.fields.buyer,undefined);
+  assert.equal(first.fields.password,undefined);
+  assert.equal((await save(1,{gstin:"",tax:"5.25",email:"new@example.test"})).status,200);
+  assert.equal((await save(1)).status,409);
+  const latest=await read();
+  assert.equal(latest.version,2);assert.equal(latest.fields.gstin,"");
+  assert.equal(latest.fields.email,"new@example.test");
+  assert.equal(db.prepare("SELECT count(*) n FROM audit_logs WHERE action='invoice_profile_updated'").get().n,2);
  }finally{db.close()}
 });

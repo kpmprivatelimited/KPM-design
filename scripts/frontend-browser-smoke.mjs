@@ -151,10 +151,15 @@ async function signIn(role,username="test-"+role){
 }
 
 page.on("pageerror", error => errors.push(error.stack || error.message));
-let submitted;
+let submitted, invoiceProfile={version:0,fields:{}};
 await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
  const r=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  if(r.method()==='OPTIONS')return route.fulfill({status:204,headers});
+ if(r.url().endsWith('/portal/invoice-profile')){
+  if(sessions.get(r.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
+  if(r.method()==='POST')invoiceProfile={fields:r.postDataJSON().fields,version:invoiceProfile.version+1};
+  return route.fulfill({headers,json:{data:invoiceProfile}});
+ }
  if(r.method()==='POST'&&r.url().endsWith('/orders')){
   if(sessions.get(r.headers().authorization?.slice(7))?.role!=='customer')return route.fulfill({status:403,headers,json:{}});
   submitted=r.postDataJSON();
@@ -324,6 +329,22 @@ try {
     await page.locator('#cat-items').getByRole('button',{name:action,exact:true}).click();
     await page.locator('#cat-items').getByText(expected).waitFor({timeout:5000});
   }
+
+  await page.locator('button[data-tab="settings"]').click();
+  await page.locator('#bill-email').fill('accounts@example.test');
+  await page.locator('#bill-gstin').fill('33ABCDE1234F1Z5');
+  await page.locator('#bill-tax').fill('5');
+  await page.getByRole('button',{name:'Save invoice details'}).click();
+  await page.locator('#billing-status').filter({hasText:'Saved.'}).waitFor({timeout:5000});
+  await page.getByText('Open Invoice Studio',{exact:true}).click();
+  await page.locator('#pv-contact').filter({hasText:'accounts@example.test'}).waitFor({timeout:5000});
+  if(await page.locator('#gstin').inputValue()!=='33ABCDE1234F1Z5')throw Error('GSTIN was not filled');
+  await page.locator('#price').fill('200');
+  if(!(await page.locator('#pv-total').innerText()).includes('210.00'))throw Error('Invoice rate was not applied');
+  await page.locator('#kind').selectOption('partner');
+  if(await page.locator('#gstin').inputValue()||await page.locator('#pv-contact').innerText())throw Error('Partner template retained KPM details');
+  await page.goto(base+'/admin/',{waitUntil:'domcontentloaded'});
+  await page.getByRole("button",{name:"Logout",exact:true}).waitFor({timeout:7000});
 
   // A refresh restores the verified admin session; logout returns to the gate.
   await page.reload({waitUntil:"domcontentloaded"});

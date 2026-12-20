@@ -1,40 +1,56 @@
+// Cloudflare stores the original credentials. Remove only surrounding paste
+// formatting and the matching environment variable label, never log their values.
+function secret(env, key) {
+  let value = String(env[key] ?? "").trim();
+  if (value.startsWith(key + "=")) value = value.slice(key.length + 1).trim();
+  if (value.length >= 2 && ['"', "'"].includes(value[0]) && value.at(-1) === value[0])
+    value = value.slice(1,-1).trim();
+  return value;
+}
+
+class DriveAuthError extends Error {
+  constructor(status) {
+    super("Google Drive authorization failed");
+    this.status = status;
+  }
+}
+
 export async function getDriveToken(env) {
-  if (!env.GOOGLE_CLIENT_ID ||
-      !env.GOOGLE_CLIENT_SECRET ||
-      !env.GOOGLE_REFRESH_TOKEN) {
-    throw new Error("Google Drive is not configured");
+  const client_id = secret(env, "GOOGLE_CLIENT_ID");
+  const client_secret = secret(env, "GOOGLE_CLIENT_SECRET");
+  const refresh_token = secret(env, "GOOGLE_REFRESH_TOKEN");
+  if (!client_id || !client_secret || !refresh_token)
+    throw new DriveAuthError("configuration_missing");
+
+  const body = new URLSearchParams({client_id,client_secret,refresh_token,grant_type:"refresh_token"});
+  let response;
+  try {
+    response = await fetch("https://oauth2.googleapis.com/token", {
+      method:"POST", redirect:"error", signal:AbortSignal.timeout(8000),
+      headers:{"Content-Type":"application/x-www-form-urlencoded", "Accept":"application/json"},
+      body:body.toString()
+    });
+  } catch {
+    throw new DriveAuthError("token_endpoint_unreachable");
   }
 
-  const response = await fetch(
-    "https://oauth2.googleapis.com/token",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: new URLSearchParams({
-        client_id: env.GOOGLE_CLIENT_ID,
-        client_secret: env.GOOGLE_CLIENT_SECRET,
-        refresh_token: env.GOOGLE_REFRESH_TOKEN,
-        grant_type: "refresh_token"
-      })
-    }
-  );
-
+  const data = await response.json().catch(()=>null);
   if (!response.ok) {
-    let providerError = "unknown_error";
-    try {
-      const failure = await response.json();
-      providerError = String(failure?.error || "unknown_error").replace(/[^a-z0-9_-]/gi, "").slice(0, 64);
-    } catch {}
-    console.error("KPM Google Drive token refresh rejected", { status: response.status, error: providerError });
-    throw new Error("Google Drive authorization failed (" + providerError + ")");
+    // Allow only fixed outcomes in the private diagnostic. Provider error text
+    // and the credentials never leave this function.
+    const reason = data?.error;
+    if (reason === "invalid_client") throw new DriveAuthError("invalid_client");
+    if (reason === "invalid_grant") throw new DriveAuthError("reauthorize");
+    if (reason === "unauthorized_client" || reason === "access_denied")
+      throw new DriveAuthError("client_denied");
+    if (reason === "invalid_request") throw new DriveAuthError("invalid_request");
+    if (reason === "invalid_scope") throw new DriveAuthError("invalid_scope");
+    if (response.status === 429 || response.status >= 500)
+      throw new DriveAuthError("google_unavailable");
+    throw new DriveAuthError("token_http_"+response.status);
   }
-
-  const data = await response.json();
-  if (!data.access_token) {
-    throw new Error("Google Drive token unavailable");
-  }
+  if (!data?.access_token || typeof data.access_token!=="string")
+    throw new DriveAuthError("token_missing");
   return data.access_token;
 }
 
@@ -151,12 +167,15 @@ export async function deleteDriveFile(env, fileId) {
 
 // Only the Worker can read the OAuth secret. Store a coarse outcome privately,
 // never a token, folder identifier, attachment name or Google response.
-export async function checkDriveAccess(env) {
+export async function checkDriveAccess(env, adminRetry = false) {
   const db = env.DB;
   const row = await db.prepare(`INSERT INTO support_provider_health(provider,checked_at,status)
     VALUES('drive',unixepoch(),'checking') ON CONFLICT(provider) DO UPDATE SET
     checked_at=excluded.checked_at,status='checking'
-    WHERE checked_at < unixepoch()-3600 RETURNING checked_at`).first();
+    WHERE checked_at < unixepoch()-CASE
+     WHEN ?=1 THEN 30 WHEN status='ready' THEN 3600
+     WHEN status='checking' THEN 90 ELSE 300 END RETURNING checked_at`)
+    .bind(Number(adminRetry)).first();
   if (!row) return;
   let status = "configuration_missing";
   if (env.GOOGLE_DRIVE_FOLDER_ID && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REFRESH_TOKEN) {
@@ -169,13 +188,15 @@ export async function checkDriveAccess(env) {
         "?supportsAllDrives=true&fields=mimeType,trashed,capabilities(canAddChildren)", {
         headers: {Authorization: "Bearer " + token}, signal: AbortSignal.timeout(8000)
       });
+      if (response.status === 404) status = "folder_not_found";
+      if (response.status === 403) status = "folder_denied";
       if (response.ok) {
         const folder = await response.json();
         status = !folder.trashed && folder.mimeType === "application/vnd.google-apps.folder"
           && folder.capabilities?.canAddChildren === true ? "ready" : "folder_not_writable";
       }
     } catch (e) {
-      if (e.message?.includes("(invalid_grant)")) status = "reauthorize";
+      if (e instanceof DriveAuthError) status = e.status;
     }
   }
   await db.prepare("UPDATE support_provider_health SET status=? WHERE provider='drive' AND checked_at=?")

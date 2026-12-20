@@ -48,7 +48,7 @@ async function handle(req,env) {
   await sql("INSERT INTO support_users(id,portal_role,display_name) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET portal_role=excluded.portal_role,display_name=excluded.display_name",uid,role,String(user.name||user.username||role).slice(0,100)).run();
   if(path==="/api/support/drive-status" && method==="GET"){
     if(!root)return denied();
-    await checkDriveAccess(env);
+    await checkDriveAccess(env,true);
     return json(await sql("SELECT status,checked_at FROM support_provider_health WHERE provider='drive'").first());
   }
   const access = path==="/api/support/access";
@@ -451,17 +451,8 @@ async function handle(req,env) {
     try{
       stored=await uploadDriveFile(env,
         new File([file],name,{type:"application/octet-stream"}));
-    }catch(e){
-      const message=String(e?.message||"");
-      console.error("KPM attachment Drive upload failed",message);
-      const safeMessages=[
-        "Google Drive is not configured",
-        "Google Drive authorization failed",
-        "Google Drive token unavailable",
-        "Google Drive folder is not configured",
-        "Google Drive upload failed"
-      ];
-      return fail(502,safeMessages.includes(message)||/^Google Drive authorization failed \([a-z0-9_-]{1,64}\)$/.test(message)?message:"Attachment storage failed");
+    }catch{
+      return fail(502,"Attachment storage unavailable. Please contact KPM Support.");
     }
 
     try{

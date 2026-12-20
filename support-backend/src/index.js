@@ -126,6 +126,19 @@ async function handle(req,env) {
   }
   const scope=root?"1":admin?"(c.assigned_to IS NULL OR c.assigned_to=?1)":"(c.created_by=?1 AND c.portal_role=?2)";
   const args=root?[]:admin?[uid]:[uid,role];
+  // Use the inbox scope for all customer history, including closed threads.
+  if(path==="/api/support/customer-history"&&method==="GET"){
+    if(!admin)return denied();
+    const customer=new URL(req.url).searchParams.get("customer");
+    if(!customer||customer.length>128)return fail(400,"Missing customer");
+    const result=await sql(`SELECT c.id,c.subject,c.status,c.created_at,t.id ticket,t.status ticketStatus,
+      t.created_at opened,t.updated_at updated,agent.display_name assigned,c.assigned_to
+      FROM support_conversations c LEFT JOIN support_tickets t ON t.conversation_id=c.id
+      LEFT JOIN support_users agent ON agent.id=c.assigned_to
+      WHERE ${scope} AND c.portal_role='customer' AND c.created_by=?
+      ORDER BY c.created_at DESC,c.id LIMIT 100 OFFSET ?`,...args,customer,pageOffset).all();
+    return json({rows:result.results});
+  }
   if(path===base && method==="GET"){
     const result=await sql(`SELECT c.id,c.created_by,c.portal_role,c.subject,
       CASE WHEN c.status='pending' THEN 'in_progress' ELSE c.status END AS status,
@@ -157,7 +170,7 @@ async function handle(req,env) {
     if(!peer)return fail(409,"Assign an agent before calling");
     if(!admin&&!await sql("SELECT 1 FROM support_users u LEFT JOIN support_access a ON a.user_id=u.id WHERE u.id=? AND (u.portal_role='super_admin' OR (u.portal_role='admin' AND a.enabled=1))",peer).first())return fail(409,"Agent unavailable");
     await sql("UPDATE support_calls SET status=CASE WHEN status='ringing' THEN 'missed' ELSE 'ended' END,ended_at=CURRENT_TIMESTAMP WHERE conversation_id=? AND ((status='ringing' AND started_at<datetime('now','-1 minute')) OR (status='accepted' AND started_at<datetime('now','-2 hours')))",cid).run();
-    await sql("DELETE FROM support_call_events WHERE (event_type!='turn' AND created_at<datetime('now','-5 minutes')) OR created_at<datetime('now','-3 hours')").run();
+    await sql("DELETE FROM support_call_events WHERE (event_type NOT IN ('turn','hold','resume') AND created_at<datetime('now','-5 minutes')) OR created_at<datetime('now','-3 hours')").run();
     if(callPath && !await sql("SELECT 1 FROM support_calls WHERE id=? AND status IN ('ringing','accepted')",call.id).first())return fail(409,"Call ended");
     if(!callPath){
       if(method==="GET")return json({call:await sql("SELECT id,status,caller_id,callee_id,call_type FROM support_calls WHERE conversation_id=? AND status IN ('ringing','accepted') AND ((caller_id=? AND callee_id=?) OR (callee_id=? AND caller_id=?)) ORDER BY rowid DESC LIMIT 1",cid,uid,peer,uid,peer).first()||null});
@@ -311,7 +324,7 @@ async function handle(req,env) {
     }
     return fail(405,"Method unavailable");
   }
-  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(messages|assign|ticket|read|history|files|lifecycle|attachments|status|close|reopen)$/);
+  const match=path.match(/^\/api\/support\/conversations\/([\w-]+)\/(activity|messages|assign|ticket|read|history|files|lifecycle|attachments|status|close|reopen)$/);
   if(!match) return fail(404,"Not found");
   const [,cid,action]=match;
   const conv=await sql("SELECT c.* FROM support_conversations c WHERE "+scope+" AND c.id=?",...args,cid).first();
@@ -384,6 +397,22 @@ async function handle(req,env) {
       sql("UPDATE support_tickets SET status='open' WHERE conversation_id=? AND status='closed'",cid));
     await db.batch(batch);
     return json({id:key},201);
+  }
+  if(action==="activity"&&method==="GET"){
+    if(!admin)return denied();
+    const result=await sql(`SELECT * FROM (
+      SELECT l.created_at time,l.action kind,coalesce(u.display_name,l.actor_id) actor,
+       coalesce(target.display_name,json_extract(l.details_json,'$.to'),json_extract(l.details_json,'$.status')) detail,
+       l.id id,NULL attachment FROM support_audit_log l LEFT JOIN support_users u ON u.id=l.actor_id
+       LEFT JOIN support_users target ON target.id=json_extract(l.details_json,'$.to')
+       WHERE l.resource_type='conversation' AND l.resource_id=?
+      UNION ALL SELECT m.created_at,m.message_type,CASE WHEN m.message_type='system' THEN 'KPM Care' ELSE u.display_name END,
+       m.body,m.id,m.attachment_name FROM support_messages m JOIN support_users u ON m.sender_id=u.id WHERE m.conversation_id=?
+      UNION ALL SELECT k.started_at,'call.'||k.status,u.display_name,
+       CASE WHEN k.caller_id=? THEN 'Incoming' ELSE 'Outgoing' END||coalesce(' · ended '||k.ended_at,''),k.id,NULL
+       FROM support_calls k LEFT JOIN support_users u ON u.id=CASE WHEN k.caller_id=? THEN k.callee_id ELSE k.caller_id END WHERE k.conversation_id=?
+     ) ORDER BY time DESC,id LIMIT 100 OFFSET ?`,cid,cid,conv.created_by,conv.created_by,cid,pageOffset).all();
+    return json({rows:result.results});
   }
   if(action==="history" && method==="GET"){
     await sql("UPDATE support_calls SET status=CASE WHEN status='ringing' THEN 'missed' ELSE 'ended' END,ended_at=CURRENT_TIMESTAMP WHERE conversation_id=? AND ((status='ringing' AND started_at<=datetime('now','-1 minute')) OR (status='accepted' AND started_at<datetime('now','-2 hours')))",cid).run();

@@ -8,7 +8,7 @@ const cases=DatabaseSync?test:test.skip;
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,"0")).join("");
 async function setup(){
  const db=new DatabaseSync(":memory:");
- for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
+ for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","0007_portals.sql","../account-auth/login-monitor.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
  const token={customer:"1".repeat(64),other:"2".repeat(64),admin:"3".repeat(64),partner:"4".repeat(64),second:"5".repeat(64),noMFA:"6".repeat(64)};
  const tm=Math.floor(Date.now()/1000);
  for(const [name,role] of Object.entries({customer:"customer",other:"customer",admin:"admin",partner:"partner",second:"partner",noMFA:"admin"})){
@@ -58,4 +58,58 @@ cases("atomic rollback prevents partial order and oversell; disabled and role ga
  assert.equal((await s.call("/inventory","partner")).status,401);
  s.env.COMMERCE_ENABLED="false";assert.equal((await s.call("/orders","customer")).status,503);
  }finally{s.db.close();}
+});
+
+cases("portal checkout, account isolation, manual payment, tracking and moderation", async()=>{
+ const {env,call,db,qty}=await setup();
+ Object.assign(env,{MANUAL_UPI_ENABLED:"true",MERCHANT_UPI_ID:"test@bank",MERCHANT_UPI_NAME:"Test"});
+ const post=async(key,who,data,status=200)=>{
+  const r=await call("/portal/"+key,who,"POST",data);
+  const body=await r.json();assert.equal(r.status,status,key+JSON.stringify(body));return body.data;
+ };
+ const delivery={name:"Test",address:"1 Street",pin:"600001",mobile:"9000000000",state:"TN",district:"City",village:"PO",type:"Home"};
+ const address=await post("addresses","customer",delivery);
+ await post("addresses","other",{...delivery,id:address.id},409);
+ const payload={requestKey:"request-00000001",items:[{variantId:"v1",quantity:1}],delivery};
+ const {id}=await(await call("/orders","customer","POST",payload)).json();
+ assert.ok(id);
+ assert.equal((await call("/orders","customer","POST",payload)).status,200);
+ assert.equal(qty("v1"),4);
+ const orders=async who=>(await(await call("/orders?customer=customer",who)).json()).data;
+ assert.equal((await orders("other")).length,0);
+ assert.equal((await orders("admin"))[0].delivery.pin,delivery.pin);
+ assert.equal((await orders("partner"))[0].delivery,undefined);
+ const reference="123456789012";
+ await post("payment","customer",{id,reference},409);
+ assert.equal((await call("/orders/"+id,"admin","PATCH",{status:"accepted"})).status,200);
+ await post("dispatch","admin",{id,status:"packed"},409);
+ await post("payment","other",{id,reference},409);
+ await post("payment","customer",{id,reference});
+ assert.equal((await call("/orders/"+id,"admin","PATCH",{status:"cancelled"})).status,409);
+ await post("payment","admin",{id,reference,status:"verified"});
+ await post("payment","admin",{id,reference,status:"verified"},409);
+ for(const status of ["packed","shipped","delivered"])await post("dispatch","admin",{id,status,provider:"Test",tracking:"TRK"});
+ const order=(await orders("customer"))[0];
+ assert.equal(order.status,"delivered");assert.match(order.tracking,/TRK/);
+ const input={id:order.items[0].itemId,body:"Review",rating:4};
+ await post("reviews","other",input,409);
+ const review=await post("reviews","customer",input);
+ const reviews=async()=> (await(await call("/public?variant=v1")).json()).data;
+ assert.equal((await reviews()).length,0);
+ await post("reviews","admin",{id:review.id,status:"approved"});
+ assert.equal((await reviews()).length,1);
+ await post("returns","other",{id,status:"return_requested",note:"Return"},409);
+ await post("returns","customer",{id,status:"return_requested",note:"Return"});
+ await post("returns","admin",{id,status:"returned",note:"Received"});
+ await post("returns","admin",{id,status:"refunded",note:"refund1234"},403);
+ db.exec("INSERT INTO account_super_admin(user_id) VALUES('admin')");
+ await post("returns","admin",{id,status:"refunded",note:"refund1234"});
+ assert.equal(db.prepare("SELECT count(*) n FROM refunds").get().n,1);
+ const award={id:"customer",key:"reward1",points:10,reason:"Service credit"};
+ await post("rewards","admin",award);
+ await post("rewards","admin",award,409);
+ assert.equal(db.prepare("SELECT points_balance FROM loyalty_accounts").get().points_balance,10);
+ const item=await post("listings","partner",{name:"Tea",description:"Tea leaves",price:400,quantity:3});
+ assert.equal(db.prepare("SELECT status FROM products WHERE id=?").get(item.id).status,"pending_review");
+ await post("listings","admin",{id:item.id,status:"published"});
 });

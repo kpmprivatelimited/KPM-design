@@ -33,7 +33,7 @@ globalThis.fetch=async(url,{headers})=>{
 import {chromium} from 'playwright';
 const portal='https://kpmprivatelimited.github.io';
 env.ALLOWED_ORIGINS=portal;
-const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+const browser=await chromium.launch({args:['--allow-loopback-in-peer-connection','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
 try{
 async function open(id){
   const role=users[id];
@@ -105,26 +105,19 @@ for(const page of [customer,admin]){
  });
 }
 
+await admin.getByRole('button',{name:'Mute',exact:true}).click();
 // Verify the admin Hold/Resume controls reach the customer call UI.
 await admin.getByRole('button',{name:'Hold',exact:true}).click();
 await customer.getByText('Support agent is on hold',{exact:true}).waitFor();
 await admin.getByRole('button',{name:'Resume',exact:true}).click();
 await customer.locator('.care-call').getByText('Voice connected',{exact:true}).waitFor();
+await admin.getByRole('button',{name:'Unmute',exact:true}).click();
 console.log('Customer call Hold/Resume synchronization: PASS');
 
-await admin.getByRole('button',{name:'Record',exact:true}).click();
-
-await customer.getByRole('button',{
-  name:'Allow recording',exact:true
-}).click();
-
-await admin.getByRole('button',{
-  name:'Start recording',exact:true
-}).click();
-
-await admin.getByRole('button',{
-  name:'Stop recording',exact:true
-}).waitFor();
+await admin.getByRole('button',{name:'Start Recording',exact:true}).click();
+await customer.getByText('● This call is being recorded',{exact:true}).waitFor();
+assert.equal(await customer.getByRole('button',{name:/^(Allow|Decline|Start|Stop) recording$/i}).count(),0);
+await admin.getByRole('button',{name:'Stop Recording',exact:true}).waitFor();
 
 await admin.getByText(
   '● Recording both voices',
@@ -134,7 +127,7 @@ await admin.getByText(
 await admin.waitForTimeout(5000);
 
 await admin.getByRole('button',{
-  name:'Stop recording',exact:true
+  name:'Stop Recording',exact:true
 }).click();
 
 await admin.getByText(

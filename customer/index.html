@@ -38,57 +38,22 @@
 @media(max-width:520px){.order-detail-grid{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="../assets/customer-site-redesign.css?v=1">
-</head>
+<link rel="stylesheet" href="../assets/portals.css?v=1"></head>
 <body>
 <header class="top"><a class="brand" href="../">KPM<small>PRIVATE LIMITED</small></a><div style="display:flex;gap:16px;align-items:center"><a class="back" href="login/">Sign in / Create account</a><a class="back" href="../">← Back to marketplace</a></div></header>
 <main class="wrap">
-<div class="intro"><div><div class="eyebrow">YOUR KPM EXPERIENCE</div><h1>My account</h1><p>Everything you need for a simpler, more thoughtful shopping experience.</p></div><span class="demo">ACCOUNT · ORDER DEMO DATA</span></div>
+<div class="intro"><div><div class="eyebrow">YOUR KPM EXPERIENCE</div><h1>My account</h1><p>Everything you need for a simpler, more thoughtful shopping experience.</p></div></div>
 <div class="layout">
-<aside class="side"><div class="user"><div class="avatar">G</div><div><b>Guest customer</b><small>Welcome to KPM</small></div></div>
+<aside class="side"><div class="user"><div class="avatar">G</div><div><b>Customer</b><small>Welcome to KPM</small></div></div>
 <nav class="menu" aria-label="Customer account navigation">
 <button class="active" data-tab="overview"><span>⌂</span> Overview</button><button data-tab="orders"><span>▤</span> My orders</button><button data-tab="tracking"><span>↗</span> Track order</button><button data-tab="addresses"><span>⌖</span> Addresses</button><button data-tab="rewards"><span>✳</span> KPM rewards</button><button data-tab="profile"><span>○</span> My profile</button><button data-tab="support"><span>♡</span> Help & support</button>
 </nav></aside>
 <div class="main">
-<section id="tab-overview" class="tab">
-<div class="welcome"><div><h2>Welcome to KPM.</h2><p>Your shopping journey, all in one place.</p></div><div class="member">✳ &nbsp; CUSTOMER SPACE</div></div>
-<div class="stats"><div class="stat"><small>Total orders</small><strong>03</strong><em>Sample account</em></div><div class="stat"><small>Reward points</small><strong>250</strong><em>Demo balance</em></div><div class="stat"><small>Saved addresses</small><strong>02</strong><em>Sample entries</em></div></div>
-<div class="panel"><div class="panel-head"><h3>Recent orders</h3><button class="text-btn" data-go="orders">View all orders →</button></div>
-<div class="order"><div><b>#KPM-24018</b><small>12 Dec 2026</small></div><div><b>₹848.00</b><small>2 items</small></div><div><span class="pill">Delivered</span></div><button class="track" data-go="tracking">Details</button></div>
-<div class="order"><div><b>#KPM-23972</b><small>08 Dec 2026</small></div><div><b>₹499.00</b><small>1 item</small></div><div><span class="pill gold">In transit</span></div><button class="track" data-go="tracking">Track</button></div>
-</div>
-<div class="panel"><div class="panel-head"><h3>Your KPM rewards</h3><button class="text-btn" data-go="rewards">View rewards →</button></div><div class="reward"><div><strong>250 pts</strong><p>Illustrative points balance</p></div><span style="font-size:34px">✳</span></div></div>
-</section>
-<section id="tab-orders" class="tab hidden"><div class="panel"><div class="panel-head"><h3>My orders</h3><span class="pill gold">Illustrative demo history</span></div>
-<div class="order"><div><b>#KPM-24018</b><small>12 Dec 2026 · 2 items</small></div><div><b>₹848.00</b><small>Paid · UPI</small></div><div><span class="pill">Delivered</span></div><button class="track order-detail-open" data-order-id="KPM-24018" type="button">Details</button></div>
-<div class="order"><div><b>#KPM-23972</b><small>08 Dec 2026 · 1 item</small></div><div><b>₹499.00</b><small>Paid · UPI</small></div><div><span class="pill gold">In transit</span></div><button class="track order-track-open" data-order-id="KPM-23972" type="button">Track</button></div>
-<div class="order"><div><b>#KPM-23891</b><small>02 Dec 2026 · 3 items</small></div><div><b>₹1,249.00</b><small>Paid · Card</small></div><div><span class="pill">Delivered</span></div><button class="track order-detail-open" data-order-id="KPM-23891" type="button">Details</button></div>
-<div id="order-detail-view" class="order-detail hidden" aria-live="polite"></div>
-<p class="form-note">These sample orders are interface demonstrations, not actual purchases or payment records.</p>
-</div></section>
-<section id="tab-tracking" class="tab hidden"><div class="panel"><div class="panel-head"><h3>Track your order</h3><span class="pill gold">Demo tracking</span></div><p style="font-size:12px;color:#778075">Enter one of the sample order IDs from your order history.</p><form id="track-form" style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0"><input id="order-id" value="KPM-23972" aria-label="Order number" style="flex:1;min-width:180px;padding:12px;border:1px solid #dfe3d9;border-radius:7px;font:13px 'DM Sans'"><button class="action">Track order</button></form><div id="tracking-result" class="order-detail" aria-live="polite"><b>Enter an order number to see its sample progress.</b></div></div></section>
-<section id="tab-addresses" class="tab hidden">
-<div class="panel"><div class="panel-head"><h3>Saved addresses</h3><span class="pill gold">Local preview only</span></div>
-<div id="address-list" class="detail-grid">
-<div class="detail address-card"><small>HOME · DEFAULT</small><b>Guest Customer</b><p>Chennai, Tamil Nadu<br>India · PIN 600001</p><button class="text-btn address-edit" type="button">Edit address</button></div>
-<div class="detail address-card"><small>WORK</small><b>Guest Customer</b><p>Chennai, Tamil Nadu<br>India · PIN 600018</p><button class="text-btn address-edit" type="button">Edit address</button></div>
-</div>
-<form id="address-form" class="account-form hidden">
-<h3 id="address-form-title">Edit address</h3>
-<div class="form-grid">
-<label>Address label<input name="label" required maxlength="24" placeholder="Home, Work"></label>
-<label>Full name<input name="name" required maxlength="80" placeholder="Recipient name"></label>
-<label class="wide">Address line<input name="line" required maxlength="160" placeholder="House number, street, area"></label>
-<label>City<input name="city" required maxlength="60" placeholder="City"></label>
-<label>State<input name="state" required maxlength="60" placeholder="State"></label>
-<label>PIN code<input name="pin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit PIN"></label>
-<label>Phone number<input name="phone" required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile"></label>
-</div>
-<div class="form-actions"><button class="action" type="submit">Save in this preview</button><button class="text-btn" id="address-cancel" type="button">Cancel</button></div>
-<p class="form-note">Demo only: changes stay in this page session and are not saved to a KPM account or server.</p>
-</form>
-<button class="action" id="add-address" type="button" style="margin-top:16px">+ Add new address</button>
-</div></section>
-<section id="tab-rewards" class="tab hidden"><div class="panel"><h3>KPM rewards</h3><div class="reward" style="margin:16px 0"><div><strong>250 points</strong><p>Sample points balance · not redeemable</p></div><span style="font-size:35px">✳</span></div><p style="font-size:12px;color:#778075">Earn points on eligible purchases. Redemption rules, expiry and transaction history will be shown here once the loyalty service is connected.</p></div></section>
+<section id="tab-overview" class="tab"><div class="panel"><h2>Your account</h2><div class="live" data-live="overview" aria-live="polite"></div></div></section>
+<section id="tab-orders" class="tab hidden"><div class="panel"><h2>My orders</h2><div class="live" data-live="orders" aria-live="polite"></div></div></section>
+<section id="tab-tracking" class="tab hidden"><div class="panel"><h2>Track an order</h2><div class="live" data-live="tracking" aria-live="polite"></div></div></section>
+<section id="tab-addresses" class="tab hidden"><div class="panel"><h2>Saved addresses</h2><div class="live" data-live="addresses" aria-live="polite"></div></div></section>
+<section id="tab-rewards" class="tab hidden"><div class="panel"><h2>KPM rewards</h2><div class="live" data-live="rewards" aria-live="polite"></div></div></section>
 <section id="tab-profile" class="tab hidden"><div class="panel"><div class="panel-head"><h3>My profile</h3><span id="profile-live-status" class="pill gold">Loading profile</span></div>
 <div id="my-tfa" style="margin:10px 0;padding:0 14px;border:1px solid #d6e6dc;border-radius:12px;background:#fff"></div>
 <form id="profile-form" class="account-form">
@@ -103,93 +68,15 @@
 <div class="detail-grid" style="margin-top:18px"><div class="detail"><small>ACCOUNT STATUS</small><b id="profile-account-status">—</b></div><div class="detail"><small>EMAIL VERIFICATION</small><b id="profile-verification">—</b></div></div>
 <p class="form-note">Your registered details are loaded automatically from your signed-in account. You can update your name here. Username, email and mobile are read-only account identity details.</p>
 </div></section>
-<section id="tab-support" class="tab hidden"><div class="panel"><h3>How can we help?</h3><p style="font-size:13px;color:#778075">Our customer care space will help with orders, returns, payments and delivery enquiries.</p><div class="detail-grid"><div class="detail"><small>ORDERS & DELIVERY</small><b>Order status and tracking</b></div><div class="detail"><small>RETURNS & REFUNDS</small><b>Return request assistance</b></div><div class="detail"><small>PAYMENTS</small><b>Payment and refund queries</b></div><div class="detail"><small>WHATSAPP SUPPORT</small><b>Opt-in messaging integration</b></div></div><p style="margin-top:16px"><a class="action" href="../contact/">Visit KPM support</a></p></div></section>
-</div></div><div class="foot">KPM Private Limited · Account profile connected · Orders, addresses and rewards are illustrative previews.</div>
+<section id="tab-support" class="tab hidden"><div class="panel"><h2>KPM Care</h2><div class="live" data-live="support" aria-live="polite"></div></div></section>
+</div></div><div class="foot">KPM Private Limited · Customer account</div>
 </main>
 <script>
 const tabs=[...document.querySelectorAll('.tab')], buttons=[...document.querySelectorAll('[data-tab]')];
 function showTab(name){tabs.forEach(x=>x.classList.toggle('hidden',x.id!=='tab-'+name));buttons.forEach(x=>x.classList.toggle('active',x.dataset.tab===name));}
 buttons.forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.go)));
-const demoOrders={
-'KPM-24018':{date:'12 Dec 2026',total:'₹848.00',items:'2 items',payment:'UPI · Demo payment record',status:'Delivered',stage:4,products:'Fresh Coconut × 2 · Coconut Oil × 1'},
-'KPM-23972':{date:'08 Dec 2026',total:'₹499.00',items:'1 item',payment:'UPI · Demo payment record',status:'In transit',stage:2,products:'Premium Copra × 1'},
-'KPM-23891':{date:'02 Dec 2026',total:'₹1,249.00',items:'3 items',payment:'Card · Demo payment record',status:'Delivered',stage:4,products:'Coconut Oil × 1 · Copra × 2'}
-};
-const stages=['Order placed','Confirmed','Packed','Shipped','Delivered'];
-function showTracking(id){
- const result=document.getElementById('tracking-result'),order=demoOrders[id];
- result.replaceChildren();
- if(!order){const msg=document.createElement('b');msg.textContent='No matching sample order found.';result.append(msg);const note=document.createElement('p');note.textContent='Check the order ID and try KPM-24018, KPM-23972 or KPM-23891. Live order lookup is not connected.';result.append(note);return}
- const heading=document.createElement('h4');heading.textContent=id+' · '+order.status;result.append(heading);
- const info=document.createElement('p');info.textContent=order.date+' · '+order.total+' · '+order.items;result.append(info);
- const timeline=document.createElement('div');timeline.className='timeline';
- stages.forEach((stage,index)=>{const row=document.createElement('div');row.className='timeline-step'+(index<=order.stage?' done':'');const dot=document.createElement('span');dot.className='dot';const label=document.createElement('div');const b=document.createElement('b');b.textContent=stage;label.append(b);if(index===order.stage){const current=document.createElement('span');current.textContent='Current sample status';label.append(current)}row.append(dot,label);timeline.append(row)});
- result.append(timeline);
- const note=document.createElement('p');note.className='form-note';note.textContent='Illustrative tracking only. No courier, shipment or live order service is connected.';result.append(note);
-}
-document.getElementById('track-form').addEventListener('submit',e=>{e.preventDefault();showTracking(document.getElementById('order-id').value.trim().toUpperCase())});
-document.querySelectorAll('.order-track-open').forEach(b=>b.addEventListener('click',()=>{document.getElementById('order-id').value=b.dataset.orderId;showTab('tracking');showTracking(b.dataset.orderId)}));
-document.querySelectorAll('.order-detail-open').forEach(b=>b.addEventListener('click',()=>{
- const order=demoOrders[b.dataset.orderId],view=document.getElementById('order-detail-view');view.replaceChildren();
- const h=document.createElement('h4');h.textContent=b.dataset.orderId+' · Order details';view.append(h);
- const grid=document.createElement('div');grid.className='order-detail-grid';
- [['Order date',order.date],['Order total',order.total],['Items',order.items],['Order status',order.status],['Payment',order.payment],['Products',order.products]].forEach(([label,value])=>{const cell=document.createElement('div'),strong=document.createElement('b');cell.textContent=label;strong.textContent=value;cell.append(strong);grid.append(cell)});
- view.append(grid);view.classList.remove('hidden');view.scrollIntoView({behavior:'smooth',block:'nearest'});
-}));
-</script>
-<script>
-(()=>{
-const addressList=document.getElementById('address-list');
-const addressForm=document.getElementById('address-form');
-const addAddress=document.getElementById('add-address');
-const cancelAddress=document.getElementById('address-cancel');
-let editingCard=null;
-function openAddressForm(card){
- editingCard=card;
- addressForm.reset();
- document.getElementById('address-form-title').textContent=card?'Edit address':'Add an address';
- if(card){
-  const p=card.querySelector('p').innerText.split('\n');
-  addressForm.elements.label.value=card.querySelector('small').textContent.split(' · ')[0];
-  addressForm.elements.name.value=card.querySelector('b').textContent;
-  addressForm.elements.line.value=p[0]||'';
-  const cityState=(p[1]||'').split(', ');
-  addressForm.elements.city.value=cityState[0]||'';
-  addressForm.elements.state.value=cityState[1]||'';
-  addressForm.elements.pin.value=((p[2]||'').match(/[0-9]{6}/)||[''])[0];
-  addressForm.elements.phone.value=card.dataset.phone||'';
- }
- addressForm.classList.remove('hidden');
- addressForm.scrollIntoView({behavior:'smooth',block:'nearest'});
-}
-addAddress.addEventListener('click',()=>openAddressForm(null));
-cancelAddress.addEventListener('click',()=>addressForm.classList.add('hidden'));
-addressList.addEventListener('click',event=>{
- const button=event.target.closest('.address-edit');
- if(button)openAddressForm(button.closest('.address-card'));
-});
-addressForm.addEventListener('submit',event=>{
- event.preventDefault();
- const data=new FormData(addressForm);
- const label=String(data.get('label')).trim().toUpperCase();
- const name=String(data.get('name')).trim();
- const line=String(data.get('line')).trim();
- const city=String(data.get('city')).trim();
- const state=String(data.get('state')).trim();
- const pin=String(data.get('pin')).trim();
- const phone=String(data.get('phone')).trim();
- let card=editingCard;
- if(!card){card=document.createElement('div');card.className='detail address-card';addressList.append(card)}
- const small=document.createElement('small');small.textContent=label;
- const strong=document.createElement('b');strong.textContent=name;
- const p=document.createElement('p');p.append(document.createTextNode(line),document.createElement('br'),document.createTextNode(city+', '+state),document.createElement('br'),document.createTextNode('India · PIN '+pin));
- const edit=document.createElement('button');edit.type='button';edit.className='text-btn address-edit';edit.textContent='Edit address';
- card.replaceChildren(small,strong,p,edit);card.dataset.phone=phone;
- addressForm.classList.add('hidden');editingCard=null;
-});
-})();
-</script>\n<script>
+</script><script>
 (()=>{
 const $=id=>document.getElementById(id), form=$('profile-form'),name=$('profile-name'),username=$('profile-username'),email=$('profile-email'),mobile=$('profile-mobile'),save=$('profile-save'),retry=$('profile-retry'),status=$('profile-save-status'),pill=$('profile-live-status'),accountStatus=$('profile-account-status'),verification=$('profile-verification');
 const identity=()=>window.KPMAuth?.getUser();
@@ -245,4 +132,4 @@ document.querySelector('[data-tab="profile"]').addEventListener('click',()=>{if(
 if(identity()?.role==='customer')loadProfile();
 })();
 </script>
-<script src="../assets/kpm-support.js?v=43" defer></script><script src="../assets/kpm-login.js?v=15" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><a href="../commerce/?role=customer" style="display:block;padding:16px;margin:20px auto;max-width:500px;background:#123d2d;color:white;border-radius:8px;text-align:center;text-decoration:none">Open secure order requests</a></body></html>
+<script src="../assets/kpm-support.js?v=44" defer></script><script src="../assets/kpm-login.js?v=15" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><script src="../assets/portals.js?v=1" defer></script></body></html>

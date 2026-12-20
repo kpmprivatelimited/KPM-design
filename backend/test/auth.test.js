@@ -10,7 +10,7 @@ const cases = DatabaseSync ? test : test.skip;
 
 function setup(){
  const db=new DatabaseSync(":memory:");
- for(const name of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql"]){
+ for(const name of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","../account-auth/login-monitor.sql"]){
   db.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
  }
  const env={AUTH_ENABLED:"true",OTP_PEPPER:"local-test-only-secret-abcdefghijklmnopqrstuvwxyz",OTP_DELIVERY_TOKEN:"local-test-only-token",OTP_DELIVERY_URL:"https://otp.test.invalid/send",DB:{
@@ -110,7 +110,7 @@ cases("Brevo uses email only, authenticates requests, and enforces a daily cap",
   Object.assign(s.env,{OTP_PROVIDER:"brevo",BREVO_API_KEY:"test-only-not-an-api-key",BREVO_FROM_EMAIL:"sender@example.test"});
   globalThis.fetch=async(url,options)=>{
    assert.equal(url,"https://api.brevo.com/v3/smtp/email");
-   assert.equal(options.redirect,"error");
+   assert.equal(options.redirect,"manual");
    assert.equal(options.headers["api-key"],s.env.BREVO_API_KEY);
    const payload=JSON.parse(options.body);
    assert.equal(payload.sender.email,"sender@example.test");

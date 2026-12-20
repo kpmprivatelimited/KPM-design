@@ -1,9 +1,11 @@
+import {monitorAccess} from "./login-monitor.js";
 const json=(data,status,headers)=>Response.json(data,{status,headers:{"cache-control":"no-store",...headers}});
 const error=(code,status,headers)=>json({error:code},status,headers);
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,"0")).join("");
 const now=()=>Math.floor(Date.now()/1000);
 const idOK=s=>typeof s==="string" && /^[A-Za-z0-9_-]{1,100}$/.test(s);
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+const offsetOf=url=>{const n=Number(url.searchParams.get("offset"));return integer(n,0,10000000)?n:0};
 const limitOf=url=>{const n=Number(url.searchParams.get("limit")||30);return integer(n,1,100)?n:30};
 async function body(req,maxBytes=8192){
  if(!req.headers.get("content-type")?.split(";")[0].trim().toLowerCase().match(/^application\/json$/)||!req.body)return null;
@@ -43,7 +45,7 @@ async function listInventory(db,a,url,headers){
  const rows=await db.prepare(`SELECT v.id AS variantId,p.id AS productId,p.name AS name,v.price_minor AS priceMinor,v.currency,
  COALESCE(i.quantity,0) AS quantity,p.status AS productStatus,v.is_active AS active
  FROM product_variants v JOIN products p ON p.id=v.product_id LEFT JOIN inventory i ON i.variant_id=v.id
- ${where} ORDER BY p.name,v.id LIMIT ?`).bind(...fields,limitOf(url)).all();
+ ${where} ORDER BY p.name,v.id LIMIT ? OFFSET ?`).bind(...fields,limitOf(url),offsetOf(url)).all();
  return json({data:rows.results||[]},200,headers);
 }
 async function adjust(req,db,a,headers){
@@ -60,28 +62,40 @@ async function adjust(req,db,a,headers){
  }catch(e){if(String(e).includes("COMMERCE_INVENTORY_CONFLICT"))return error("INVENTORY_CONFLICT",409,headers);throw e;}
 }
 async function orders(db,a,url,headers){
- const where=a.role==="customer"?"AND o.customer_id=?":a.role==="partner"?"AND EXISTS(SELECT 1 FROM order_items x WHERE x.order_id=o.id AND x.partner_id=?)":"";
- const bindings=a.role==="customer"?[a.id]:a.role==="partner"?[a.partner_id]:[];
+ const customer=a.role==="admin"&&url.searchParams.get("customer");
+ const where=customer?"AND o.customer_id=?":a.role==="customer"?"AND o.customer_id=?":a.role==="partner"?"AND EXISTS(SELECT 1 FROM order_items x WHERE x.order_id=o.id AND x.partner_id=?)":"";
+ const bindings=customer?[customer]:a.role==="customer"?[a.id]:a.role==="partner"?[a.partner_id]:[];
  // Partner sees only its own lines and subtotal; no customer identity, other seller data or address.
  const mine=a.role==="partner"?"AND i.partner_id=?":"";
- const rows=await db.prepare(`WITH selected AS (SELECT o.id,o.status,o.created_at,o.currency FROM orders o JOIN commerce_order_requests r ON r.order_id=o.id WHERE 1=1 ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ?)
- SELECT s.id,s.status,s.created_at AS createdAt,s.currency,i.variant_id AS variantId,p.name,i.quantity,i.unit_price_minor AS unitPriceMinor
+ const rows=await db.prepare(`WITH selected AS (SELECT o.id,o.status,o.created_at,o.currency,o.customer_id FROM orders o WHERE 1=1 ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?)
+ SELECT s.id,s.status,s.created_at AS createdAt,s.currency,i.id itemId,
+ (SELECT group_concat(to_status||' · '||created_at,' / ') FROM (SELECT * FROM commerce_order_reviews WHERE order_id=s.id ORDER BY rowid)) timeline,
+ (SELECT provider||' · '||tracking_number FROM shipments WHERE order_id=s.id ORDER BY rowid DESC LIMIT 1) tracking,
+ (SELECT moderation_status FROM reviews WHERE order_item_id=i.id LIMIT 1) reviewed,
+ ${a.role==="partner"?"":`(SELECT reason FROM portal_returns WHERE order_id=s.id) returnReason,
+ (SELECT decision_note FROM portal_returns WHERE order_id=s.id) returnNote,
+ (SELECT details FROM portal_delivery WHERE order_id=s.id) delivery,
+ (SELECT status FROM payment_claims WHERE order_id=s.id) payment,
+ (SELECT reference FROM payment_claims WHERE order_id=s.id) reference,`}
+ ${a.role==="admin"?"s.customer_id customerId,":""}i.variant_id AS variantId,p.name,i.quantity,i.unit_price_minor AS unitPriceMinor
  FROM selected s JOIN order_items i ON i.order_id=s.id ${mine}
  LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN products p ON p.id=v.product_id ORDER BY s.created_at DESC,s.id DESC,i.id`)
- .bind(...bindings,limitOf(url),...(a.role==="partner"?[a.partner_id]:[])).all();
+ .bind(...bindings,limitOf(url),offsetOf(url),...(a.role==="partner"?[a.partner_id]:[])).all();
  const result=new Map();
- for(const x of rows.results||[]){if(!result.has(x.id))result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:0,items:[]});
- const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({variantId:x.variantId,name:x.name,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
+ for(const x of rows.results||[]){if(!result.has(x.id))result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:0,items:[],timeline:x.timeline,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
+ const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({itemId:x.itemId,reviewed:x.reviewed,variantId:x.variantId,name:x.name,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
  return json({data:[...result.values()]},200,headers);
 }
 async function requestOrder(req,db,a,headers){
  if(a.role!=="customer")return error("FORBIDDEN",403,headers);
  const b=await body(req);
  if(!idOK(b?.requestKey)||b.requestKey.length<16||!Array.isArray(b?.items)||b.items.length<1||b.items.length>20)return error("INVALID_ORDER",400,headers);
- const items=b.items.map(x=>({variantId:x?.variantId,quantity:x?.quantity}));
- if(items.some(x=>!idOK(x.variantId)||!integer(x.quantity,1,100))||new Set(items.map(x=>x.variantId)).size!==items.length)return error("INVALID_ORDER",400,headers);
+ const items=b.items.map(x=>({variantId:x?.variantId,quantity:x?.quantity,expectedPrice:x?.expectedPrice}));
+ if(items.some(x=>x.expectedPrice!==undefined&&!integer(x.expectedPrice,1,1000000000)||!idOK(x.variantId)||!integer(x.quantity,1,100))||new Set(items.map(x=>x.variantId)).size!==items.length)return error("INVALID_ORDER",400,headers);
  items.sort((x,y)=>x.variantId.localeCompare(y.variantId));
- const fp=await hash(JSON.stringify(items));
+ const delivery=b.delivery===undefined?null:address(b.delivery);
+ if(b.delivery!==undefined&&!delivery)return error("INVALID_ADDRESS",400,headers);
+ const fp=await hash(JSON.stringify(delivery?{items,delivery}:items));
  const previous=()=>db.prepare("SELECT r.order_id AS id,r.request_fingerprint AS fingerprint,o.status,o.total_minor AS totalMinor FROM commerce_order_requests r JOIN orders o ON o.id=r.order_id WHERE r.customer_id=? AND r.request_key=?").bind(a.id,b.requestKey).first();
  const replay=old=>old.fingerprint===fp?json({id:old.id,status:old.status,totalMinor:old.totalMinor},200,headers):error("IDEMPOTENCY_CONFLICT",409,headers);
  const old=await previous();if(old)return replay(old);
@@ -89,8 +103,9 @@ async function requestOrder(req,db,a,headers){
  try{
  const batch=[db.prepare("INSERT INTO orders(id,customer_id,status,total_minor,currency,delivery_mode) VALUES(?,?,'requested',0,'INR','pending_review')").bind(id,a.id),
  db.prepare("INSERT INTO commerce_order_requests(order_id,customer_id,request_key,request_fingerprint) VALUES(?,?,?,?)").bind(id,a.id,b.requestKey,fp)];
+ if(delivery)batch.push(db.prepare("INSERT INTO portal_delivery(order_id,details) VALUES(?,?)").bind(id,JSON.stringify(delivery)));
  for(const x of items)batch.push(db.prepare(`INSERT INTO order_items(id,order_id,variant_id,partner_id,quantity,unit_price_minor)
- VALUES(?,?,?,(SELECT p.partner_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=?),?,(SELECT price_minor FROM product_variants WHERE id=?))`).bind(crypto.randomUUID(),id,x.variantId,x.variantId,x.quantity,x.variantId));
+ VALUES(?,?,?,(SELECT p.partner_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=?),?,(SELECT price_minor FROM product_variants WHERE id=? AND price_minor>0 AND price_minor=COALESCE(?,price_minor)))`).bind(crypto.randomUUID(),id,x.variantId,x.variantId,x.quantity,x.variantId,x.expectedPrice??null));
  await db.batch(batch);
  }catch(e){const retry=await previous();if(retry)return replay(retry);if(String(e).includes("COMMERCE_ORDER_LIMIT"))return error("ORDER_LIMIT",429,headers);if(/COMMERCE_STOCK_OR_PRODUCT_UNAVAILABLE|NOT NULL constraint failed|FOREIGN KEY constraint failed/.test(String(e)))return error("STOCK_UNAVAILABLE",409,headers);throw e;}
  const created=await previous();
@@ -268,6 +283,13 @@ export async function handleCommerce(req,env,headers){
  // Release gate: staging code may be deployed without enabling real requests.
  if(env.COMMERCE_ENABLED!=="true"||env.AUTH_ENABLED!=="true"||!env.DB)return error("COMMERCE_UNAVAILABLE",503,headers);
  try{
+ const route=new URL(req.url);
+ if(req.method==="GET"&&route.pathname==="/api/commerce/public"){
+   const variant=route.searchParams.get("variant");
+   const query=variant?env.DB.prepare("SELECT rating, body FROM reviews JOIN order_items i ON i.id=order_item_id WHERE i.variant_id=? AND moderation_status='approved' ORDER BY reviews.rowid DESC LIMIT 50").bind(variant)
+    :env.DB.prepare("SELECT title,description,kind FROM portal_campaigns c WHERE status='published' AND (partner_id IS NULL OR EXISTS(SELECT 1 FROM partner_profiles p WHERE p.id=c.partner_id AND approval_status='approved')) ORDER BY rowid DESC LIMIT 20");
+   return json({data:(await query.all()).results},200,headers);
+ }
  const photo=/^\/api\/commerce\/photos\/([A-Za-z0-9_-]{1,100})\/([0-5])$/.exec(new URL(req.url).pathname);
  if(photo&&req.method==="GET"){
    const img=await env.DB.prepare(`SELECT f.jpeg FROM kpm_product_photos f JOIN products p ON p.id=f.product_id JOIN categories c ON c.id=p.category_id
@@ -276,6 +298,7 @@ export async function handleCommerce(req,env,headers){
  }
  const a=await actor(req,env);if(!a)return error("UNAUTHORIZED",401,headers);
  const url=new URL(req.url),p=url.pathname,m=req.method,db=env.DB;
+ if(p.startsWith("/api/commerce/portal/"))return await portal(req,env,a,url,headers);
  if(p==="/api/commerce/monitor"&&m==="GET")return await monitor(db,a,url,headers);
  if(p.startsWith("/api/commerce/catalogue"))return await catalogue(req,db,a,p.slice("/api/commerce/catalogue".length),headers);
  if(p==="/api/commerce/inventory"&&m==="GET")return await listInventory(db,a,url,headers);
@@ -285,6 +308,149 @@ export async function handleCommerce(req,env,headers){
  const match=/^\/api\/commerce\/orders\/([A-Za-z0-9_-]{1,100})$/.exec(p);
  if(match&&m==="PATCH")return await review(req,db,a,match[1],headers);
  return error("NOT_FOUND",404,headers);
- }catch(e){if(String(e).includes("PAYMENT_REVIEW_REQUIRED"))return error("PAYMENT_REVIEW_REQUIRED",409,headers);return error("COMMERCE_UNAVAILABLE",503,headers);}
+ }catch(e){if(/UNIQUE constraint|PAYMENT_CONFLICT|COMMERCE_REVIEW_CONFLICT/.test(String(e)))return error("CONFLICT",409,headers);if(String(e).includes("PAYMENT_REVIEW_REQUIRED"))return error("PAYMENT_REVIEW_REQUIRED",409,headers);return error("COMMERCE_UNAVAILABLE",503,headers);}
 }
 
+
+function address(input){
+ const out={};
+ for(const key of ["name","mobile","pin","address","state","district","village","city","type"]){
+  const v=input?.[key]??"";
+  if(typeof v!=="string"||v.length>180||(!v.trim()&&key!=="city"))return null;
+  out[key]=v.trim();
+ }
+ return /^[6-9]\d{9}$/.test(out.mobile)&&/^[1-9]\d{5}$/.test(out.pin)?out:null;
+}
+
+async function portal(req,env,a,url,h){
+ const db=env.DB,admin=a.role==="admin",buyer=a.role==="customer",seller=a.role==="partner";
+ const key=url.pathname.slice("/api/commerce/portal/".length);
+ const query=(sql,...values)=>values.length?db.prepare(sql).bind(...values):db.prepare(sql);
+ const ok=data=>json({data},200,h),bad=()=>error("INVALID_REQUEST",400,h);
+ const list=async(sql,...values)=>ok((await query(sql+" LIMIT 100 OFFSET ?",...values,offsetOf(url)).all()).results);
+ const change=async(sql,...values)=>{
+  const result=await query(sql+" RETURNING id",...values).first();
+  return result?ok(result):error("CONFLICT",409,h);
+ };
+ const denied=()=>error("FORBIDDEN",403,h);
+ const uuid=()=>crypto.randomUUID();
+ const payReady=env.MANUAL_UPI_ENABLED==="true"&&env.MERCHANT_UPI_ID&&env.MERCHANT_UPI_NAME;
+ if(req.method==="GET"){
+  if(key==="addresses"&&buyer)return list("SELECT id,details FROM portal_addresses WHERE user_id=? ORDER BY updated_at DESC,id",a.id);
+  if(key==="upi"&&buyer&&payReady){
+   const order=await query("SELECT total_minor FROM orders WHERE id=? AND customer_id=? AND status='accepted'",url.searchParams.get("order"),a.id).first();
+   return order?ok({upi:env.MERCHANT_UPI_ID,merchant:env.MERCHANT_UPI_NAME,total:order.total_minor}):denied();
+  }
+  if(key==="rewards"&&!seller)return list("SELECT customer_id,points_balance FROM loyalty_accounts "+(buyer?"WHERE customer_id=? ":"")+"ORDER BY customer_id",...(buyer?[a.id]:[]));
+  if(key==="audit"&&admin&&await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first())
+   return list("SELECT action,entity_type,entity_id,actor_user_id,created_at FROM audit_logs ORDER BY created_at DESC,id");
+  if(key==="logins"&&admin){
+   const {permissions}=await monitorAccess(db,a);
+   if(!permissions.includes("history"))return denied();
+   const fields=[permissions.includes("ip")?"e.ip":"",permissions.includes("device")?"e.agent,d.device_model":"",permissions.includes("location")?"e.city,e.region,e.country":""].filter(Boolean);
+   return list("SELECT e.event,datetime(e.created_at,'unixepoch') time"+(fields.length?","+fields.join(","):"")+" FROM login_monitor_events e LEFT JOIN login_monitor_event_details d ON d.event_id=e.id WHERE e.user_id=? ORDER BY e.created_at DESC,e.id",url.searchParams.get("customer"));
+  }
+  if(key==="business"&&seller)return ok(await query("SELECT display_name,legal_name,business_type,approval_status FROM partner_profiles WHERE id=?",a.partner_id).first());
+  if(key==="settlements"&&!buyer)return list("SELECT id,partner_id,amount_minor,status,period_start,period_end FROM settlements "+(seller?"WHERE partner_id=? ":"")+"ORDER BY rowid DESC",...(seller?[a.partner_id]:[]));
+  if(key==="campaigns"&&!buyer)return list("SELECT id,title,description,kind,status,created_at FROM portal_campaigns "+(seller?"WHERE partner_id=? ":"")+"ORDER BY rowid DESC",...(seller?[a.partner_id]:[]));
+  if(key==="listings"&&admin)return list("SELECT p.id,p.name,p.description,p.status,pp.display_name,v.price_minor FROM products p JOIN partner_profiles pp ON pp.id=p.partner_id JOIN product_variants v ON p.id=v.product_id WHERE p.ownership_type='partner' AND p.status='pending_review' ORDER BY p.rowid");
+  if(key==="reviews"&&!buyer)return list(`SELECT r.id,p.name,r.rating,r.body,r.moderation_status FROM reviews r JOIN order_items i ON i.id=r.order_item_id JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
+   ${seller?"WHERE i.partner_id=? AND r.moderation_status='approved'":""} ORDER BY r.rowid DESC`,...(seller?[a.partner_id]:[]));
+  return denied();
+ }
+ const b=await body(req);
+ if(!b)return bad();
+ const valid=(v,n)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
+ if(req.method==="DELETE"&&key==="addresses"&&buyer&&idOK(b.id))
+  return change("DELETE FROM portal_addresses WHERE id=? AND user_id=?",b.id,a.id);
+ if(req.method!=="POST")return bad();
+ if(key==="addresses"&&buyer){
+  const details=address(b);if(!details)return bad();
+  if(b.id)return change("UPDATE portal_addresses SET details=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?",JSON.stringify(details),b.id,a.id);
+  return change("INSERT INTO portal_addresses(id,user_id,details) SELECT ?,?,? WHERE (SELECT count(*) FROM portal_addresses WHERE user_id=?)<20",uuid(),a.id,JSON.stringify(details),a.id);
+ }
+ if(key==="business"&&seller&&valid(b.type,80))
+  return change("UPDATE partner_profiles SET business_type=? WHERE id=?",b.type,a.partner_id);
+ if(key==="listings"&&seller){
+  if(!valid(b.name,100)||!valid(b.description,1500)||!integer(b.price,1,1000000000)||!integer(b.quantity,0,1000000))return bad();
+  const product=uuid(),variant=uuid();
+  await db.batch([
+   query("INSERT INTO products(id,partner_id,name,description,status,ownership_type) VALUES(?,?,?,?,'pending_review','partner')",product,a.partner_id,b.name,b.description),
+   query("INSERT INTO product_variants(id,product_id,price_minor) VALUES(?,?,?)",variant,product,b.price),
+   query("INSERT INTO inventory(variant_id,quantity) VALUES(?,?)",variant,b.quantity)
+  ]);
+  return ok({id:product});
+ }
+ if(key==="campaigns"&&!buyer&&!b.id){
+  if(!valid(b.title,90)||!valid(b.description,350)||!["offer","banner"].includes(b.kind))return bad();
+  return change("INSERT INTO portal_campaigns(id,owner,partner_id,kind,title,description,status) VALUES(?,?,?,?,?,?,?)",uuid(),a.id,a.partner_id||null,b.kind,b.title,b.description,admin?"published":"pending");
+ }
+ if(!idOK(b.id))return bad();
+ if(key==="campaigns"&&admin&&["published","archived"].includes(b.status))
+  return change("UPDATE portal_campaigns SET status=? WHERE id=?",b.status,b.id);
+ if(key==="listings"&&admin&&["published","rejected"].includes(b.status))
+  return change("UPDATE products SET status=? WHERE id=? AND ownership_type='partner' AND status='pending_review'",b.status,b.id);
+ if(key==="reviews"&&admin&&["approved","rejected"].includes(b.status))
+  return change("UPDATE reviews SET moderation_status=? WHERE id=?",b.status,b.id);
+ if(key==="reviews"&&buyer&&integer(b.rating,1,5)&&valid(b.body,1000))
+  return change(`INSERT INTO reviews(id,order_item_id,customer_id,rating,body)
+   SELECT ?,i.id,?,?,? FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.id=? AND o.customer_id=? AND o.status='delivered'
+    AND NOT EXISTS(SELECT 1 FROM reviews WHERE order_item_id=i.id)`,uuid(),a.id,b.rating,b.body.trim(),b.id,a.id);
+ if(key==="payment"&&buyer&&payReady&&valid(b.reference,32)&&/^[A-Za-z0-9]{8,32}$/.test(b.reference))
+  return change(`INSERT INTO payment_claims(id,order_id,customer_id,reference,amount_minor,status,created_at,updated_at)
+   SELECT ?,id,customer_id,?,total_minor,'pending',unixepoch(),unixepoch() FROM orders WHERE id=? AND status='accepted' AND customer_id=? AND total_minor>0
+   ON CONFLICT(order_id) DO UPDATE SET reference=excluded.reference,status='pending',verified_by=NULL,note=NULL,updated_at=unixepoch()
+   WHERE payment_claims.status='rejected'`,uuid(),b.reference.toUpperCase(),b.id,a.id);
+ if(key==="payment"&&admin&&["verified","rejected"].includes(b.status)&&valid(b.reference,32))
+  return change(`INSERT INTO payment_claim_decisions(id,claim_id,admin_id,decision,note,created_at)
+   SELECT ?,id,?,?,?,unixepoch() FROM payment_claims WHERE order_id=? AND status='pending' AND reference=?`,uuid(),a.id,b.status,b.reference,b.id,b.reference);
+ // Each workflow decision is checked against the current order state and
+ // recorded in the same transaction as its supporting evidence.
+ if(key==="returns"&&(buyer||admin)){
+  const before={return_requested:"delivered",returned:"return_requested",delivered:"return_requested",refunded:"returned"}[b.status];
+  if(typeof before!=="string"||!valid(b.note,500)||(b.status==="return_requested")!==buyer)return bad();
+  const refund=b.status==="refunded";
+  if(refund&&(!/^[A-Za-z0-9_-]{8,48}$/.test(b.note)||!await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first()))return denied();
+  const event=uuid();
+  const writes=[query(`INSERT INTO commerce_order_reviews(id,order_id,actor_id,from_status,to_status)
+   SELECT ?,id,?,status,? FROM orders WHERE id=? AND status=?
+    ${buyer?"AND customer_id=? AND NOT EXISTS(SELECT 1 FROM portal_returns WHERE order_id=orders.id)":""}
+    ${refund?`AND EXISTS(SELECT 1 FROM payments p WHERE p.order_id=orders.id AND p.status='verified' AND p.amount_minor=orders.total_minor
+      AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.payment_id=p.id))
+      AND NOT EXISTS(SELECT 1 FROM refunds WHERE provider_reference=?)`:""}`,event,a.id,b.status,b.id,before,...(buyer?[a.id]:refund?[b.note]:[]))];
+  if(buyer)writes.push(query("INSERT INTO portal_returns(order_id,reason) SELECT order_id,? FROM commerce_order_reviews WHERE id=?",b.note,event));
+  else if(refund)writes.push(query(`INSERT INTO refunds(id,payment_id,amount_minor,status,provider_reference)
+   SELECT ?,p.id,p.amount_minor,'refunded',? FROM payments p JOIN commerce_order_reviews r ON r.order_id=p.order_id JOIN orders o ON o.id=p.order_id
+   WHERE r.id=? AND p.status='verified' AND p.amount_minor=o.total_minor AND NOT EXISTS(SELECT 1 FROM refunds WHERE payment_id=p.id) LIMIT 1`,uuid(),b.note,event));
+  else writes.push(query("UPDATE portal_returns SET decision_note=? WHERE order_id=(SELECT order_id FROM commerce_order_reviews WHERE id=?)",b.note,event));
+  const result=await db.batch(writes);
+  return result[0].meta.changes?ok({id:b.id}):error("CONFLICT",409,h);
+ }
+ if(key==="rewards"&&admin&&integer(b.points,-100000,100000)&&b.points&&valid(b.reason,160)&&idOK(b.key)){
+  if(!await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first())return denied();
+  const event=uuid();
+  const writes=[
+   query(`INSERT INTO loyalty_transactions(id,customer_id,points_delta,reason,reference_id)
+    SELECT ?,u.id,?,?,? FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON ur.role_id=r.id
+    WHERE u.id=? AND u.status='active' AND r.code='customer'
+    AND NOT EXISTS(SELECT 1 FROM loyalty_transactions WHERE reference_id=?)
+    AND coalesce((SELECT points_balance FROM loyalty_accounts WHERE customer_id=u.id),0)+?>=0`,event,b.points,b.reason,b.key,b.id,b.key,b.points),
+   query(`INSERT INTO loyalty_accounts(customer_id,points_balance) SELECT customer_id,points_delta FROM loyalty_transactions WHERE id=?
+    ON CONFLICT(customer_id) DO UPDATE SET points_balance=points_balance+excluded.points_balance`,event),
+   query("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'points_adjusted','customer',customer_id FROM loyalty_transactions WHERE id=?",uuid(),a.id,event)
+  ];
+  const result=await db.batch(writes);
+  return result[0].meta.changes?ok({id:b.id}):error("CONFLICT",409,h);
+ }
+ if(key==="dispatch"&&admin){
+  const from={packed:"accepted",shipped:"packed",delivered:"shipped"}[b.status];
+  if(typeof from!=="string"||b.status==="shipped"&&(!valid(b.provider,80)||!valid(b.tracking,100)))return bad();
+  const event=uuid(),writes=[query(`INSERT INTO commerce_order_reviews(id,order_id,actor_id,from_status,to_status)
+   SELECT ?,o.id,?,o.status,? FROM orders o JOIN payment_claims c ON c.order_id=o.id WHERE o.id=? AND o.status=? AND c.status='verified' AND c.amount_minor=o.total_minor`,event,a.id,b.status,b.id,from)];
+  if(b.status==="shipped")writes.push(query("INSERT INTO shipments(id,order_id,provider,tracking_number,status,delivery_mode) SELECT ?,order_id,?,?,'shipped','kpm' FROM commerce_order_reviews WHERE id=?",uuid(),b.provider,b.tracking,event));
+  if(b.status==="delivered")writes.push(query("UPDATE shipments SET status='delivered' WHERE order_id=(SELECT order_id FROM commerce_order_reviews WHERE id=?)",event));
+  const result=await db.batch(writes);
+  return result[0].meta.changes?ok({id:b.id}):error("CONFLICT",409,h);
+ }
+ return denied();
+}

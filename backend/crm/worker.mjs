@@ -96,6 +96,99 @@ function projected(row,m,u,detail=false){const values=JSON.parse(row.values_json
  return {id:row.id,created:row.created,updated:row.updated,values:out};
 }
 async function getStaff(req,fetcher){const r=await fetcher(AUTH.replace(/me$/,'admins'),{headers:{Authorization:req.headers.get('Authorization')},redirect:'manual'});if(!r.ok)fail(503,'Admin directory unavailable.');const data=(await r.json()).data;assert(Array.isArray(data),'Invalid admin directory.');return data.filter(x=>typeof x.id==='string'&&username(x.username)).map(x=>({id:x.id,username:x.username,name:x.name,superAdmin:x.superAdmin===true}));}
+// Each credential can only pair once or insert responses for one mapped form.
+const enquiryMapping={name:'Full name',phone:'Phone number',email:'Email address',company:'Company',interest:'Product of interest',notes:'Enquiry details'};
+const validFormId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{10,200}$/.test(value);
+const formTargets=['leads','customers','contacts'];
+const formField=f=>['Single Line','Multiple Lines','Description','Notes','Address','Phone Number','Email','URL','Picklist'].includes(f.type);
+const token=()=>crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+async function digest(s){
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+ return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+}
+function formModule(cfg,id){
+ const m=cfg.modules.find(x=>x.id===id&&!x.archived&&formTargets.includes(id));
+ assert(m,'Choose an active Leads, Customers or Contacts module.');
+ return m;
+}
+function leadDefault(m,f){
+ const v=m.id==='leads'&&({source:'Google Forms',status:'New'})[f.id];
+ return v&&f.type==='Picklist'&&f.options.includes(v)?v:null;
+}
+async function manageForms(req,db,cfg,u,id,now,json){
+ if(u.superAdmin!==true)fail(403,'Super Admin access required.');
+ const audit=(action,target)=>db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE changes()=1').bind(u.username,action,target,now);
+ if(!id&&req.method==='GET'){
+  const list=await db.prepare('SELECT id,form_id,name,module,mapping,expires,connected,last_import,imported FROM crm_forms ORDER BY created DESC').all();
+  return json({forms:list.results.map(r=>({...r,mapping:JSON.parse(r.mapping)}))});
+ }
+ if(id&&req.method==='DELETE'){
+  const [r]=await db.batch([db.prepare('DELETE FROM crm_forms WHERE id=?').bind(id),audit('Disconnect Google Form',id)]);
+  if(!r.meta.changes)fail(404,'Connection not found.');
+  return json({ok:true});
+ }
+ if(id||req.method!=='POST')fail(405,'Method not allowed.');
+ const data=await body(req,16384),m=formModule(cfg,data.module);
+ const create=data.create===true&&m.id==='leads';
+ if(create)data.mapping=enquiryMapping;
+ assert(label(data.name)&&(create||validFormId(data.formId)),'Enter a name and a Google Form editor link.');
+ const mapping=Object.create(null);
+ for(const f of m.fields){
+  const q=data.mapping?.[f.id];
+  if(!q){assert(!f.required||computed(f)||leadDefault(m,f),'Map the required field '+f.name+'.');continue}
+  assert(formField(f)&&typeof q==='string'&&q.trim()&&q.length<=250,'Invalid question for '+f.name+'.');
+  mapping[f.id]=q.trim();
+ }
+ assert(Object.keys(mapping).length,'Map at least one question.');
+ const key=token(),link=crypto.randomUUID(),expires=Date.now()+30*60000;
+ const stmt=db.prepare('INSERT INTO crm_forms(id,form_id,name,module,mapping,token_hash,expires,created) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(form_id) DO NOTHING')
+  .bind(link,create?'pending:'+link:data.formId,data.name.trim(),m.id,JSON.stringify(mapping),await digest(key),expires,now);
+ const [r]=await db.batch([stmt,audit('Set up Google Form',link)]);
+ if(!r.meta.changes)fail(409,'This form already has a connection. Disconnect it before setting it up again.');
+ return json({id:link,key,expires,mapping},201);
+}
+async function receiveForm(req,db,now,json){
+ const credential=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('Authorization')||'');
+ if(!credential)fail(401,'A Google Forms connection is required.');
+ const hash=await digest(credential[1]);
+ const link=await db.prepare('SELECT * FROM crm_forms WHERE token_hash=?').bind(hash).first();
+ if(!link)fail(401,'Connection expired or disconnected.');
+ const data=await body(req,65536);
+ const creating=link.form_id==='pending:'+link.id;
+ if(!validFormId(data.formId)||(!creating&&data.formId!==link.form_id))fail(403,'Wrong Google Form.');
+ if(!link.connected){
+  if(data.action!=='pair'||link.expires<=Date.now())fail(403,'Set up this connection again.');
+  const key=token();
+  const res=await db.batch([
+   db.prepare('UPDATE OR IGNORE crm_forms SET form_id=?,token_hash=?,expires=NULL,connected=? WHERE id=? AND token_hash=? AND connected IS NULL AND expires>?').bind(data.formId,await digest(key),now,link.id,hash,Date.now()),
+   db.prepare("INSERT INTO crm_audit(actor,action,target,created) SELECT 'Google Forms','Connect form',?,? WHERE changes()=1").bind(link.id,now)
+  ]);
+  if(!res[0].meta.changes)fail(409,'This form is already connected or the pairing code has been used.');
+  return json({key});
+ }
+ assert(data.action==='submit'&&typeof data.responseId==='string'&&/^[a-zA-Z0-9_-]{1,512}$/.test(data.responseId),'Invalid form response.');
+ assert(data.answers&&typeof data.answers==='object'&&!Array.isArray(data.answers),'Missing answers.');
+ const state=await db.prepare('SELECT revision,data FROM crm_config WHERE id=1').first();
+ const m=formModule(JSON.parse(state.data),link.module),mapping=JSON.parse(link.mapping),values=Object.create(null);
+ for(const key of Object.keys(mapping))assert(m.fields.some(f=>f.id===key&&formField(f)),'CRM fields changed. Reconnect this form.');
+ for(const f of m.fields){
+  if(computed(f))continue;
+  const answer=own(mapping,f.id)?data.answers[f.id]:leadDefault(m,f);
+  values[f.id]=validate(f,typeof answer==='string'?answer.trim():answer);
+ }
+ const rid=crypto.randomUUID();
+ // D1 executes the batch transactionally. A duplicate, revoked key or schema change cannot create a record.
+ const [receipt]=await db.batch([
+  db.prepare('INSERT OR IGNORE INTO crm_form_receipts(form_id,response_id,record_id) SELECT form_id,?,? FROM crm_forms WHERE id=? AND token_hash=? AND (SELECT revision FROM crm_config WHERE id=1)=?').bind(data.responseId,rid,link.id,hash,state.revision),
+  db.prepare('INSERT INTO crm_records(id,module,values_json,created,updated) SELECT ?,?,?,?,? WHERE changes()=1').bind(rid,m.id,JSON.stringify(values),now,now),
+  db.prepare("INSERT INTO crm_audit(actor,action,target,created) SELECT 'Google Forms','Import response',?,? WHERE changes()=1").bind(m.id+'/'+rid,now),
+  db.prepare('UPDATE crm_forms SET imported=imported+1,last_import=? WHERE id=? AND changes()=1').bind(now,link.id)
+ ]);
+ if(receipt.meta.changes)return json({accepted:true},201);
+ if(await db.prepare('SELECT 1 AS seen FROM crm_form_receipts WHERE form_id=? AND response_id=?').bind(link.form_id,data.responseId).first())return json({duplicate:true});
+ fail(409,'Connection or CRM configuration changed.');
+}
+
 async function handler(req,env,fetcher=fetch){
  const origin=req.headers.get('Origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'};
  if(origin===ORIGIN){headers['Access-Control-Allow-Origin']=origin;headers['Access-Control-Allow-Headers']='Authorization, Content-Type';headers['Access-Control-Allow-Methods']='GET, POST, PUT, DELETE, OPTIONS';}
@@ -105,9 +198,12 @@ async function handler(req,env,fetcher=fetch){
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  const url=new URL(req.url),path=url.pathname;
  if(path==='/health'&&req.method==='GET')return json({ok:true,service:'KPM CRM'});
+ if(path==='/api/crm/google-forms/submit'&&req.method==='POST')return await receiveForm(req,env.DB,new Date().toISOString(),json);
  const u=await authenticate(req,fetcher),db=env.DB,now=new Date().toISOString();
  const state=await db.prepare('SELECT revision,data FROM crm_config WHERE id=1').first();const cfg=state?JSON.parse(state.data):DEFAULT,rev=state?.revision||0;
  const audit=(action,target)=>db.prepare('INSERT INTO crm_audit(actor,action,target,created) VALUES(?,?,?,?)').bind(u.username,action,target,now);
+ const formPath=path.match(/^\/api\/crm\/google-forms(?:\/([a-f0-9-]{36}))?$/);
+ if(formPath)return await manageForms(req,db,cfg,u,formPath[1],now,json);
  if(path==='/api/crm/config'&&req.method==='GET'){
  const modules=u.superAdmin===true?cfg.modules:cfg.modules.filter(m=>!m.archived&&permitted(m,u,'read')).map(m=>({id:m.id,name:m.name,fields:m.fields.filter(f=>visible(f,u)),assignees:[u.username,...m.grants.filter(g=>g.read).map(g=>g.username)],permissions:Object.fromEntries(['read','create','edit','delete'].map(p=>[p,permitted(m,u,p)]))}));
  return json({revision:rev,modules,superAdmin:u.superAdmin===true,username:u.username,types:TYPES});

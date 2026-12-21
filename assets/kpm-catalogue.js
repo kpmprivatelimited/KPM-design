@@ -25,6 +25,14 @@ if($("tab-products")){
     const row=table.insertRow(),live=cat?!!item.active:item.status==="published";
     const fields=cat?[item.name,item.used,live?"Active":"Removed"]:[item.name,names.get(item.category)||"—",item.sku||"—",item.price==null?"—":"₹"+(item.price/100).toFixed(2),item.stock,live?"Live":item.status==="archived"?"Removed":item.status];
     for(const value of fields)row.insertCell().textContent=value;
+    const art=cat && window.KPMCategoryArt?.(item.id);
+    if(art){
+     const img=document.createElement("img");
+     img.alt="";img.width=44;img.height=44;img.loading="lazy";img.src=art.small;
+     img.style.cssText="display:inline-block;vertical-align:middle;border-radius:10px;margin-right:10px;object-fit:cover";
+     img.onerror=()=>img.remove();
+     row.cells[0].prepend(img);
+    }
     const cell=row.insertCell();
     const edit=document.createElement("button");edit.type="button";edit.className="btn light";edit.textContent="Edit";edit.style.margin="3px";
     edit.onclick=()=>{

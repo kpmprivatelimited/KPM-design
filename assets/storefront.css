@@ -230,11 +230,6 @@ header {
   width: 78px;
   height: 61px;
 }
-.catpic img {
-  width: 100%;
-  height: 100%;
-  transition: transform 0.24s;
-}
 .catpic svg {
   border-radius: 17px;
   padding: 11px;
@@ -1330,65 +1325,65 @@ select {
 
 .directory {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 26px clamp(14px, 1.4vw, 24px);
 }
 .directory button {
   min-width: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  border-radius: 14px;
-  padding: 10px 13px;
-  gap: 11px;
-  font-size: 14px;
-  line-height: 1.23;
-  text-align: left;
-  background: #f6f7f6;
+  gap: 10px;
+  font-size: clamp(14px, 1.1vw, 18px);
+  line-height: 1.25;
+  text-align: center;
 }
-.directory button:hover {
-  background: #e4f2eb;
+.directory b {
+  text-wrap: balance;
 }
 .tile {
-  height: 62px;
-  width: 62px;
+  aspect-ratio: 1;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: none;
+  overflow: hidden;
+  border-radius: clamp(14px, 1.4vw, 24px);
+  background: #f0f5f2;
+  color: var(--green);
 }
-.tile img {
+.tile img,
+.catpic img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  aspect-ratio: 1;
+  border-radius: inherit;
+  object-fit: cover;
+  transition: transform 0.22s ease;
 }
-.directory button:nth-child(6n + 1),
-.directory button:nth-child(6n + 4) {
-  background: #f9f4f0;
+.catpic img {
+  width: auto;
+  max-width: 100%;
+  border-radius: 24%;
 }
-.directory button:nth-child(6n + 2),
-.directory button:nth-child(6n + 5) {
-  background: #f0f5f9;
+.directory button:hover img {
+  transform: scale(1.045);
 }
-.directory button:nth-child(6n):hover,
 .directory button:hover {
-  background: #e1f0e6;
+  color: var(--green);
 }
 .directory.allcats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 14px 10px;
 }
-.allcats button {
-  font-size: 12px;
-  flex-direction: column;
-  gap: 6px;
-  padding: 7px 4px;
-  justify-content: start;
-  text-align: center;
+.directory.allcats button {
+  font-size: 13px;
+  gap: 7px;
 }
 .allcats .tile {
-  width: 45px;
-  height: 43px;
+  width: min(80px, 100%);
+  border-radius: 16px;
 }
 .naturals {
   display: flex;
@@ -1499,16 +1494,7 @@ select {
 }
 @media (max-width: 1200px) {
   .directory {
-    gap: 10px;
-  }
-  .directory:not(.allcats) button {
-    font-size: 13px;
-    padding: 8px;
-    gap: 6px;
-  }
-  .tile {
-    width: 50px;
-    height: 50px;
+    gap: 20px 12px;
   }
   .service > * {
     gap: 8px;
@@ -1530,16 +1516,11 @@ select {
   .subnav button:nth-child(5) {
     display: none;
   }
-  .directory:not(.allcats) button {
-    text-align: center;
-    flex-direction: column;
-    justify-content: start;
-    font-size: 12px;
-    padding: 12px 5px;
+  .directory {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
-  .tile {
-    height: 55px;
-    width: 55px;
+  .directory:not(.allcats) button {
+    font-size: 13px;
   }
   .foot {
     grid-template-columns: repeat(4, 1fr);
@@ -1567,20 +1548,11 @@ select {
   }
   .directory {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 18px 12px;
   }
   .directory:not(.allcats) button {
-    font-size: 12px;
-    line-height: 1.25;
-    padding: 10px 5px;
-    gap: 5px;
-  }
-  .tile {
-    width: 58px;
-    height: 52px;
-  }
-  .allcats button {
-    font-size: 11px;
+    font-size: clamp(12px, 2.65vw, 15px);
+    gap: 8px;
   }
   .naturals {
     border-radius: 14px;
@@ -1719,13 +1691,8 @@ select {
 .departments b {
   line-height: 1.22;
 }
-.catpic img,
-.tile img,
 .arrange img {
   border-radius: 14px;
-}
-.tile {
-  color: #116349;
 }
 .departments button:nth-child(4n + 2) svg,
 .directory button:nth-child(4n + 2) .tile {
@@ -1742,14 +1709,7 @@ select {
   background: #fbe8ec;
   color: #9a3557;
 }
-.directory button .tile {
-  background: transparent;
-}
-.directory.allcats button {
-  padding: 10px 4px;
-  text-align: center;
-  font-size: 13px;
-}
+
 .arrange img:only-child {
   width: 100%;
   height: 84%;
@@ -1999,9 +1959,7 @@ select {
 .wide .meta h3 {
   white-space: normal;
 }
-.tile {
-  border-radius: 15px;
-}
+
 #campaigns {
   display: flex;
   flex-wrap: wrap;

@@ -33,12 +33,12 @@ await page.route(apiBase+'/commerce/catalogue**',route=>{
  const headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  if(method==='OPTIONS')return route.fulfill({status:204,headers});
  if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
- if(method==='POST'&&path.endsWith('/categories'))groups.push({name:req.postDataJSON().name,id:'group',active:1,used:0});
+ if(method==='POST'&&path.endsWith('/categories'))groups.push({name:req.postDataJSON().name,id:'naturals',active:1,used:0});
  if(method==='POST'&&path.endsWith('/products'))listings.push({...req.postDataJSON(),id:'item'});
  if(method==='GET'&&path.endsWith('/products/item'))return route.fulfill({headers,json:{...listings[0],revision:'demo'}});
  if(method==='PATCH'){
    const data=req.postDataJSON();
-   if(path.endsWith('/categories/group'))groups[0].name=data.name;
+   if(path.endsWith('/categories/naturals'))groups[0].name=data.name;
    else if(data.revision)Object.assign(listings[0],data);
    else listings[0].status=data.active?'published':'archived';
  }
@@ -119,6 +119,22 @@ await page.route(accountPrefix + "**", async route => {
   if(path==="logout"){sessions.delete((req.headers().authorization||"").slice(7));return json(200,{ok:true});}
   return json(404,{error:"NOT_FOUND"});
 });
+async function checkCategoryImage(selector) {
+  // A rename replaces the row. Wait for the current lazy image to load before decoding.
+  await page.locator(selector).scrollIntoViewIfNeeded({timeout:5000});
+  await page.waitForFunction(sel=>{
+    const img=document.querySelector(sel);
+    return img?.complete && img.naturalWidth > 0 && img.naturalHeight === img.naturalWidth;
+  },selector,{timeout:5000});
+  await page.locator(selector).evaluate(async img=>{
+    await img.decode();
+    const bitmap = await createImageBitmap(img);
+    const valid = [216,640].includes(bitmap.width) && bitmap.height===bitmap.width;
+    bitmap.close();
+    if(!valid)throw Error("Unexpected category image dimensions");
+  });
+}
+
 async function signIn(role,username="test-"+role){
   await page.locator("#kpm-login-gate").waitFor({state:"visible"});
   if(!await page.locator("#kpm-login-gate").innerText().then(t=>t.includes(role.toUpperCase()+" PORTAL")))throw new Error("Unexpected login portal role");
@@ -183,6 +199,14 @@ try {
   if (await page.locator("#bogo").count() !== 0) throw new Error("Removed BOGO campaign section is still visible.");
   await page.locator(".category-button").getByText("Naturals").waitFor({timeout:5000});
   if(await page.locator(".category-button").count()!==1)throw Error("Categories must match the published catalogue");
+  for (const selector of [".category-button", ".product-filter"]) {
+    const art = page.locator(selector+" img");
+    if (!((await art.getAttribute("src"))||"").endsWith("/21-kpm-naturals.webp")) throw Error("Category artwork missing");
+    await checkCategoryImage(selector+' img');
+  }
+  await page.locator('.departments [data-action="categories"]').click();
+  await checkCategoryImage('.allcats .tile img');
+  await page.locator('dialog #close').click();
   await page.locator(".product").first().waitFor({timeout:5000});
   if(await page.locator(".product").count()!==1)throw Error("Storefront must reflect API listings only");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
@@ -340,9 +364,10 @@ try {
   await page.getByRole('textbox',{name:'Category name',exact:true}).fill('Renamed group');
   await page.locator('#cat-groups').getByRole('button',{name:'Save'}).click();
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
+  await checkCategoryImage('#cat-groups img[src$="21-kpm-naturals.webp"]');
   await page.locator('#tab-products a').click();
   await page.locator('#name').fill('New listing',{timeout:5000});
-  await page.locator('#category').selectOption('group',{timeout:5000});
+  await page.locator('#category').selectOption('naturals',{timeout:5000});
   for(const [id,value] of Object.entries({price:'12.50',mrp:'15',stock:'5',description:'Example for testing'}))await page.locator('#'+id).fill(value);
   await page.getByRole('button',{name:'Publish product'}).click();
   await page.waitForURL('**/admin/#tab-products',{timeout:10000});

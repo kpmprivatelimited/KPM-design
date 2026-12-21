@@ -73,7 +73,7 @@
   });
 
   // Category names and ordering always come from the public admin catalogue.
-  // Icons are decoration for categories that don't have product photos yet.
+  // New categories can use a published product photo or a fallback icon.
   const art = [
     [/coconut/i, "TreePalm"],
     [/naturals/i, "Leaf"],
@@ -209,10 +209,15 @@
     },
     true,
   );
-  function category(c, compact = false) {
-    return `<button class="${compact ? "product-filter" : "category-button"}" data-group="cat:${escape(c.id)}"><span class="${compact ? "catpic" : "tile"}">${visual(c.photo, c.name)}</span><b>${escape(c.name)}</b></button>`;
+  function category(c, compact = false, menu = false) {
+    const art = window.KPMCategoryArt?.(c.id);
+    const sizes = compact || menu ? "80px" : "(max-width: 740px) 29vw, (max-width: 1100px) 17vw, 12vw";
+    const picture = art
+      ? `<img alt="" width="216" height="216" loading="lazy" decoding="async" src="${escape(art.small)}" srcset="${escape(art.small)} 216w, ${escape(art.large)} 640w" sizes="${sizes}">`
+      : visual(c.photo, c.name);
+    return `<button class="${compact ? "product-filter" : "category-button"}" data-group="cat:${escape(c.id)}"><span class="${compact ? "catpic" : "tile"}" aria-hidden="true">${picture}</span><b>${escape(c.name)}</b></button>`;
   }
-  const directory = () => [...categories.values()].map((c) => category(c)).join("");
+  const directory = (menu = false) => [...categories.values()].map((c) => category(c, false, menu)).join("");
   function price(p) {
     return `<div class="price"><b>${money(p.price)}</b>${p.mrp > p.price ? `<s>${money(p.mrp)}</s><em>${p.off ? p.off + "% off" : "Save " + money(p.mrp - p.price)}</em>` : ""}</div>`;
   }
@@ -478,7 +483,7 @@
     categories() {
       openBox(
         "All categories",
-        `<button class="primary" data-group="all">Browse all products ${icon("ArrowRight")}</button><div class="directory allcats">${directory()}</div>`,
+        `<button class="primary" data-group="all">Browse all products ${icon("ArrowRight")}</button><div class="directory allcats">${directory(true)}</div>`,
       );
     },
     account() {

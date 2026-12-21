@@ -9,7 +9,7 @@
       name="description"
       content="Shop the latest products from KPM Private Limited and marketplace partners. Browse categories, compare prices and manage your orders."
     />
-    <link rel="stylesheet" href="assets/storefront.css?v=52" />
+    <link rel="stylesheet" href="assets/storefront.css?v=53" />
     <link rel="stylesheet" href="assets/kpm-care.css?v=48" />
   </head>
   <body>
@@ -793,7 +793,7 @@
             Shop all
           </button>
           <button data-jump="deals">Featured offers</button>
-          <button data-jump="shopby">Shop by category</button>
+          <button data-action="categories" aria-haspopup="dialog">Shop by category</button>
           <button data-jump="naturals">
             <svg width="16" height="16" aria-hidden="true"><use href="#store-Leaf" /></svg>
             KPM Naturals
@@ -854,16 +854,6 @@
               </button>
             </div>
             <div class="grid" id="featured"></div>
-          </section>
-          <section hidden id="shopby" class="shelf">
-            <div class="sectionHead">
-              <h2>Shop by category</h2>
-              <button data-group="all">
-                Shop all
-                <svg width="17" height="17" aria-hidden="true"><use href="#store-ArrowRight" /></svg>
-              </button>
-            </div>
-            <div class="directory"></div>
           </section>
           <section hidden class="promos" aria-label="Featured departments"></section>
           <section id="newest" class="shelf" hidden>
@@ -1039,7 +1029,7 @@
       <div id="feedback" role="status"></div>
     </div>
     <script src="assets/kpm-category-art.js?v=52" defer></script>
-    <script src="assets/store.js?v=52" defer></script>
+    <script src="assets/store.js?v=53" defer></script>
     <script src="assets/kpm-support.js?v=48" defer></script>
   </body>
 </html>

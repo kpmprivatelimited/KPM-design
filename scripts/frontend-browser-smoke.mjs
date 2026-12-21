@@ -197,15 +197,19 @@ try {
 
   await page.goto(base + "/", { waitUntil: "domcontentloaded" });
   if (await page.locator("#bogo").count() !== 0) throw new Error("Removed BOGO campaign section is still visible.");
-  await page.locator(".category-button").getByText("Naturals").waitFor({timeout:5000});
-  if(await page.locator(".category-button").count()!==1)throw Error("Categories must match the published catalogue");
-  for (const selector of [".category-button", ".product-filter"]) {
+  await page.locator(".product-filter").getByText("Naturals").waitFor({timeout:5000});
+  if (await page.locator("#shopby, #home .directory").count()) throw Error("Duplicate homepage category directory");
+  await page.locator('.subnav [data-action="categories"]').click();
+  await page.locator(".allcats .category-button").getByText("Naturals").waitFor({timeout:5000});
+  if(await page.locator(".allcats .category-button").count()!==1)throw Error("Categories must match the published catalogue");
+  await checkCategoryImage('.allcats .tile img');
+  await page.locator('dialog #close').click();
+  await page.locator('.departments [data-action="categories"]').click();
+  for (const selector of [".allcats .category-button", ".product-filter"]) {
     const art = page.locator(selector+" img");
     if (!((await art.getAttribute("src"))||"").endsWith("/21-kpm-naturals.webp")) throw Error("Category artwork missing");
     await checkCategoryImage(selector+' img');
   }
-  await page.locator('.departments [data-action="categories"]').click();
-  await checkCategoryImage('.allcats .tile img');
   await page.locator('dialog #close').click();
   await page.locator(".product").first().waitFor({timeout:5000});
   if(await page.locator(".product").count()!==1)throw Error("Storefront must reflect API listings only");
@@ -225,7 +229,8 @@ try {
   }),{times:1});
   await page.route(apiBase+'/products**',route=>route.fulfill({headers:storeHeaders,json:{data:[]}}),{times:1});
   await page.reload();
-  await page.locator('.category-button').getByText('New department').click({timeout:5000});
+  await page.locator('.departments [data-action=categories]').click({timeout:5000});
+  await page.locator('.allcats .category-button').getByText('New department').click({timeout:5000});
   await page.locator('#items .empty').waitFor({timeout:5000});
   if(await page.locator('.product').count())throw Error('Empty catalogue must never show sample listings');
   await page.route(apiBase+'/products**',route=>route.fulfill({headers:storeHeaders,status:503,json:{}}),{times:1});

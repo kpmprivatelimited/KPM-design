@@ -126,3 +126,16 @@ test("public API sends credentialed CORS headers only to the configured storefro
   }), env);
   assert.equal(denied.headers.get("access-control-allow-origin"), null);
 });
+
+test("storefront can request empty active categories without revealing unpublished product counts", async () => {
+  const env = { DB: { prepare(sql) {
+    assert.match(sql, /WHERE c\.is_active = 1/);
+    assert.match(sql, /p\.status = 'published'/);
+    assert.match(sql, /pp\.approval_status = 'approved'/);
+    assert.doesNotMatch(sql, /HAVING/);
+    return { all: async () => ({ results: [{id: "new", name: "New", productCount: 0}] }) };
+  } } };
+  const response = await worker.fetch(request("/api/categories?includeEmpty=1"), env);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data[0].productCount, 0);
+});

@@ -22,6 +22,7 @@ const visible=()=>!document.hidden&&panel.classList.contains("active")&&window.K
 function dates(){
  if(period.value==="custom")return applied;
  const now=new Date(Date.now()+330*60000),to=date(now);
+ if(period.value==="seven")now.setUTCDate(now.getUTCDate()-6);
  if(period.value==="week")now.setUTCDate(now.getUTCDate()-(now.getUTCDay()+6)%7);
  if(period.value==="month")now.setUTCDate(1);
  if(period.value==="year")now.setUTCMonth(0,1);
@@ -29,11 +30,48 @@ function dates(){
  $("order-from").value=from;$("order-to").value=to;
  return {from,to};
 }
+// Bucket long periods without drawing a bar for every day in a year.
+function drawTrend(){
+ const host=$("ka-chart");
+ host.replaceChildren();
+ text("ka-returns","");
+ if(!last)return;
+ const [from,to]=range.split(" → ");
+ const start=Date.parse(from),days=1+Math.round((Date.parse(to)-start)/86400000);
+ const width=Math.ceil(days/7);
+ const bins=Array.from({length:Math.ceil(days/width)},()=>0);
+ for(const row of data){
+  const index=Math.floor((Date.parse(row.day)-start)/86400000/width);
+  if(index>=0&&index<bins.length)bins[index]++;
+ }
+ const max=Math.max(1,...bins);
+ const format=(day,weekday=false)=>new Date(start+day*86400000).toLocaleDateString("en-IN",
+  {timeZone:"UTC",...(weekday?{weekday:"short"}:{day:"numeric",month:"short"})});
+ host.previousElementSibling.querySelector("h2").textContent=width===1?"Orders by day":"Orders by period";
+ for(const [i,count] of bins.entries()){
+  const offset=i*width, end=Math.min(days-1,offset+width-1);
+  const column=document.createElement("div"),bar=document.createElement("span"),caption=document.createElement("small");
+  const title=format(offset)+(end===offset?"":" – "+format(end))+" · "+count+" orders";
+  column.title=title;column.setAttribute("aria-label",title);column.setAttribute("role","img");
+  bar.style.height=(count/max*78)+"%";
+  const value=document.createElement("b");value.textContent=count;bar.append(value);
+  caption.textContent=width===1?format(offset,true):format(offset);
+  column.append(bar,caption);host.append(column);
+ }
+}
 function fill(id,rows){
  const body=$(id);body.replaceChildren();
  for(const row of rows){
   const tr=body.insertRow();
-  for(const value of row)tr.insertCell().textContent=value;
+  for(const [i,value] of row.entries()){
+   const cell=tr.insertCell();
+   if(id==="dashboard-order-rows"&&i===4){
+    const badge=document.createElement("span");badge.className="pill";
+    if(["Cancelled","Rejected"].includes(value))badge.classList.add("ka-negative");
+    else if(!["Delivered","Refunded"].includes(value))badge.classList.add("pending");
+    badge.textContent=value;cell.append(badge);
+   }else cell.textContent=value;
+  }
  }
 }
 function renderOrders(){
@@ -74,6 +112,7 @@ function render(items,counts){
   }
  }
  const returns=numbers.get("Return requested");
+ drawTrend();text("ka-returns",returns);
  text("kpi-orders",data.length);text("kpi-gmv",sum(data));
  for(const stage of ["Confirmed","Dispatched","Delivered"])text("kpi-"+stage.toLowerCase(),numbers.get(stage));
  text("kpi-returns",returns);text("kpi-refund-pending",pending);text("kpi-refunded",sum(paid));
@@ -90,7 +129,7 @@ function render(items,counts){
  renderOrders();
 }
 function clear(){
- last="";data=[];filtered=[];panel.querySelectorAll("#order-kpis strong,#return-summary,#refund-summary,#monitor-categories,#monitor-live,#monitor-drafts").forEach(e=>e.textContent="—");
+ last="";data=[];filtered=[];drawTrend();panel.querySelectorAll("#order-kpis strong,#ka-secondary strong,#return-summary,#refund-summary,#monitor-categories,#monitor-live,#monitor-drafts").forEach(e=>e.textContent="—");
  $("order-stage-list").replaceChildren();fill("dashboard-return-rows",[]);$("dashboard-return-empty").hidden=true;renderOrders();
 }
 function stop(){clearTimeout(timer);version++;controller?.abort();}
@@ -131,7 +170,7 @@ function apply(){
  }
  refresh();
 }
-period.onchange=()=>{const custom=period.value==="custom";$("order-from").disabled=$("order-to").disabled=!custom;apply();};
+period.onchange=()=>{const custom=period.value==="custom";$("ka-range").hidden=!custom;$("order-from").disabled=$("order-to").disabled=!custom;apply();};
 $("apply-order-period").onclick=apply;$("monitor-refresh").onclick=apply;
 $("dashboard-order-search").oninput=renderOrders;status.onchange=renderOrders;
 $("export-order-report").onclick=()=>{

@@ -1,0 +1,289 @@
+/* KPM Admin. Keep the support workspace and printed invoices independent. */
+@media screen {
+body:is(.ka-admin,.ka-tool){
+ --g:#12614c;--g2:#185e4a;--ink:#1b302b;--muted:#586c64;--line:#dfe6e1;
+ --forest:#0d382f;--mint:#e3f3ec;--honey:#f5d18c;--base:#f4f6f3;
+ --ui:'DM Sans',system-ui,sans-serif;
+ background:var(--base);color:var(--ink);font:14px/1.45 var(--ui);margin:0;
+}
+.ka-icon{width:19px;height:19px;flex:none;vertical-align:middle}
+.ka-admin :focus-visible,.ka-tool :focus-visible{outline:3px solid #bc831b;outline-offset:2px}
+.ka-admin .top,.ka-tool .top{height:76px;border-bottom:1px solid var(--line);background:white;color:var(--ink);padding:0 30px;gap:14px}
+.ka-admin .top{margin-left:248px;justify-content:start;z-index:12}
+.ka-admin .top-right,.ka-tool .top-right{display:flex;align-items:center;margin-left:auto;min-width:0}
+.ka-admin .ka-crumb,.ka-admin #ka-date{display:flex;align-items:center;gap:14px;color:var(--muted)}
+.ka-admin .ka-crumb svg:last-child{width:15px}
+.ka-admin #ka-date{margin:0 12px;font-weight:600;color:var(--ink)}
+.ka-admin :is(.ka-menu,.ka-settings,.ka-signout,.ka-find),#ka-sections button{
+ display:inline-flex;gap:10px;align-items:center;justify-content:center;background:transparent;
+ color:var(--g);padding:10px;min-height:42px;border:0;border-radius:10px;font:600 14px var(--ui);cursor:pointer;
+}
+.ka-admin .ka-find{background:#f3f7f4;padding:0 14px;font-weight:500;color:var(--muted)}
+.ka-find kbd{margin-left:14px;font:12px var(--ui)}
+.ka-admin .ka-menu{display:none}
+:is(.ka-admin,.ka-tool) .top .kpm-header-logout{border:1px solid var(--line)!important;color:var(--g)!important;background:white!important;min-height:40px;font:600 13px var(--ui)!important;white-space:nowrap}
+.ka-admin .shell{display:block;min-height:0}
+.ka-admin .shell>main{width:auto;max-width:none;margin:0 0 0 248px;padding:28px 32px 90px}
+.ka-admin .shell>aside{position:fixed;inset:0 auto 0 0;width:248px;height:100dvh;padding:0 13px;background:var(--forest);color:white;border:none;display:flex;flex-direction:column;z-index:15}
+.ka-admin #admin-header-brand{height:76px;flex:none;display:flex;align-items:center;color:var(--honey);gap:12px;border-bottom:1px solid #34594e;font:700 30px 'Playfair Display',Georgia,serif;padding-left:10px}
+.ka-admin #admin-header-brand small{color:#e1ede7;font:700 11px var(--ui);letter-spacing:1.25px;text-transform:uppercase}
+.ka-admin .shell .nav{display:grid;grid-template-columns:minmax(0,1fr);padding-bottom:12px;gap:2px;overflow:auto;scrollbar-width:thin;scrollbar-color:#50766c transparent;flex:1;align-content:start}
+.ka-admin .side-label,.ka-tool .side-label{color:#b3cdc2;text-transform:uppercase;font:700 11px var(--ui);letter-spacing:1.5px;padding:18px 12px 8px}
+.ka-admin .nav :is(a,button),.ka-crm aside nav button{display:flex;align-items:center;gap:12px;color:#e8f2ed;text-decoration:none;font:500 14px var(--ui);padding:9px 12px;background:transparent;border:0;border-radius:9px;min-height:38px;cursor:pointer}
+.ka-admin .nav :is(a,button):hover,.ka-crm aside nav button:hover{background:#255345;color:white}
+.ka-admin .nav button.active,.ka-crm aside nav button.active{color:var(--forest);background:#daf1de;font-weight:700}
+.ka-account{flex:none;display:flex;align-items:center;gap:12px;min-height:72px;border-top:1px solid #34594e;padding:8px}
+.ka-account div{min-width:0;flex:1}
+.ka-account b,.ka-account #active-admin-role{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.ka-account #active-admin-role{font-size:12px;color:#c4ded1}
+.ka-account #ka-initials{width:38px;height:38px;flex:none;display:grid;place-items:center;background:#fff0d0;color:#825211;font-weight:700;border-radius:50%}
+.ka-account .ka-signout{color:white}
+#ka-sections{width:min(640px,96vw);max-height:90dvh;padding:22px;border:1px solid var(--line);border-radius:20px;color:var(--ink)}
+#ka-sections::backdrop{background:#082d2499}
+#ka-sections h2{margin:0;font-size:22px}
+#ka-sections input{box-sizing:border-box;width:100%;height:46px;padding:10px 14px;border:1px solid #cbdad2;border-radius:10px;font:16px var(--ui)}
+#ka-sections nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+#ka-sections nav button{border:1px solid var(--line);flex-direction:column;min-height:82px;background:#fafcfa}
+#ka-sections button:hover,.ka-admin .top button:hover{background:var(--mint)}
+/* Data views */
+.ka-admin .tab:not(#tab-support),.ka-tool{overflow-wrap:anywhere}
+.ka-admin .tab:not(#tab-support) .panel,.ka-tool .panel,.ka-admin .stat,.ka-admin .live .metrics div,.ka-tool dialog{
+ border:1px solid var(--line);border-radius:17px;padding:21px;background:white;color:var(--ink);
+}
+.ka-admin .tab>.panel+.panel{margin-top:16px}
+.ka-admin .pagehead,.ka-tool :is(.pagehead,.head),.ka-admin .panel-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.ka-admin .pagehead{margin:0 0 22px}
+.ka-admin .pagehead h1,.ka-tool :is(main,.head) h1{font:700 clamp(26px,2.4vw,33px)/1.25 var(--ui);letter-spacing:-.7px;margin:0;color:var(--ink)}
+.ka-admin .pagehead p,.ka-tool .pagehead p{font-size:14px;color:var(--muted);line-height:1.5;margin:6px 0 0}
+.ka-admin .eyebrow,.ka-tool .eyebrow{color:var(--g);font-weight:700;font-size:11px;letter-spacing:1.35px;margin-bottom:6px}
+.ka-admin .tab:not(#tab-support) h2,.ka-tool .panel h2{color:var(--ink);font:700 19px/1.3 var(--ui);letter-spacing:-.3px}
+.ka-admin .tab:not(#tab-support)>.panel:first-child>h2{font-size:25px}
+.ka-admin .toolbar,.ka-tool .toolbar,.ka-admin .live .filters,.ka-period,#ka-range:not([hidden]){display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ka-admin .tab:not(#tab-support) :is(input:not([type=checkbox],[type=radio]),select,textarea),.ka-tool :is(.panel,.field,.toolbar,.formgrid) :is(input:not([type=checkbox],[type=radio]),select,textarea){
+ min-width:0;max-width:100%;min-height:43px;padding:10px 13px;border:1px solid #cedbd2;border-radius:10px;background:#fafbf9;color:var(--ink);font:500 14px var(--ui);
+}
+.ka-admin .toolbar>*{min-width:0;max-width:100%}
+.ka-admin .field label,.ka-tool .field label,.ka-admin .live label{font-size:13px;font-weight:600;color:#40574f}
+.ka-admin :is(.btn,.live button,.live a),.ka-tool .btn{background:var(--g);color:white;font:700 14px var(--ui);padding:11px 16px;border:1px solid transparent;border-radius:10px;min-height:42px;white-space:normal;cursor:pointer}
+.ka-admin :is(.btn,.live button,.live a):hover,.ka-tool .btn:hover{background:var(--forest);color:white}
+.ka-admin .btn.light,.ka-tool .btn.light{background:white;border-color:#cedbd2;color:var(--g)}
+.ka-admin .btn.danger,.ka-tool .btn.danger{background:#a72b3a;color:white}
+.ka-admin .btn:disabled{opacity:.6;cursor:default}
+.ka-admin .btn svg{margin-right:8px}
+.ka-admin .pill,.ka-tool .pill{display:inline-block;border:none;background:var(--mint);color:#146047;border-radius:24px;font:700 12px var(--ui);padding:6px 12px}
+.ka-admin .pill.pending,.ka-tool .pill.pending{background:#fff0d0;color:#825211}
+.ka-admin .pill:is(.ka-negative,.rejected,.bad){background:#fae4df;color:#983c33}
+.ka-admin .tab:not(#tab-support) table{min-width:0}
+.ka-admin .tab:not(#tab-support) :is(td,th),.ka-tool :is(main,dialog) :is(td,th){padding:16px 12px;line-height:1.45;font-size:14px;overflow-wrap:anywhere}
+.ka-admin .tab:not(#tab-support) th,.ka-tool main th,.ka-order-labels{font-weight:700;font-size:13px;background:#f6f9f6;color:#50655e;text-align:left}
+.ka-admin td b{font-size:14px}
+.ka-admin .tab:not(#tab-support) tbody tr:hover{background:#fafcf9}
+.ka-admin .tab:not(#tab-support) td:first-child{font-weight:600}
+.ka-admin .live .record,.ka-admin .live details{border:1px solid var(--line);padding:16px;border-radius:12px;margin-top:10px}
+.ka-admin .live details:has(>.ka-order){border:0;border-radius:0;margin:0;border-bottom:1px solid var(--line);padding:0}
+.ka-admin .live details[open]:has(>.ka-order){padding:0 14px 12px;background:#f8fbf9}
+.ka-admin .live .ka-order{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr 18px;align-items:center;gap:14px;padding:17px 12px;color:var(--ink)}
+.ka-admin .ka-order time{color:var(--muted);font-weight:400}
+.ka-admin .ka-order .pill{text-transform:capitalize;justify-self:start}
+.ka-admin summary.ka-order::after{content:'›';font-size:23px;color:var(--g)}
+.ka-admin details[open]>summary.ka-order::after{transform:rotate(90deg)}
+.ka-admin .stats,.ka-admin .live .metrics{gap:15px;margin:0 0 20px}
+.ka-admin .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ka-admin :is(.stat,.live .metrics div){min-width:0;font:600 14px var(--ui)}
+.ka-admin .stat small{font-size:14px;font-weight:700;color:var(--muted)}
+.ka-admin .stat strong,.ka-admin .live .metrics strong{font:700 clamp(23px,2.15vw,32px)/1.2 var(--ui);color:var(--ink);letter-spacing:-.7px;margin-top:15px}
+.ka-admin .stat em{font-size:12px;color:var(--muted)}
+.ka-admin :is(.stat:first-child,.live .metrics div:first-child){background:#155542;color:white;border-color:#155542}
+.ka-admin :is(.stat:first-child,.live .metrics div:first-child) :is(strong,small,em){color:white}
+.ka-admin .stat svg{float:right;width:38px;height:38px;padding:9px;border-radius:11px;background:var(--mint);color:var(--g)}
+.ka-admin .stat:first-child svg{background:#2d705b;color:var(--honey)}
+.ka-admin .stat:nth-child(even) svg{background:#fff0d0;color:#825211}
+#order-kpis .stat em{display:none}
+.ka-pair{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr);gap:20px}
+.ka-tasks button{display:flex;align-items:center;gap:14px;width:100%;min-height:57px;padding:8px 0;background:none;border:0;color:var(--ink);font:600 15px var(--ui);cursor:pointer;text-align:left}
+.ka-tasks button+button{border-top:1px solid var(--line)}
+.ka-tasks button:hover{color:var(--g);background:#f7faf8}
+.ka-tasks svg:first-child{width:36px;height:36px;background:#fff0d0;color:#825211;padding:9px;border-radius:11px}
+.ka-tasks button:nth-of-type(2) svg:first-child{background:#fae4df;color:#983c33}
+.ka-tasks button:nth-of-type(3) svg:first-child{background:#e6eafd;color:#414f94}
+.ka-tasks button:last-child svg:first-child{background:var(--mint);color:var(--g)}
+.ka-tasks b,.ka-tasks svg:nth-child(2){margin-left:auto}
+.ka-tasks svg:last-child{color:var(--muted);width:16px}
+#ka-chart{height:200px;margin:17px 0 34px;display:flex;align-items:stretch;justify-content:space-evenly;background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 25%)}
+#ka-chart>div{position:relative;display:flex;align-items:end;justify-content:center;flex:1;max-width:88px}
+#ka-chart span{display:block;position:relative;width:52%;min-height:3px;background:#258365;border-radius:7px 7px 0 0}
+#ka-chart div:last-child span{background:#e8b967}
+#ka-chart b,#ka-chart small{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}
+#ka-chart b{bottom:calc(100% + 6px)}
+#ka-chart small{top:calc(100% + 8px);color:var(--muted)}
+#period-label,.ka-refresh{color:var(--muted);font-size:13px}
+.ka-refresh{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:10px 0}
+.ka-admin .ka-refresh .btn{min-height:36px;font-size:13px;padding:7px 12px}
+/* Secondary workspaces retain their specialised editors. */
+.ka-tool header.top{display:flex;align-items:center;justify-content:flex-start;gap:18px;height:auto;min-height:70px;padding-block:10px;background:var(--forest);color:white;flex-wrap:wrap}
+.ka-tool header.top a{font:600 14px var(--ui);color:white}
+.ka-tool header.top .brand,.ka-tool header.top>b{color:var(--honey);font:700 24px 'Playfair Display',serif}
+.ka-tool .top .brand small{color:white;font:600 10px var(--ui);letter-spacing:1px;display:block}
+.ka-tool .top-right{gap:14px}
+.ka-tool :is(.panel,.head,.pagehead,.grid,.layout,.wrap,.builder)>*{min-width:0}
+.ka-tool .panel{overflow-wrap:anywhere}
+.ka-tool .panel label{font-size:13px}
+.ka-crm .shell>aside{background:var(--forest);top:70px}
+.ka-crm .shell>main{margin-top:0}
+.ka-invoices .paper{align-self:start}
+.ka-invoices .panel{max-width:100%}
+.ka-integrations #apps>*,.ka-products .product-preview{border-radius:16px}
+.ka-admin .tab:not(#tab-support) :is(.cols,.pagehead,.stats,.panel-head,.grid,.formgrid)>*{min-width:0}
+.ka-admin .tab:not(#tab-support) [hidden]{display:none!important}
+/* Only the Admin pages load this stylesheet. Authentication itself stays in kpm-login.js. */
+body #kpm-login-gate{
+ display:grid;grid-template-columns:47% 53%;padding:0;overflow:auto;
+ background:radial-gradient(circle at 46% 116%,transparent 0 22%,#285349 22.1% 22.2%,transparent 22.3% 25%,#285349 25.1% 25.2%,transparent 25.3%) left bottom/47% 100% no-repeat,linear-gradient(90deg,var(--forest) 47%,var(--base) 47%);
+ font-family:var(--ui);
+}
+body #kpm-login-gate::before{content:'Admin portal';font:700 clamp(39px,4.4vw,72px)/1.1 'Playfair Display',Georgia,serif;color:white;position:absolute;top:41%;left:5%}
+body #kpm-login-gate::after{content:'Store, customers and team access';font:500 clamp(16px,1.55vw,24px) var(--ui);color:#cde6d8;position:absolute;top:52%;left:5%}
+body #kpm-login-gate .kpm-login-card{grid-column:2;width:min(490px,90%);padding:32px;border-radius:18px;background:white;border:1px solid var(--line);box-shadow:0 14px 40px #163a2810}
+body #kpm-login-gate .kpm-login-brand{display:flex;gap:16px;align-items:center;color:var(--honey);position:fixed;left:5%;top:8%;font:700 39px 'Playfair Display',Georgia,serif}
+body #kpm-login-gate .kpm-login-brand small{font:700 12px var(--ui);letter-spacing:1.5px;color:#dbece5}
+body #kpm-login-gate h1{font:700 30px var(--ui);text-align:left;color:var(--ink);margin:0 0 7px}
+body #kpm-login-gate .kpm-login-sub{font:400 14px/1.5 var(--ui);text-align:left;color:var(--muted);margin:10px 0 16px}
+body #kpm-login-gate .kpm-login-role{margin-left:0;background:var(--mint);color:var(--g);border:none}
+body #kpm-login-gate .kpm-login-field{font-size:14px}
+body #kpm-login-gate .kpm-login-input{font:16px var(--ui);background:#f8f9f6;border-color:#cedbd2}
+body #kpm-login-gate button{font-family:var(--ui);min-height:44px;font-size:14px}
+body #kpm-login-gate button[type=submit]{background:var(--g);color:white}
+body #kpm-login-gate .kpm-login-legal{color:var(--muted);font-size:12px}
+@media(max-width:1190px){
+ .ka-admin .shell>main{padding:22px 20px 85px}
+ .ka-admin .top{padding:0 20px}
+ .ka-admin .ka-crumb,.ka-find kbd{display:none}
+ .ka-admin .stat{padding:15px}
+ .ka-admin .stat svg{width:29px;height:29px;padding:6px}
+ .ka-admin .stat small{font-size:13px}
+ .ka-pair{gap:14px;grid-template-columns:minmax(0,1fr) minmax(305px,40%)}
+}
+@media(max-width:1070px){
+ .ka-admin .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ka-admin .tab:not(#tab-support) .panel{padding:15px}
+ .ka-admin .ka-pair{grid-template-columns:minmax(0,1fr)}
+ .ka-admin .ka-tasks button{min-height:52px}
+ .ka-admin .tab:not(#tab-support) .cols{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:900px){
+ .ka-admin .shell>aside{display:none}
+ .ka-admin .shell>main{margin:0;padding:22px 16px 90px}
+ .ka-admin .top{height:64px;margin:0;padding:0 12px 0 6px;gap:6px;background:var(--forest);color:white}
+ .ka-admin .ka-menu,.ka-admin .ka-settings{display:inline-flex;color:white}
+ .ka-admin .ka-menu::after{content:'KPM';font:700 22px 'Playfair Display',Georgia,serif;color:var(--honey)}
+ .ka-admin :is(.ka-find,#ka-date){display:none}
+ .ka-admin .top :is(.ka-menu,.ka-settings):hover{background:#31594e}
+ .ka-admin #ka-current{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .ka-admin .top .kpm-header-logout{padding:6px 10px!important;min-height:38px}
+ .ka-crm .shell>aside{top:auto}
+ .ka-admin .tab:not(#tab-support) :is(input,select,textarea){font-size:16px!important}
+}
+@media(max-width:760px),(max-height:500px){
+ body #kpm-login-gate{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:22px 16px 36px;background:linear-gradient(var(--forest) 222px,var(--base) 222px)}
+ body #kpm-login-gate::before{position:static;font-size:32px;margin:8px 0}
+ body #kpm-login-gate::after{position:static;font-size:15px;order:1;margin:0 0 25px}
+ body #kpm-login-gate .kpm-login-card{order:2;flex:none;width:min(490px,100%);max-height:none;overflow:visible;padding:23px;margin:0}
+ body #kpm-login-gate .kpm-login-brand{position:static;color:var(--g);font-size:24px;gap:10px;margin-bottom:18px}
+ body #kpm-login-gate .kpm-login-brand small{font-size:10px;color:#5b7368}
+ body #kpm-login-gate h1{font-size:25px}
+ .ka-tool header.top{padding:10px 14px;gap:10px;position:static}
+ .ka-tool .top .brand small{display:none}
+ .ka-tool .top .top-right{max-width:100%;flex-wrap:wrap}
+ .ka-integrations .grid,.ka-products .layout,.ka-invoices .layout{grid-template-columns:minmax(0,1fr)!important}
+ .ka-tool .panel{padding:16px}
+ .ka-admin .tab:not(#tab-support) .toolbar{padding-inline:0}
+ .ka-admin .toolbar :is(input,select){width:100%}
+ .ka-admin .tab:not(#tab-support) .ka-stack,.ka-stack tbody,.ka-stack tr{display:block;width:100%}
+ .ka-stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .ka-stack tr+tr{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+ .ka-admin .tab:not(#tab-support) .ka-stack td{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:0;padding:5px 0;font-size:14px}
+ .ka-stack td[data-column]::before{content:attr(data-column);min-width:34%;color:var(--muted);font-size:12px;font-weight:500}
+ .ka-stack td>*{min-width:0;max-width:100%}
+ .ka-admin .live .ka-order{grid-template-columns:1fr auto;gap:6px;padding:13px 0}
+ .ka-admin .live .ka-order time{grid-row:2;font-size:12px}
+ .ka-admin .live .ka-order .pill{justify-self:end}
+ .ka-admin .live .ka-order-labels,.ka-admin summary.ka-order::after{display:none}
+}
+@media(max-width:600px){
+ .ka-admin .pagehead{gap:12px;align-items:stretch;margin-bottom:18px}
+ .ka-admin .stats{gap:10px;margin-bottom:15px}
+ .ka-admin .stat{padding:14px}
+ .ka-admin .stat svg,.ka-admin .stat em{display:none}
+ .ka-admin .stat strong{font-size:22px;margin:9px 0 0}
+ .ka-admin .tab:not(#tab-support) .panel h2{font-size:17px}
+ .ka-period,.ka-period #order-period,.ka-period .btn{flex:1}
+ .ka-period{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .ka-period #ka-range{grid-column:1/-1;grid-row:2}
+ .ka-period .btn{padding:10px 6px}
+ .ka-admin .ka-tasks button{font-size:14px;gap:9px}
+ #ka-chart{height:166px}
+ #ka-chart small{white-space:normal;text-align:center;font-size:11px;line-height:1.1}
+ #period-label{font-size:11px}
+ #ka-sections{padding:16px}
+ #ka-sections nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ka-admin .top-right{gap:0!important}
+ .ka-admin .tab:not(#tab-support) :is(.formgrid,.grid,.form-grid){grid-template-columns:minmax(0,1fr)!important}
+}
+}
+@media screen {
+ .ka-admin :is(#customer-admin-profile,#partner-profile,.tab>.panel){scroll-margin-top:88px}
+ .ka-admin .tab:not(#tab-support) table.ka-stack th{overflow-wrap:normal;word-break:normal}
+ .ka-admin :is(.table-wrap,.panel) table.ka-stack td:last-child button{margin:2px;font-size:13px;padding:9px 12px}
+ .ka-admin #customer-admin-rows td:last-child{min-width:160px}
+ .ka-admin #customer-admin-rows small{font-size:12px;font-weight:400;color:var(--muted)}
+ .ka-admin .tab:not(#tab-support)>.panel>a,.ka-admin .panel-head a,.ka-tool .panel a{color:var(--g);font-weight:700;text-underline-offset:4px}
+ .ka-admin .live .metrics{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+ .ka-admin .tab:not(#tab-support) .live .metrics>div{padding:16px}
+ .ka-admin .live .metrics strong{font-size:24px}
+ .ka-admin .live form{background:#f6f9f6;border-radius:14px;padding:16px;gap:14px}
+ .ka-admin .live h3{font-size:19px;letter-spacing:-.3px;margin:24px 0 8px}
+ .ka-admin .live .record strong{font-size:16px}
+ .ka-admin .live .record p{font-size:14px;color:var(--muted)}
+ .ka-admin .tab>.toolbar{margin-bottom:16px}
+ .ka-admin .ka-period{flex-wrap:wrap}
+ .ka-admin .ka-period .btn{white-space:nowrap}
+ .ka-admin #ka-range label{font-size:13px!important;color:var(--muted)}
+ .ka-admin .ka-period:has(#ka-range:not([hidden])){width:100%}
+ .ka-crm .shell{align-items:start}
+}
+@media screen and (max-width:930px){
+ .ka-crm .shell{grid-template-rows:auto 1fr;min-height:0}
+ .ka-crm .shell>aside{height:auto;min-width:0;max-width:100%;overflow:auto}
+ .ka-crm .shell nav button{flex:none}
+}
+@media screen and (max-width:760px){
+ .ka-admin #tab-dashboard>.pagehead{display:block}
+ .ka-admin .ka-period{display:grid;grid-template-columns:1fr 1fr;width:100%;margin-top:16px;gap:8px}
+ .ka-admin .ka-period #order-period{padding-inline:7px;width:100%;font-size:14px!important}
+ .ka-admin .ka-period #ka-range{grid-column:1/-1;grid-row:2}
+ .ka-admin .ka-period .btn{padding:11px 6px}
+ .ka-admin :is(#ka-partners-stats,#ka-customers-stats,#ka-products-stats) .stat svg{display:none}
+ .ka-admin .live .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .ka-admin .tab:not(#tab-support) .live .metrics>div{padding:12px}
+ .ka-admin .live .metrics strong{font-size:19px}
+ .ka-admin .ka-stack td[data-column="Action"]::before,.ka-admin .ka-stack td[data-column="Actions"]::before{display:none}
+}
+@media screen {
+ .ka-admin .tab>.panel>.live{margin:0}
+ .ka-admin .live .filters input[type=search]{flex:1;min-width:150px}
+ .ka-admin .live .filters>*{min-width:0}
+ .ka-admin .pagehead a.btn{text-decoration:none;text-align:center}
+ .ka-admin .tab>.panel:has(>.live:only-child){display:flow-root}
+ .ka-admin .tab>.panel>.live:only-child>button:first-child{float:right;margin:0 0 12px 12px}
+ .ka-admin .tab>.panel>.live:only-child .filters{margin:0 0 16px}
+ .ka-admin .tab>.panel>.live:only-child .metrics{clear:both}
+}
+@media screen and (max-width:760px){
+ .ka-admin .tab>.panel>.live:only-child>button:first-child{float:none;margin-left:0}
+ .ka-admin .live .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ka-admin .live .filters>*{width:100%}
+ .ka-admin .live .filters :is(select:only-of-type,button,select:last-child,input[type=search]){grid-column:1/-1}
+ .ka-admin .live .filters select{grid-column:1/-1}
+ .ka-admin .live .filters input[type=search]{min-width:0}
+ .ka-admin .tab:not(#tab-support) .live .filters input[type=date]{padding:6px;font-size:13px!important}
+}

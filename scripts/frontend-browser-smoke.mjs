@@ -216,6 +216,8 @@ try {
   await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
   if(await page.locator('#kpi-confirmed').textContent()!=='1'||await page.locator('#kpi-refund-pending').textContent()!=='1')throw Error('Incorrect dashboard data');
   await page.waitForFunction(()=>document.getElementById('monitor-state').textContent.startsWith('Updated '),null,{timeout:5000});
+  const bars=await page.locator('#ka-chart b').allTextContents();
+  if(bars.length!==7||bars.join('')!=='0000001')throw Error('Order chart lost the current IST day or an empty day');
   const beforeTick=monitorHits;
   await page.locator('#dashboard-order-rows').getByText('monitor-'+beforeTick).waitFor({timeout:5000});
   await page.clock.fastForward(61000);
@@ -226,6 +228,18 @@ try {
   await page.locator('#dashboard-order-empty').waitFor({timeout:5000});
   await page.locator('#dashboard-order-search').fill('');
   await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
+  await page.setViewportSize({width:360,height:800});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1||document.querySelector('.ka-period').clientWidth<290))throw Error('Admin mobile report controls are too narrow');
+  await page.locator('.ka-tasks [data-go="payments"]').click();
+  await page.locator('#tab-payments.active').waitFor();
+  const review=page.locator('#tab-payments select[aria-label="Payment review"]');
+  if(await review.inputValue()!=='review')throw Error('Payment shortcut lost its verification filter');
+  await page.locator('.ka-menu').click();
+  await page.locator('#ka-sections input').fill('dashboard');
+  await page.locator('#ka-sections input').press('Enter');
+  await page.locator('#ka-sections').waitFor({state:'hidden'});
+  await page.locator('#tab-dashboard.active').waitFor();
+  await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="users"]').click();
   await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
   if(await page.locator('#identity-admin-rows button').count())throw Error("Self deletion available");

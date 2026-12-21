@@ -12,6 +12,11 @@ if($("tab-products")){
  const note=t=>$("cat-message").textContent=t;
  function render(){
   const term=$("cat-search").value.trim().toLowerCase(),filter=$("cat-filter").value;
+  if(typeof adminSummary==="function"){
+   const live=state.products.filter(p=>p.status==="published");
+   adminSummary("products",[live.length,state.products.filter(p=>p.status==="draft").length,
+    live.filter(p=>Number(p.stock)===0).length,state.categories.filter(c=>c.active).length]);
+  }
   const names=new Map(state.categories.map(c=>[c.id,c.name]));
   for(const kind of ["products","categories"]){
    const cat=kind==="categories",table=$(cat?"cat-groups":"cat-items");table.replaceChildren();

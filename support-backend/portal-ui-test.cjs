@@ -82,6 +82,57 @@ const created_at='2026-12-21 04:09:02';
    assert(rect.x>=0&&rect.y>=0&&rect.width>65&&rect.y+rect.height<=h,JSON.stringify({role,w,rect}));
    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
   }
+  // Use a copy of the shipped controls so layout tests never start a real call.
+  const call=await page.locator('.care-call').evaluateHandle(source=>{
+    const card=source.cloneNode(true);
+    card.hidden=false;
+    card.dataset.direction='incoming';
+    card.querySelector('.care-avatar').textContent='H';
+    card.querySelector('h2').textContent='Harish';
+    card.querySelector('.sound-key').hidden=true;
+    document.body.append(card);
+    return card;
+  });
+  for(const [w,h] of [[1440,900],[1366,768],[1142,700],[871,768],[390,844],[320,568],[844,390]]){
+    await resize(w,h);
+    for(const mode of ['ringing','connected','recording','held']){
+      const layout=await call.evaluate((card,{mode,admin})=>{
+        const live=mode!=='ringing',held=mode==='held';
+        card.classList.toggle('kc-connected',live);
+        card.classList.toggle('ringing',!live);
+        card.classList.toggle('recording',mode==='recording');
+        card.classList.toggle('kc-held',held);
+        card.querySelector('small').textContent=held?'ON HOLD':live?'CONNECTED':'INCOMING CALL';
+        card.querySelector('.care-clock').textContent=live?'0:21':'';
+        card.querySelector('p').textContent=!live?'Tap Answer to connect':held?'Support agent is on hold':mode==='recording'?'● Recording both voices':'Voice connected';
+        const buttons=[...card.querySelectorAll('.care-actions button')];
+        const labels=[!live&&'Answer',live&&'Unmute',live&&'Speaker',live&&admin&&(held?'Resume':'Hold'),live&&admin&&mode==='connected'&&'Start Recording',admin&&mode==='recording'&&'Stop Recording',live?'End call':'Decline'];
+        buttons.forEach((b,i)=>{b.hidden=!labels[i];if(labels[i])b.textContent=labels[i]});
+        buttons[1].dataset.icon='Mic';
+        buttons[1].setAttribute('aria-pressed','true');
+        buttons[3].dataset.icon=held?'Play':'Pause';
+        const visible=buttons.filter(b=>!b.hidden).map(b=>{
+          const {x,y,width,height,bottom}=b.getBoundingClientRect();
+          const style=getComputedStyle(b,'::before');
+          return {x,y,width,height,bottom,icon:parseFloat(style.width),label:b.textContent,overflow:b.scrollWidth-b.clientWidth};
+        });
+        return {visible,overflow:card.scrollWidth-card.clientWidth,vertical:card.scrollHeight-card.clientHeight};
+      },{mode,admin});
+      const report=JSON.stringify({role,w,h,mode,...layout});
+      const keys=layout.visible.slice(0,-1),end=layout.visible.at(-1);
+      assert(layout.overflow<=1&&layout.vertical<=1,report);
+      for(const key of layout.visible){
+        assert(key.width>=Math.max(key.icon,44)&&key.height>=44&&key.overflow<=1,report);
+      }
+      for(const [i,key] of keys.entries()){
+        assert(Math.abs(key.y-keys[0].y)<1,report);
+        if(i)assert(key.x>=keys[i-1].x+keys[i-1].width+3,report);
+      }
+      if(mode==='ringing')assert(Math.abs(end.y-keys[0].y)<1&&end.x+end.width<=keys[0].x,report);
+      else assert(keys.every(key=>end.y>=key.bottom+6),report);
+    }
+  }
+  await call.evaluate(card=>card.remove());
   await page.evaluate(()=>window.dispatchEvent(new Event('kpm-signed-out')));
   assert.equal(await page.locator('.kc-layout').count(),0);
   assert.deepEqual(errors,[]);

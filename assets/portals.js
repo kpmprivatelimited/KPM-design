@@ -91,19 +91,47 @@
   for(const x of new Set(rows.map(r=>r.status)))state.add(new Option(x,x));
   from.type=to.type='date';from.setAttribute('aria-label','From date');to.setAttribute('aria-label','Through date');
   controls.append(filter,state,from,to);host.append(controls,results);
+  const attention=admin&&['payments','delivery'].includes(mode)?el('select'):null;
+  if(attention){
+   const payments=mode==='payments';
+   attention.setAttribute('aria-label',payments?'Payment review':'Return review');
+   attention.add(new Option('All orders',''));
+   attention.add(new Option(payments?'Verify UPI payments':'Return requests','review'));
+   if(host.dataset.review)attention.value='review';
+   controls.append(attention);
+  }
   let shown=[];
   if(mode==='reports')controls.append(button('Export CSV',()=>download(shown)));
   function render(){
    shown=rows.filter(o=>{
+    if(attention?.value==='review'&&(mode==='payments'?o.payment!=='pending':o.status!=='return_requested'))return false;
     const day=new Date(Date.parse(o.createdAt.replace(' ','T')+'Z')+19800000).toISOString().slice(0,10);
     return (!state.value||o.status===state.value)&&(!from.value||day>=from.value)&&(!to.value||day<=to.value)&&JSON.stringify(o).toLowerCase().includes(filter.value.toLowerCase().trim());
    });
    results.replaceChildren();
    if(!shown.length){results.append(line(rows.length?'No matching orders.':'No orders yet.'));return}
-   metrics(results,{'Orders':shown.length,'Delivered value':money(shown.filter(o=>o.status==='delivered').reduce((n,o)=>n+o.totalMinor,0))});
+   const stats={'Orders':shown.length,'Delivered value':money(shown.filter(o=>o.status==='delivered').reduce((n,o)=>n+o.totalMinor,0))};
+   if(admin){
+    stats['To verify']=shown.filter(o=>o.payment==='pending').length;
+    stats['Returns']=shown.filter(o=>o.status==='return_requested').length;
+   }
+   metrics(results,stats);
+   if(admin){
+    const labels=el('div',null,'ka-order ka-order-labels');
+    for(const title of ['Order','Placed','Amount','Status'])labels.append(el('span',title));
+    results.append(labels);
+   }
    for(const o of shown){
     const n=el('details'),id=o.id;
-    n.append(el('summary',o.status+' · '+money(o.totalMinor)+' · '+id),line(date(o.createdAt)),line(o.timeline||'Request received'));
+    if(admin){
+     const summary=el('summary',null,'ka-order');
+     const badge=el('span',o.status.replaceAll('_',' '),'pill');
+     if(['rejected','cancelled'].includes(o.status))badge.classList.add('ka-negative');
+     else if(!['delivered','refunded'].includes(o.status))badge.classList.add('pending');
+     summary.append(el('strong','#'+id),el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
+     n.append(summary);
+    }else n.append(el('summary',o.status+' · '+money(o.totalMinor)+' · '+id),line(date(o.createdAt)));
+    n.append(line(o.timeline||'Request received'));
     if(o.fee>0)n.append(line("Delivery and packing · "+money(o.fee)));
     if(o.delivery)n.append(line(Object.values(o.delivery).filter(Boolean).join(', ')));
     if(o.returnReason)n.append(line('Return request · '+o.returnReason),line(o.returnNote||''));
@@ -161,6 +189,9 @@
   if(!identity)return;
   const refresh=()=>versions.get(host)===rev&&identity===user()&&load(host,key,customer),admin=identity.role==='admin';
   const area=el('div'),notice=line('Loading…');
+  if(admin&&host.dataset.review){
+   area.dataset.review='1';delete host.dataset.review;
+  }
   host.append(button('Refresh',refresh),notice);
   const save=async(k,data,method)=>{await api('portal/'+k,data,method);await refresh()};
   const act=(row,k,id,status)=>row.append(button('Mark '+status,()=>save(k,{id,status})));

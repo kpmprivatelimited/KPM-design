@@ -1,6 +1,27 @@
 (()=>{if(document.getElementById('kpm-support-launcher'))return;
 const assetRoot=new URL('.',document.currentScript?.src||location.origin+'/KPM-design/assets/');
 const css=document.createElement('style');css.textContent=`
+.kpm-file-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;white-space:normal}
+.kpm-file-actions button,.kpm-file-preview button{font:600 13px/1.2 Arial,sans-serif;border:1px solid #cbded1;border-radius:9px;color:#123f2b;background:white;min-height:39px;padding:8px 14px;cursor:pointer}
+.kpm-file-actions button:first-child,.kpm-file-preview .kpm-file-save{background:#e7c880;color:#173523;border-color:#e7c880}
+.kpm-file-preview{box-sizing:border-box;width:min(94vw,960px);height:min(88dvh,900px);max-width:96vw;max-height:94dvh;border:0;border-radius:18px;padding:0;background:#f4f6f3;color:#173523;font:14px/1.5 system-ui,sans-serif;margin:auto;box-shadow:0 22px 80px #08190f55}
+.kpm-file-preview[open]{display:flex;flex-direction:column}
+.kpm-file-preview::backdrop{background:#071c17b8}
+.kpm-file-preview header,.kpm-file-preview footer,.kpm-file-preview nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;margin:0;background:white;color:#143e2a;text-align:left}
+.kpm-file-preview header{background:#123f2b;color:white;flex-wrap:nowrap}
+.kpm-file-preview strong{flex:1;overflow-wrap:anywhere;max-height:5em;overflow:auto}
+.kpm-file-preview footer{justify-content:space-between}
+.kpm-file-preview button:disabled{opacity:.55;cursor:default}
+.kpm-file-preview nav{justify-content:center;padding:8px}
+.kpm-file-preview nav:empty{display:none}
+.kpm-file-body{flex:1;min-height:0;overflow:auto;padding:12px;overscroll-behavior:contain;color:#182e21}
+.kpm-file-body pre{background:white;white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;font:14px/1.6 monospace;margin:0}
+.kpm-file-body img,.kpm-file-body canvas{display:block;margin:auto;max-width:100%;height:auto;object-fit:contain}
+.kpm-file-body img{max-height:100%;cursor:zoom-in}
+.kpm-file-body img.kpm-full{max-width:none;max-height:none;cursor:zoom-out}
+.kpm-file-body table{background:white;border-collapse:collapse;width:max-content;min-width:100%}
+.kpm-file-body td,.kpm-file-body th{padding:5px 9px;border:1px solid #d2ded4;white-space:pre-wrap;max-width:350px;overflow-wrap:anywhere;text-align:left}
+.kpm-file-body th{background:#e4efe7}
 #kpm-support-launcher,#kpm-call-launcher{position:fixed;right:22px;z-index:9998;width:58px;height:58px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;box-shadow:0 9px 28px #102d1d35;transition:transform .2s}
 #kpm-support-launcher{bottom:22px;background:#123f2b;color:#fff}#kpm-call-launcher{bottom:92px;background:#c5a45b;color:#173523}
 #kpm-support-launcher svg,#kpm-call-launcher svg{width:25px;height:25px}
@@ -536,6 +557,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     function selectThread(next,carry=false){
       if(next===state.cid)return;
+      if(!preview?.historyRow)closePreview();
       drafts.set(state.cid,input.value);
       state.cid=next;
       if(!carry)input.value=drafts.get(next)||'';
@@ -619,8 +641,95 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       return {blob,name:first.name};
     }
 
+    // Always retrieve content through the authenticated conversation route.
+    // The message list is rebuilt on each poll, so the dialog lives outside it.
+    let preview=null;
+    function closePreview(){
+      if(!preview)return;
+      const {dialog,controller}=preview;
+      preview=null;
+      controller.abort();
+      dialog.close();
+      dialog.remove();
+    }
+    state.controller.signal.addEventListener('abort',closePreview,{once:true});
+    window.addEventListener('pagehide',closePreview,{signal:state.controller.signal});
+    function attachmentActions(host,path,id,name,historyRow=false){
+      const actions=document.createElement('div');
+      actions.className='kpm-file-actions';
+      const valid=()=>current()&&(historyRow?host.isConnected:path===thread());
+      const makeButton=(label,fn)=>{
+        const button=document.createElement('button');
+        button.type='button';button.textContent=label;button.onclick=fn;
+        return button;
+      };
+      async function receive(signal){
+        const response=await fetch(supportOrigin+'/api/support/'+path+'attachments?messageId='+encodeURIComponent(id),{
+          headers:{Authorization:'Bearer '+session.token},cache:'no-store',redirect:'error',
+          signal:AbortSignal.any([signal,AbortSignal.timeout(60000)])
+        });
+        if(!response.ok)throw Error([401,403,404].includes(response.status)?'This attachment is unavailable or you no longer have access.':'Could not retrieve this attachment. Try again.');
+        const blob=await response.blob();
+        if(!blob.size||blob.size>10*1024*1024)throw Error('Attachment is empty or exceeds 10 MB.');
+        return blob;
+      }
+      function save(blob){
+        if(!valid())return;
+        const link=document.createElement('a');
+        link.download=name;link.href=URL.createObjectURL(blob);
+        document.body.append(link);link.click();link.remove();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      }
+      const download=makeButton('Download',async()=>{
+        if(!valid())return;
+        download.disabled=true;download.textContent='Downloading…';
+        try{save(await receive(state.controller.signal));download.textContent='Download'}
+        catch{download.textContent='Retry download'}
+        finally{download.disabled=false}
+      });
+      const view=makeButton('View',async()=>{
+        if(!valid())return;
+        closePreview();
+        const dialog=document.createElement('dialog'),controller=new AbortController();
+        preview={dialog,controller,historyRow};
+        const {signal}=controller;
+        const header=document.createElement('header'),title=document.createElement('strong');
+        const content=document.createElement('div'),tools=document.createElement('nav'),footer=document.createElement('footer');
+        const hint=document.createElement('span'),copy=makeButton('Download',()=>{});
+        const message=text=>{const p=document.createElement('p');p.textContent=text;p.setAttribute('role','status');content.replaceChildren(p)};
+        dialog.className='kpm-file-preview';dialog.setAttribute('aria-label','Attachment preview');
+        title.textContent=name;
+        header.append(title,makeButton('Close',closePreview));
+        content.className='kpm-file-body';content.tabIndex=0;
+        tools.setAttribute('aria-label','Preview controls');
+        copy.disabled=true;copy.className='kpm-file-save';
+        hint.textContent='KPM Care';footer.append(hint,copy);
+        dialog.append(header,tools,content,footer);
+        dialog.onclose=()=>{if(preview?.dialog===dialog)closePreview()};
+        dialog.oncancel=e=>{e.preventDefault();closePreview()};
+        document.body.append(dialog);dialog.showModal();message('Opening attachment…');
+        let blob;
+        try{
+          blob=await receive(signal);
+          if(signal.aborted)return;
+          if(!valid()){closePreview();return}
+          copy.disabled=false;copy.onclick=()=>save(blob);
+          hint.textContent=Math.ceil(blob.size/1024)+' KB';
+          const viewer=await import(new URL('kpm-attachment-viewer.mjs?v=1',assetRoot).href);
+          if(!signal.aborted)await viewer.show({blob,name,content,tools,hint,signal});
+        }catch(error){
+          if(signal.aborted)return;
+          tools.replaceChildren();
+          message(blob?'Preview unavailable for this file. You can still download it.':
+            error.message?.startsWith('This attachment')?error.message:'Could not open the attachment. Close and try again.');
+        }
+      });
+      actions.append(view,download);host.append(actions);
+    }
+
     // Load only the selected customer's records. Opening history never marks messages read.
     if(staff)window.addEventListener('kpm-customer',async event=>{
+      if(preview?.historyRow)closePreview();
       const host=document.getElementById('customer-care-history');
       if(!host)return;
       host.querySelectorAll('audio').forEach(player=>player.pause());
@@ -651,20 +760,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
             const row=node('div','');row.className='record';
             row.append(node('strong',[stamp(x.time),x.actor,x.kind.replaceAll('_',' ')].filter(Boolean).join(' · ')),node('p',x.detail||''));
             if(x.attachment){
-              const link=node('button','Download '+x.attachment);link.type='button';
-              link.onclick=async()=>{
-                link.disabled=true;
-                try{
-                  const r=await fetch(supportOrigin+'/api/support/'+base+'attachments?messageId='+encodeURIComponent(x.id),{
-                    headers:{Authorization:'Bearer '+session.token},redirect:'error',
-                    signal:AbortSignal.any([state.controller.signal,AbortSignal.timeout(60000)])});
-                  if(!r.ok)throw Error();
-                  const blob=await r.blob();if(!link.isConnected||!current())return;
-                  const a=node('a','');a.download=x.attachment;a.href=URL.createObjectURL(blob);a.click();
-                  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
-                }catch{link.textContent='Download failed · Retry'}finally{link.disabled=false}
-              };
-              row.append(link);
+              if(x.detail!==x.attachment)row.append(node('p',x.attachment));
+              attachmentActions(row,base,x.id,x.attachment,true);
             }
             const call=calls.find(c=>c.id===x.id);
             if(call?.ended_at)row.append(node('p','Elapsed time including ringing · '+Math.max(0,(Date.parse(call.ended_at+'Z')-Date.parse(call.started_at+'Z'))/1000)+' seconds'));
@@ -1370,52 +1467,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         size.textContent=Math.ceil((m.attachment_size||0)/1024)+' KB';
         size.style.display='block';
 
-        const download=document.createElement('button');
-        download.type='button';
-        download.textContent='Download';
-        download.style.cssText='margin-top:8px;padding:7px 12px;border:0;border-radius:8px;background:#c5a45b;color:#173523;cursor:pointer';
-
-        download.addEventListener('click',async()=>{
-          if(!current()||path!==thread())return;
-          download.disabled=true;
-          download.textContent='Downloading...';
-
-          try{
-            const response=await fetch(
-              supportOrigin+'/api/support/'+path+'attachments?messageId='+encodeURIComponent(m.id),
-              {
-                headers:{Authorization:'Bearer '+session.token},
-                redirect:'error',
-                signal:AbortSignal.any([
-                  state.controller.signal,
-                  AbortSignal.timeout(60000)
-                ])
-              }
-            );
-
-            if(!response.ok)throw Error('Download failed');
-
-            const blob=await response.blob();
-            if(!current()||path!==thread())return;
-
-            const url=URL.createObjectURL(blob);
-            const link=document.createElement('a');
-            link.href=url;
-            link.download=m.attachment_name||'attachment';
-            document.body.append(link);
-            link.click();
-            link.remove();
-            setTimeout(()=>URL.revokeObjectURL(url),30000);
-
-          }catch(e){
-            report(e);
-          }finally{
-            download.disabled=false;
-            download.textContent='Download';
-          }
-        });
-
-        bubble.append(name,size,download);
+        bubble.append(name,size);
+        attachmentActions(bubble,path,m.id,m.attachment_name||'attachment');
         messages.append(bubble);
       }
       if(state.lastThread===state.cid&&distance>40)messages.scrollTop=before;

@@ -5,6 +5,8 @@ on:
     paths:
       - "support-backend/**"
       - "assets/kpm-support.js"
+      - "assets/kpm-care.css"
+      - "assets/kpm-care-icons.svg"
       - ".github/workflows/deploy-kpm-support.yml"
 permissions:
   contents: read
@@ -22,6 +24,7 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright
       - run: npx playwright install --with-deps chromium
       - run: node support-backend/browser-test.cjs
+      - run: node support-backend/portal-ui-test.cjs
       - run: node support-backend/voice-test.mjs
       - name: Verify voice over TURN with direct routes disabled
         run: |

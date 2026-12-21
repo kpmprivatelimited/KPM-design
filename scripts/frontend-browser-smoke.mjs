@@ -119,6 +119,16 @@ await page.route(accountPrefix + "**", async route => {
   if(path==="logout"){sessions.delete((req.headers().authorization||"").slice(7));return json(200,{ok:true});}
   return json(404,{error:"NOT_FOUND"});
 });
+async function checkCategoryImage(selector) {
+  // A rename replaces the row. Wait for the current lazy image to load before decoding.
+  await page.locator(selector).scrollIntoViewIfNeeded({timeout:5000});
+  await page.waitForFunction(sel=>{
+    const img=document.querySelector(sel);
+    return img?.complete && img.naturalWidth >= 216 && img.naturalHeight === img.naturalWidth;
+  },selector,{timeout:5000});
+  await page.locator(selector).evaluate(img=>img.decode());
+}
+
 async function signIn(role,username="test-"+role){
   await page.locator("#kpm-login-gate").waitFor({state:"visible"});
   if(!await page.locator("#kpm-login-gate").innerText().then(t=>t.includes(role.toUpperCase()+" PORTAL")))throw new Error("Unexpected login portal role");
@@ -186,10 +196,10 @@ try {
   for (const selector of [".category-button", ".product-filter"]) {
     const art = page.locator(selector+" img");
     if (!((await art.getAttribute("src"))||"").endsWith("/21-kpm-naturals.webp")) throw Error("Category artwork missing");
-    await art.evaluate(img => img.decode());
+    await checkCategoryImage(selector+' img');
   }
   await page.locator('.departments [data-action="categories"]').click();
-  await page.locator('.allcats .tile img').evaluate(img=>img.decode());
+  await checkCategoryImage('.allcats .tile img');
   await page.locator('dialog #close').click();
   await page.locator(".product").first().waitFor({timeout:5000});
   if(await page.locator(".product").count()!==1)throw Error("Storefront must reflect API listings only");
@@ -348,7 +358,7 @@ try {
   await page.getByRole('textbox',{name:'Category name',exact:true}).fill('Renamed group');
   await page.locator('#cat-groups').getByRole('button',{name:'Save'}).click();
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
-  await page.locator('#cat-groups img[src$="21-kpm-naturals.webp"]').evaluate(img=>img.decode(),null,{timeout:5000});
+  await checkCategoryImage('#cat-groups img[src$="21-kpm-naturals.webp"]');
   await page.locator('#tab-products a').click();
   await page.locator('#name').fill('New listing',{timeout:5000});
   await page.locator('#category').selectOption('naturals',{timeout:5000});

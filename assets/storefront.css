@@ -2034,3 +2034,12 @@ select {
   gap: 6px;
   padding: 0 10px;
 }
+@media (max-width: 360px) {
+  .departments {
+    column-gap: 2px;
+  }
+  .departments button {
+    font-size: 9.5px;
+    letter-spacing: -0.02em;
+  }
+}

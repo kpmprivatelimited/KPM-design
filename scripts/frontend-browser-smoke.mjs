@@ -25,6 +25,8 @@ await page.route(apiBase+'/commerce/monitor**',route=>{
  return route.fulfill({headers,json:{catalogue:{categories:groups.length,drafts:0,live:listings.length},next:null,
  items:[{id:'monitor-'+monitorHits,day:query.get('to'),status:'accepted',amount:5000,currency:'INR',customer:'Example',shipments:[],refunds:[{id:'case',status:'pending',amount:500}]}]}});
 });
+const storeHeaders={'access-control-allow-origin':base};
+await page.route(apiBase+'/categories**',route=>route.fulfill({headers:storeHeaders,json:{data:[{id:'naturals',name:'Naturals',productCount:1}]}}));
 await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':base},json:{data:[{id:'one',name:'Fresh Coconut',ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
 await page.route(apiBase+'/commerce/catalogue**',route=>{
  const req=route.request(),method=req.method(),path=new URL(req.url()).pathname;
@@ -184,6 +186,9 @@ try {
   await page.locator(".product").first().waitFor({timeout:5000});
   if(await page.locator(".product").count()!==1)throw Error("Storefront must reflect API listings only");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
+  await page.locator(".location").click();
+  await page.locator("#pinValue").fill("635207");
+  await page.locator("#postcode button").click();
   await page.locator(".add").first().click();
   if ((await page.locator("#cart-count").innerText()).trim() !== "1") throw new Error("Add-to-bag did not update cart count.");
   await page.locator(".cart-drawer").waitFor({ state: "visible" });
@@ -191,11 +196,28 @@ try {
   await page.locator(".cart-continue").click();
   await page.locator(".cart-drawer").waitFor({ state: "detached" });
 
+  await page.route(apiBase+'/categories?includeEmpty=1',route=>route.fulfill({
+    headers:storeHeaders,json:{data:[{id:'empty',name:'New department',productCount:0}]}
+  }),{times:1});
+  await page.route(apiBase+'/products**',route=>route.fulfill({headers:storeHeaders,json:{data:[]}}),{times:1});
+  await page.reload();
+  await page.locator('.category-button').getByText('New department').click({timeout:5000});
+  await page.locator('#items .empty').waitFor({timeout:5000});
+  if(await page.locator('.product').count())throw Error('Empty catalogue must never show sample listings');
+  await page.route(apiBase+'/products**',route=>route.fulfill({headers:storeHeaders,status:503,json:{}}),{times:1});
+  await page.reload();
+  await page.getByRole('button',{name:'Try again',exact:true}).click({timeout:5000});
+  await page.locator('.product').getByText('Fresh Coconut').waitFor({timeout:5000});
+
   await page.goto(base + "/admin/#whatsapp", { waitUntil: "domcontentloaded" });
   await page.locator("#tab-whatsapp.active").waitFor({ state: "attached" });
 
   await page.goto(base+"/customer/",{waitUntil:"domcontentloaded"});
   await signIn("customer");
+  await page.route("https://api.postalpincode.in/pincode/635207",route=>route.abort());
+  await page.goto(base+"/customer/checkout/",{waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>document.querySelector("#delivery-pin").value==="635207",null,{timeout:5000});
+  await page.evaluate(()=>sessionStorage.removeItem("kpm-store-pin"));
   // Exercise the existing partner/admin navigation, not just their page loads.
   await page.goto(base + "/partner/", { waitUntil: "domcontentloaded" });
   await signIn("partner");

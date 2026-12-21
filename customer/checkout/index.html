@@ -65,6 +65,13 @@ async function quote(){
 }
 pinInput.addEventListener('input',quote);
 window.addEventListener('kpm-signed-in',async()=>{
+ try {
+  const preferredPin = sessionStorage.getItem('kpm-store-pin');
+  if(!pinInput.value && /^[1-9]\d{5}$/.test(preferredPin)){
+   pinInput.value=preferredPin;
+   lookupPin(preferredPin);
+  }
+ } catch {}
  if(pinInput.value)quote();
  const user=KPMAuth.getUser();
  try{

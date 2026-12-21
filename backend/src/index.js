@@ -37,7 +37,7 @@ function safeJson(value) {
 }
 
 /** Public categories include a count of currently visible marketplace products. */
-async function listPublicCategories(env, headers) {
+async function listPublicCategories(env, headers, includeEmpty) {
   if (!env.DB) {
     return json({ error: "DATABASE_NOT_CONFIGURED", message: "The marketplace database is not connected." }, 503, headers);
   }
@@ -70,7 +70,7 @@ async function listPublicCategories(env, headers) {
         )
       WHERE c.is_active = 1
       GROUP BY c.id, c.name, c.parent_id, c.sort_order
-      HAVING COUNT(DISTINCT p.id) > 0
+      ${includeEmpty ? "" : "HAVING COUNT(DISTINCT p.id) > 0"}
       ORDER BY c.sort_order ASC, c.name COLLATE NOCASE ASC
     `).all();
 
@@ -129,7 +129,7 @@ async function listPublicProducts(url, env, headers) {
         LEFT JOIN categories c ON c.id = p.category_id
         LEFT JOIN partner_profiles pp ON pp.id = p.partner_id
         WHERE ${conditions.join(" AND ")}
-        ORDER BY p.created_at DESC, p.name ASC
+        ORDER BY p.created_at DESC, p.name ASC, p.id ASC
         LIMIT ? OFFSET ?
       )
       SELECT
@@ -152,7 +152,7 @@ async function listPublicProducts(url, env, headers) {
       INNER JOIN portal_prices prices ON prices.id=v.id
       LEFT JOIN inventory i ON i.variant_id = v.id
       LEFT JOIN categories c ON c.id = p.category_id
-      ORDER BY p.created_at DESC, p.name ASC, v.id ASC
+      ORDER BY p.created_at DESC, p.name ASC, p.id ASC, v.id ASC
     `).bind(...bindings, limit, offset).all();
 
     const products = new Map();
@@ -209,7 +209,7 @@ export default {
     }
 
     if (url.pathname === "/api/categories" && request.method === "GET") {
-      return listPublicCategories(env, headers);
+      return listPublicCategories(env, headers, url.searchParams.get("includeEmpty") === "1");
     }
 
     if (url.pathname === "/api/products" && request.method === "GET") {

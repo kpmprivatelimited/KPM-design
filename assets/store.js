@@ -1,419 +1,660 @@
 (() => {
-  'use strict';
-
-  const apiRoot='https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api';
-  const searchForm = document.getElementById('search');
-  const searchInput = document.getElementById('q');
-  const cartCount = document.getElementById('cart-count');
-  const cartLink = document.getElementById('cart-link');
-  const cartRoot = document.getElementById('cart-root');
-  const toastNode = document.getElementById('toast');
-  const menuButton = document.getElementById('mobile-menu');
-  const nav = document.getElementById('primary-nav');
-  const cart = new Map();
-  let toastTimer;
-  let activeCategory = 'all';
-
-  const money = value => new Intl.NumberFormat('en-IN', {
-    style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2
-  }).format(value);
-
-  function toast(message) {
-    if (!toastNode) return;
-    toastNode.textContent = message;
-    toastNode.classList.add('show');
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toastNode.classList.remove('show'), 2400);
+  "use strict";
+  const root = document.getElementById("storefront");
+  const $ = (selector) => root.querySelector(selector);
+  const $$ = (selector) => [...root.querySelectorAll(selector)];
+  const api = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api";
+  const dialog = $("dialog"),
+    inside = $("#inside");
+  const escape = (value) =>
+    String(value ?? "").replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    );
+  const icon = (name, size = 19) =>
+    `<svg width="${size}" height="${size}" aria-hidden="true"><use href="#store-${name}"/></svg>`;
+  const inr = new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  const money = (minor) => inr.format(minor / 100);
+  const cart = new Map(),
+    saved = new Set(),
+    items = new Map(),
+    categories = new Map();
+  let loaded = false,
+    loading = false,
+    lastSync = 0,
+    group = "all",
+    query = "",
+    budget = false,
+    discount = false,
+    slide = 0,
+    slides = [],
+    current,
+    qty,
+    photo;
+  const read = (key, fallback) => {
+    try {
+      return JSON.parse(sessionStorage.getItem(key) ?? "null") ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  let timer;
+  function feedback(message) {
+    $("#feedback").textContent = message;
+    clearTimeout(timer);
+    timer = setTimeout(() => ($("#feedback").textContent = ""), 3500);
   }
+  function openBox(label, html, cartView = false) {
+    $("#title").textContent = label;
+    inside.classList.toggle("cart-drawer", cartView);
+    inside.innerHTML = html;
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  function close() {
+    dialog.close();
+    inside.classList.remove("cart-drawer");
+    inside.replaceChildren();
+  }
+  $("#close").onclick = close;
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    close();
+  });
+  dialog.addEventListener("click", (e) => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientY < r.top || e.clientX > r.right || e.clientY > r.bottom) close();
+  });
 
-  const catalogue=[];
-  async function loadProducts(){
-    const grid=document.querySelector('.product-grid');
-    if(!grid)return;
-    try{
-      const categories=new Map(),items=[];
-      for(let page=1;;page++){
-        const r=await fetch(apiRoot+'/products?limit=100&page='+page,{cache:'no-store',signal:AbortSignal.timeout(15000)});
-        if(!r.ok)throw Error();
-        const {data}=await r.json();
-        for(const product of data){
-          if(product.category)categories.set(product.category.id,product.category.name);
-          for(const variant of product.variants){
-            const attr=variant.attributes||{},price=variant.priceMinor/100;
-            const card=document.createElement('article');card.className='product';
-            card.dataset.category=product.category?.id||'other';card.dataset.sourceIndex=String(items.length);
-            const seller=product.ownershipType==='kpm'?'KPM':'Marketplace partner';
-            const art=document.createElement('div');art.className='product-art art-coconut';
-            const photos=Array.from({length:Math.min(6,Number(attr.photos)||0)},(_,i)=>apiRoot+'/commerce/photos/'+encodeURIComponent(product.id)+'/'+i);
-            if(photos.length){const img=new Image();img.className='product-photo';img.alt=product.name;img.loading='lazy';img.src=photos[0];art.append(img);}
-            else art.textContent=product.category?.name||seller;
-            const body=document.createElement('div');body.className='product-body';
-            const title=product.name+(attr.unit?' · '+attr.unit:'');
-            function tag(name,value,style=''){const el=document.createElement(name);el.textContent=value;el.className=style;body.append(el);return el;}
-            tag('small',[seller,attr.brand,product.category?.name].filter(Boolean).join(' · '));tag('h3',title);
-            tag('p',variant.stockQuantity>0?'In stock':'Out of stock','rating');
-            if(variant.originalMinor>variant.priceMinor)tag('del',money(variant.originalMinor/100));
-            tag('strong',money(price));const btn=tag('button',variant.stockQuantity>0?'Add to bag +':'Out of stock','add');
-            btn.type='button';btn.disabled=variant.stockQuantity<1;
-            card.append(art,body);
-            items.push({id:variant.id,title,price,seller,card,photos,description:product.description,stock:variant.stockQuantity,unit:attr.unit});
-          }
-        }
-        if(data.length<100)break;
+  // Category names and ordering always come from the public admin catalogue.
+  // Icons are decoration for categories that don't have product photos yet.
+  const art = [
+    [/coconut/i, "TreePalm"],
+    [/naturals/i, "Leaf"],
+    [/fashion|cloth/i, "Shirt"],
+    [/beauty|cosmetic/i, "Sparkles"],
+    [/mobile|phone/i, "Smartphone"],
+    [/electronic|audio/i, "Headphones"],
+    [/home.*kitchen|appliance/i, "CookingPot"],
+    [/food|grocer/i, "ShoppingBasket"],
+    [/furniture|decor/i, "Sofa"],
+    [/accessor/i, "Watch"],
+    [/sport|fitness/i, "Dumbbell"],
+    [/baby|kids/i, "Baby"],
+    [/toy|game/i, "Puzzle"],
+    [/book|stationery/i, "BookOpen"],
+    [/auto/i, "Car"],
+    [/hardware|electrical/i, "Plug"],
+    [/clean/i, "Brush"],
+    [/jewel/i, "Gem"],
+    [/health/i, "HeartPulse"],
+    [/pet/i, "PawPrint"],
+    [/garden/i, "Flower2"],
+    [/gift/i, "Gift"],
+    [/shoe|footwear/i, "Footprints"],
+  ];
+  const glyph = (name) => art.find(([re]) => re.test(name))?.[1] || "Package";
+  async function get(path) {
+    const r = await fetch(api + path, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw Error("Catalogue unavailable");
+    const { data } = await r.json();
+    if (!Array.isArray(data)) throw Error("Invalid catalogue");
+    return data;
+  }
+  async function products() {
+    const rows = new Map();
+    for (let page = 1; ; page++) {
+      const batch = await get("/products?limit=100&page=" + page);
+      const size = rows.size;
+      for (const product of batch) rows.set(product.id, product);
+      if (batch.length < 100) break;
+      if (rows.size === size) throw Error("Pagination did not advance");
+    }
+    return [...rows.values()];
+  }
+  function setCatalogue(groups, rows) {
+    items.clear();
+    categories.clear();
+    for (const c of groups) categories.set(c.id, { id: c.id, name: c.name, items: [] });
+    for (const p of rows) {
+      const c = p.category;
+      if (c && !categories.has(c.id)) categories.set(c.id, { ...c, items: [] });
+      for (const v of p.variants || []) {
+        if (!v.id || !Number.isSafeInteger(v.priceMinor) || v.priceMinor <= 0) continue;
+        const attr = v.attributes || {};
+        const mrp = Math.max(v.priceMinor, ...[attr.mrpMinor, v.originalMinor].filter(Number.isSafeInteger));
+        const title = [p.name, attr.unit].filter(Boolean).join(" · ");
+        const item = {
+          id: v.id,
+          name: p.name,
+          title,
+          brand: attr.brand || "",
+          unit: attr.unit || "",
+          description: p.description || "",
+          category: categories.get(c?.id)?.name || "",
+          seller: p.ownershipType === "kpm" ? "KPM" : "Marketplace partner",
+          sku: v.sku,
+          price: v.priceMinor,
+          mrp,
+          stock: Math.max(0, Math.min(100, Math.floor(Number(v.stockQuantity) || 0))),
+          photos: Array.from(
+            { length: Math.min(6, Number(attr.photos) || 0) },
+            (_, i) => api + "/commerce/photos/" + encodeURIComponent(p.id) + "/" + i,
+          ),
+        };
+        item.off = Math.floor((100 * (mrp - item.price)) / mrp);
+        items.set(item.id, item);
+        categories.get(c?.id)?.items.push(item);
       }
-      const strip=document.querySelector('.category-buttons');
-      strip.closest('section').hidden=!categories.size;
-      for(const [id,name] of categories){
-        const b=document.createElement('button');b.type='button';b.dataset.category=id;b.className='product-filter';b.textContent=name;b.setAttribute('aria-pressed','false');
-        document.querySelector('.product-filters')?.append(b);
-        const card=document.createElement('button');card.type='button';card.className='category-button';card.dataset.category=id;
-        const visual=document.createElement('span');visual.className='category-visual';
-        const photo=items.find(i=>i.card.dataset.category===id&&i.photos.length)?.photos[0];
-        if(photo){const img=new Image();img.alt='';img.src=photo;visual.append(img)}else visual.textContent=name.slice(0,1);
-        const label=document.createElement('span');label.textContent=name;
-        card.append(visual,label);card.onclick=()=>{b.click();document.getElementById('products').scrollIntoView()};strip.append(card);
+    }
+    for (const c of categories.values()) c.photo = c.items.find((p) => p.photos.length)?.photos[0];
+  }
+  function restore() {
+    cart.clear();
+    saved.clear();
+    const lines = read("kpm-bag", []),
+      ids = read("kpm-wishlist", []);
+    if (Array.isArray(lines))
+      for (const l of lines) {
+        const p = items.get(l?.id);
+        if (p?.stock && Number.isInteger(l.qty) && l.qty > 0 && cart.size < 20)
+          cart.set(p.id, Math.min(l.qty, p.stock));
       }
-      catalogue.push(...items);grid.replaceChildren(...items.map(x=>x.card));
-      try{
-        for(const line of JSON.parse(sessionStorage.getItem('kpm-bag')||'[]')){
-          const item=items.find(x=>x.id===line.id);
-          if(item?.stock>0&&Number.isInteger(line.qty)&&line.qty>0)cart.set(item.id,{...item,qty:Math.min(100,item.stock,line.qty)});
+    if (Array.isArray(ids)) for (const id of ids) if (items.has(id)) saved.add(id);
+    badges();
+  }
+  function persist() {
+    try {
+      const lines = [...cart].map(([id, qty]) => {
+        const p = items.get(id);
+        return { id, title: p.title, price: p.price / 100, seller: p.seller, qty };
+      });
+      sessionStorage.setItem("kpm-bag", JSON.stringify(lines));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function badges() {
+    for (const el of $$(".count")) {
+      const n = [...cart.values()].reduce((a, b) => a + b, 0);
+      el.textContent = n;
+      el.hidden = !n;
+    }
+    for (const el of $$(".saved")) {
+      el.textContent = saved.size;
+      el.hidden = !saved.size;
+    }
+    for (const el of $$("[data-fav]")) el.setAttribute("aria-pressed", String(saved.has(el.dataset.fav)));
+  }
+  function visual(url, label) {
+    return url
+      ? `<img src="${escape(url)}" alt="${escape(label)}" loading="lazy" decoding="async">`
+      : icon(glyph(label), 36);
+  }
+  root.addEventListener(
+    "error",
+    (e) => {
+      if (e.target.matches("img[loading]")) {
+        const holder = document.createElement("span");
+        holder.innerHTML = icon("Package", 36);
+        e.target.replaceWith(holder);
+      }
+    },
+    true,
+  );
+  function category(c, compact = false) {
+    return `<button class="${compact ? "product-filter" : "category-button"}" data-group="cat:${escape(c.id)}"><span class="${compact ? "catpic" : "tile"}">${visual(c.photo, c.name)}</span><b>${escape(c.name)}</b></button>`;
+  }
+  const directory = () => [...categories.values()].map((c) => category(c)).join("");
+  function price(p) {
+    return `<div class="price"><b>${money(p.price)}</b>${p.mrp > p.price ? `<s>${money(p.mrp)}</s><em>${p.off ? p.off + "% off" : "Save " + money(p.mrp - p.price)}</em>` : ""}</div>`;
+  }
+  const heart = (p) =>
+    `<button class="heart" data-fav="${escape(p.id)}" aria-label="Save ${escape(p.title)}" aria-pressed="${saved.has(p.id)}">${icon("Heart")}</button>`;
+  const addLabel = (p) => (p.stock ? "Add to cart" : "Out of stock");
+  function card(p, wide = false) {
+    const name = escape(p.title);
+    return `<article class="product${wide ? " wide" : ""}"><button class="open" data-product="${escape(p.id)}">
+      <span class="art">${visual(p.photos[0], p.name)}</span><div class="meta">
+      ${wide ? `<small>${escape(p.brand || p.seller)}</small>` : ""}<h3>${name}</h3>${price(p)}
+      ${wide ? `<p>${escape(p.description)}</p><strong>View details ${icon("ArrowRight", 16)}</strong>` : ""}</div>
+      </button>${heart(p)}<button class="add" data-add="${escape(p.id)}" ${p.stock ? "" : "disabled"} aria-label="${addLabel(p)} — ${name}">${icon("ShoppingCart", 16)} ${addLabel(p)}</button></article>`;
+  }
+  const deal = (p) => p.stock > 0 && p.mrp > p.price;
+  const natural = (p) => /coconut|copra|kpm naturals/i.test(p.category + " " + p.name);
+  function paintHome() {
+    const groups = [...categories.values()],
+      data = [...items.values()];
+    const offers = data.filter(deal).sort((a, b) => b.off - a.off);
+    const top = (offers.length ? offers : data).slice(0, 6);
+    const rest = data.filter((p) => !top.includes(p)).slice(0, 6);
+    $(".departments").hidden = !groups.length;
+    $(".departments").innerHTML =
+      `<button data-action="categories"><span class="catpic">${icon("Grid2X2", 27)}</span><b>All</b></button>` +
+      groups
+        .slice(0, 10)
+        .map((c) => category(c, true))
+        .join("");
+    $("#shopby").hidden = !groups.length;
+    $("#shopby .directory").innerHTML = directory();
+    $("#deals").hidden = !top.length;
+    $("#deals h2").innerHTML = offers.length ? icon("Zap", 26) + " Top deals" : "Featured products";
+    $("#deals .sectionHead button").dataset.group = offers.length ? "deals" : "all";
+    $("#featured").innerHTML = top.map((p) => card(p, top.length === 1)).join("");
+    $("#newest").hidden = !rest.length;
+    $("#picks").innerHTML = rest.map((p) => card(p, rest.length === 1)).join("");
+    const hasNatural = data.some(natural);
+    $("#naturals").hidden = !hasNatural;
+    $$("[data-jump]").forEach((b) => {
+      const id = b.dataset.jump;
+      b.hidden = document.getElementById(id).hidden;
+      if (id === "deals") b.textContent = offers.length ? "Featured offers" : "Products";
+    });
+    const sections = groups.filter((c) => c.items.some((p) => p.stock)).slice(0, 3);
+    $(".promos").hidden = sections.length < 2;
+    $(".promos").innerHTML = sections
+      .map((c) => {
+        const list = c.items.filter((p) => p.stock),
+          min = Math.min(...list.map((p) => p.price));
+        return `<button data-group="cat:${escape(c.id)}"><div><small>Shop</small><h3>${escape(c.name)}</h3><span>From ${money(min)}</span><i>${icon("ArrowRight", 17)}</i></div><div class="bundle">${visual(c.photo, c.name)}</div></button>`;
+      })
+      .join("");
+    slides = [
+      {
+        label: "KPM Marketplace",
+        heading: "Shop with KPM",
+        sub: groups.length
+          ? "Explore " + groups.length + (groups.length === 1 ? " category" : " categories") + " in one place"
+          : "Discover our latest collections",
+        group: "all",
+      },
+    ];
+    if (offers.length)
+      slides.push({
+        label: "Featured offers",
+        heading: offers[0].off ? "Up to " + offers[0].off + "% off" : "Top deals",
+        sub: "On selected in-stock products",
+        group: "deals",
+        photo: offers[0].photos[0],
+      });
+    for (const c of sections)
+      if (slides.length < 3 && c.photo && !slides.some((s) => s.photo === c.photo)) {
+        slides.push({
+          label: "Featured collection",
+          heading: "New arrivals",
+          sub: c.name,
+          group: "cat:" + c.id,
+          photo: c.photo,
+        });
+      }
+    showSlide(0);
+  }
+  function showSlide(i) {
+    if (!slides.length) return;
+    slide = (i + slides.length) % slides.length;
+    const s = slides[slide];
+    $(".hero").dataset.page = s.photo ? slide : 0;
+    $(".campaignImage").hidden = !!s.photo;
+    $(".campaign .arrange")?.remove();
+    if (s.photo)
+      $(".campaign").insertAdjacentHTML(
+        "beforeend",
+        '<div class="arrange">' + visual(s.photo, s.sub) + "</div>",
+      );
+    $(".kicker strong").textContent = s.label;
+    $("h1").textContent = s.heading;
+    $(".heroText p").textContent = s.sub;
+    $("#shopNow").dataset.group = s.group;
+    $$(".navarrow,.pages").forEach((el) => (el.hidden = slides.length < 2));
+    $(".pages").innerHTML = slides
+      .map(
+        (s, k) =>
+          `<button data-slide="${k}" aria-label="${escape(s.label)}" aria-pressed="${k === slide}"><i></i></button>`,
+      )
+      .join("");
+  }
+  $(".prev").onclick = () => showSlide(slide - 1);
+  $(".next").onclick = () => showSlide(slide + 1);
+  let touch = 0;
+  $(".hero").addEventListener("touchstart", (e) => (touch = e.touches[0].clientX), { passive: true });
+  $(".hero").addEventListener(
+    "touchend",
+    (e) => {
+      const dx = e.changedTouches[0].clientX - touch;
+      if (Math.abs(dx) > 50) showSlide(slide + (dx > 0 ? -1 : 1));
+    },
+    { passive: true },
+  );
+
+  function results() {
+    const c = group.startsWith("cat:") ? categories.get(group.slice(4)) : null;
+    $("#listTitle").textContent = query
+      ? "Results for “" + query + "”"
+      : c?.name ||
+        { deals: "Top deals", naturals: "KPM Naturals", all: "All products" }[group] ||
+        "Category unavailable";
+    $("#budget").setAttribute("aria-pressed", String(budget));
+    $("#half").setAttribute("aria-pressed", String(discount));
+    const words = query.toLowerCase().split(/\s+/);
+    const rows = (c ? c.items : group.startsWith("cat:") ? [] : [...items.values()]).filter((p) => {
+      if ((group === "deals" || discount) && !deal(p)) return false;
+      if (group === "naturals" && !natural(p)) return false;
+      if (budget && p.price >= 100000) return false;
+      const haystack = [p.title, p.brand, p.category, p.seller, p.sku].join(" ").toLowerCase();
+      return words.every((word) => haystack.includes(word));
+    });
+    const sort = {
+      low: (a, b) => a.price - b.price,
+      high: (a, b) => b.price - a.price,
+      az: (a, b) => a.title.localeCompare(b.title),
+      discount: (a, b) => b.off - a.off,
+    }[$("#sort").value];
+    if (sort) rows.sort(sort);
+    $("#num").textContent = rows.length + (rows.length === 1 ? " item" : " items");
+    const message =
+      budget || discount || query
+        ? "No products match your selection."
+        : group === "all"
+          ? "No products are available yet."
+          : "No products in this collection yet.";
+    $("#items").innerHTML =
+      rows.map((p) => card(p)).join("") ||
+      `<div class="empty"><p>${message}</p><button class="outline" ${budget || discount ? 'data-action="reset">Clear filters' : group === "all" && !query ? 'data-action="home">Return home' : 'data-group="all">Browse all products'}</button></div>`;
+  }
+  function browse(key, term = "") {
+    close();
+    group = key;
+    query = term;
+    $("#query").value = term;
+    budget = discount = false;
+    $("#sort").value = "featured";
+    $("#home").hidden = true;
+    $("#listing").hidden = false;
+    results();
+    $("#listTitle").focus({ preventScroll: true });
+    $("#listing").scrollIntoView();
+  }
+  function home(section) {
+    close();
+    $("#home").hidden = false;
+    $("#listing").hidden = true;
+    $("#items").replaceChildren();
+    $("#query").value = "";
+    if (section) $("#" + section).scrollIntoView();
+    else window.scrollTo(0, 0);
+  }
+  $("#budget").onclick = () => {
+    budget = !budget;
+    results();
+  };
+  $("#half").onclick = () => {
+    discount = !discount;
+    results();
+  };
+  $("#sort").onchange = results;
+  $(".search").onsubmit = (e) => {
+    e.preventDefault();
+    if (ready()) browse("all", $("#query").value.trim());
+  };
+
+  function step(n, max, id) {
+    const ref = id ? `data-ref="${escape(id)}"` : "";
+    return `<div class="step"><button aria-label="Decrease quantity" data-step="-1" ${ref} ${n <= 1 ? "disabled" : ""}>${icon("Minus", 15)}</button><b>${n}</b><button aria-label="Increase quantity" data-step="1" ${ref} ${n >= max ? "disabled" : ""}>${icon("Plus", 15)}</button></div>`;
+  }
+  function mini(p, inCart) {
+    const id = escape(p.id),
+      label = escape(p.title);
+    return `<div class="mini"><button data-product="${id}" aria-label="View ${label}">${visual(p.photos[0], p.name)}</button><div><h3>${label}</h3><strong>${money(p.price)}</strong>${inCart ? step(cart.get(p.id), p.stock, p.id) : `<button class="outline" data-product="${id}">View product</button>`}</div><button class="remove" aria-label="Remove ${label}" data-remove="${id}" data-bag="${inCart}">${icon("Trash2", 18)}</button></div>`;
+  }
+  const remaining = (p) => p.stock - (cart.get(p.id) || 0);
+  function detail(id) {
+    current = id;
+    qty = 1;
+    photo = 0;
+    const p = items.get(id),
+      max = remaining(p);
+    openBox(
+      p.category || "Product details",
+      `<div class="detailArt">${visual(p.photos[0], p.name)}${heart(p)}</div>
+    ${p.photos.length > 1 ? '<div class="gallery">' + p.photos.map((url, i) => `<button data-photo="${i}" aria-label="Photo ${i + 1}" aria-pressed="${i === 0}">${visual(url, p.name)}</button>`).join("") + "</div>" : ""}
+    <div><small>${escape(p.brand || p.seller)}</small><h2>${escape(p.title)}</h2>${price(p)}</div>
+    ${p.description ? "<p>" + escape(p.description) + "</p>" : ""}
+    ${max ? `<div class="row"><strong>Quantity</strong>${step(qty, max)}</div><button class="primary" data-action="add">${icon("ShoppingCart")} Add to cart · <span class="lineTotal">${money(p.price)}</span></button>` : p.stock ? '<button class="primary" data-action="cart">View cart · limit reached</button>' : "<p>Out of stock</p>"}
+    <small>Delivery availability is confirmed at checkout.</small>
+    <section class="reviews"><h3>Customer reviews</h3><div role="status">Loading reviews…</div></section>`,
+    );
+    const reviews = $(".reviews div");
+    get("/commerce/public?variant=" + encodeURIComponent(id))
+      .then((rows) => {
+        reviews.textContent = rows.length ? "" : "No published reviews yet.";
+        for (const review of rows) {
+          const entry = document.createElement("p");
+          entry.textContent = review.rating + " / 5 · " + review.body;
+          reviews.append(entry);
         }
-        cartCount.textContent=String([...cart.values()].reduce((n,x)=>n+x.qty,0));
-      }catch{}
-      catalogue.forEach(bindProduct);filterProducts(searchInput?.value||'');
-    }catch{
-      const count=document.getElementById('product-count');if(count)count.textContent='Products could not load. Refresh to retry.';
-    }
+      })
+      .catch(() => {
+        reviews.textContent = "Reviews could not load.";
+      });
   }
-  function showProductDetails(item) {
-    const description = item.description || 'Product information and availability will be confirmed by the marketplace seller.';
-    const overlay = document.createElement('div');
-    overlay.className = 'detail-overlay';
-    overlay.addEventListener('click', event => { if (event.target === overlay) overlay.remove(); });
-    const panel = document.createElement('section');
-    panel.className = 'detail-panel';
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-modal', 'true');
-    panel.setAttribute('aria-labelledby', 'detail-title');
-    const close = document.createElement('button');
-    close.type = 'button'; close.className = 'detail-close'; close.textContent = '×';
-    close.setAttribute('aria-label', 'Close product details');
-    close.addEventListener('click', () => overlay.remove());
-    const media = document.createElement('div'); media.className = 'detail-media';
-    media.textContent = item.seller;
-    if(item.photos.length){
-      const img=new Image();img.src=item.photos[0];img.alt=item.title;img.style.cssText='width:100%;max-height:320px;object-fit:contain';
-      media.replaceChildren(img);
-      if(item.photos.length>1){let i=0;const next=document.createElement('button');next.type='button';next.textContent='Next photo';next.onclick=()=>{i=(i+1)%item.photos.length;img.src=item.photos[i]};media.append(next);}
-    }
-    const body = document.createElement('div'); body.className = 'detail-content';
-    const tag = document.createElement('p'); tag.className = 'eyebrow'; tag.textContent = item.seller;
-    const title = document.createElement('h2'); title.id = 'detail-title'; title.textContent = item.title;
-    const price = document.createElement('strong'); price.className = 'detail-price'; price.textContent = money(item.price);
-    const desc = document.createElement('p'); desc.className = 'detail-description'; desc.textContent = description;
-    const rating = document.createElement('p'); rating.className = 'rating'; rating.textContent = item.card.querySelector('.rating')?.textContent || 'Customer rating not available';
-    const variantLabel = document.createElement('label'); variantLabel.className = 'detail-label'; variantLabel.textContent = 'Pack / option';
-    const variant = document.createElement('select'); variant.className = 'detail-select';
-    const variants = [item.unit||'Standard option'];
-    variants.forEach(value => { const option = document.createElement('option'); option.value = value; option.textContent = value; variant.append(option); });
-    const quantityLabel = document.createElement('label'); quantityLabel.className = 'detail-label'; quantityLabel.textContent = 'Quantity';
-    const quantity = document.createElement('div'); quantity.className = 'detail-quantity';
-    const decrease = document.createElement('button'); decrease.type = 'button'; decrease.textContent = '−'; decrease.setAttribute('aria-label', 'Decrease quantity');
-    const quantityValue = document.createElement('output'); quantityValue.value = '1'; quantityValue.textContent = '1'; quantityValue.setAttribute('aria-live', 'polite');
-    const increase = document.createElement('button'); increase.type = 'button'; increase.textContent = '+'; increase.setAttribute('aria-label', 'Increase quantity');
-    const quantityTotal = document.createElement('p'); quantityTotal.className = 'detail-total';
-    const updateQuantity = value => {
-      quantityValue.value = String(value);
-      quantityValue.textContent = String(value);
-      quantityTotal.textContent = 'Bag addition total · ' + money(item.price * value);
-      decrease.disabled = value <= 1;
-    };
-    let selectedQuantity = 1;
-    decrease.addEventListener('click', () => { selectedQuantity = Math.max(1, selectedQuantity - 1); updateQuantity(selectedQuantity); });
-    increase.addEventListener('click', () => { selectedQuantity = Math.min(99, selectedQuantity + 1); updateQuantity(selectedQuantity); });
-    quantity.append(decrease, quantityValue, increase);
-    updateQuantity(selectedQuantity);
-    const delivery = document.createElement('p'); delivery.className = 'detail-delivery'; delivery.textContent = 'KPM will confirm delivery availability before payment.';
-    const add = document.createElement('button'); add.type = 'button'; add.className = 'button detail-add'; add.textContent = 'Add to bag';
-    if(item.stock<1){add.disabled=true;add.textContent="Out of stock";}
-    add.addEventListener('click', () => {
-      const existing = cart.get(item.id);
-      if(!canAdd(item,selectedQuantity))return;
-      if (existing) existing.qty += selectedQuantity;
-      else cart.set(item.id, {...item, qty:selectedQuantity});
-      overlay.remove(); renderCart(); toast(selectedQuantity + (selectedQuantity === 1 ? ' item added to your bag' : ' items added to your bag'));
-    });
-    const reviewTitle = document.createElement('h3'); reviewTitle.textContent = 'Customer reviews';
-    const reviewText = document.createElement('p'); reviewText.className = 'detail-review-note'; reviewText.textContent='Loading reviews…';
-    fetch(apiRoot+'/commerce/public?variant='+encodeURIComponent(item.id)).then(r=>r.json()).then(({data})=>{
-      reviewText.textContent=data.length?'':'No published reviews yet.';
-      for(const r of data){const text=document.createElement('span');text.style.display='block';text.textContent=r.rating+' / 5 · '+r.body;reviewText.append(text)}
-    }).catch(()=>reviewText.textContent='Reviews could not load.');
-    body.append(tag,title,price,desc,rating,variantLabel,variant,quantityLabel,quantity,quantityTotal,delivery,add,reviewTitle,reviewText);
-    panel.append(close,media,body); overlay.append(panel); document.body.append(overlay); close.focus();
+  function updateCart() {
+    badges();
+    persist();
+    actions.cart();
   }
-
-
-  function filterProducts(query) {
-    const term = query.trim().toLocaleLowerCase();
-    let visible = 0;
-    catalogue.forEach(item => {
-      const text = (item.title + ' ' + item.seller).toLocaleLowerCase();
-      const matches = (!term || text.includes(term)) && (activeCategory === 'all' || item.card.dataset.category === activeCategory);
-      item.card.hidden = !matches;
-      if (matches) visible++;
-    });
-    let empty = document.getElementById('no-search-results');
-    if (!empty) {
-      empty = document.createElement('p');
-      empty.id = 'no-search-results';
-      empty.className = 'no-results';
-      empty.setAttribute('role', 'status');
-      document.querySelector('.product-grid')?.after(empty);
+  function add(id, count) {
+    const p = items.get(id);
+    if (!cart.has(id) && cart.size >= 20) {
+      actions.cart();
+      $("#cartError").textContent = "You can check out with up to 20 different items.";
+      return;
     }
-    if (empty) {
-      empty.hidden = visible > 0;
-      if (activeCategory !== 'all' && !term) {
-        const selected = [...document.querySelectorAll('.product-filter')].find(b=>b.dataset.category===activeCategory);
-        const categoryName = selected?.textContent.trim() || activeCategory;
-        empty.textContent = 'No published products are available in ' + categoryName + ' yet. Check back as KPM and its partners add listings.';
+    const n = Math.min(count, remaining(p));
+    if (n > 0) cart.set(id, (cart.get(id) || 0) + n);
+    updateCart();
+    if (n < count) $("#cartError").textContent = "The maximum available quantity is already in your cart.";
+  }
+  function favourite(id) {
+    if (saved.has(id)) saved.delete(id);
+    else saved.add(id);
+    try {
+      sessionStorage.setItem("kpm-wishlist", JSON.stringify([...saved]));
+    } catch {}
+    badges();
+  }
+  const actions = {
+    home: () => home(),
+    reset() {
+      budget = discount = false;
+      results();
+    },
+    categories() {
+      openBox(
+        "All categories",
+        `<button class="primary" data-group="all">Browse all products ${icon("ArrowRight")}</button><div class="directory allcats">${directory()}</div>`,
+      );
+    },
+    account() {
+      location.assign("customer/");
+    },
+    care() {
+      const launcher = document.getElementById("kpm-support-launcher");
+      if (launcher) launcher.click();
+      else location.assign("contact/");
+    },
+    pin() {
+      openBox(
+        "Delivery PIN code",
+        `<form id="postcode"><label for="pinValue">Enter your six-digit PIN code</label><input id="pinValue" inputmode="numeric" autocomplete="postal-code" pattern="[1-9][0-9]{5}" maxlength="6" required autofocus><small>We’ll check delivery availability at checkout.</small><button class="primary">Save PIN code</button></form>`,
+      );
+      const input = $("#pinValue");
+      if (/^[1-9]\d{5}$/.test($("#pin").textContent)) input.value = $("#pin").textContent;
+      $("#postcode").onsubmit = (e) => {
+        e.preventDefault();
+        try {
+          sessionStorage.setItem("kpm-store-pin", input.value);
+          $("#pin").textContent = input.value;
+          close();
+        } catch {
+          $("#postcode small").textContent = "Please enable browser storage to save a PIN code.";
+        }
+      };
+    },
+    wish() {
+      openBox(
+        "Wishlist",
+        saved.size
+          ? [...saved].map((id) => mini(items.get(id), false)).join("")
+          : '<p>Tap a heart to save a product here.</p><button class="primary" data-group="all">Explore products</button>',
+      );
+    },
+    add() {
+      add(current, qty);
+    },
+    cart() {
+      let was = 0,
+        total = 0;
+      for (const [id, n] of cart) {
+        const p = items.get(id);
+        was += p.mrp * n;
+        total += p.price * n;
+      }
+      openBox(
+        "Your cart",
+        (cart.size
+          ? [...cart.keys()].map((id) => mini(items.get(id), true)).join("") +
+            (was > total
+              ? `<div class="row"><span>Items at MRP</span><b>${money(was)}</b></div><div class="row discount"><span>Discount</span><b>−${money(was - total)}</b></div>`
+              : "") +
+            `<div class="row total"><b>Subtotal</b><b>${money(total)}</b></div><small>Sign in at checkout to confirm delivery and final prices.</small><div id="cartError" role="alert"></div><button class="primary cart-checkout" data-action="checkout">Checkout ${icon("ArrowRight")}</button>`
+          : "<p>Your cart is empty.</p>") +
+          '<button class="outline cart-continue" data-action="continue">Continue shopping</button>',
+        true,
+      );
+    },
+    continue: close,
+    checkout() {
+      if (cart.size && persist()) location.assign("customer/checkout/");
+      else $("#cartError").textContent = "Please enable browser storage to continue to checkout.";
+    },
+    retry() {
+      load();
+    },
+  };
+
+  root.addEventListener("click", (e) => {
+    const button = e.target.closest("button");
+    if (!button || button.disabled) return;
+    const d = button.dataset;
+    if (d.slide !== undefined) return showSlide(+d.slide);
+    if (d.jump) return home(d.jump);
+    if (d.group && ready()) return browse(d.group);
+    if (d.product) return detail(d.product);
+    if (d.add) return add(d.add, 1);
+    if (d.fav) return favourite(d.fav);
+    if (d.photo !== undefined) {
+      photo = Number(d.photo);
+      const p = items.get(current);
+      $(".detailArt").innerHTML = visual(p.photos[photo], p.name) + heart(p);
+      $$("[data-photo]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    }
+    if (d.step) {
+      if (d.ref) {
+        const n = cart.get(d.ref) + Number(d.step);
+        if (n > 0 && n <= items.get(d.ref).stock) {
+          cart.set(d.ref, n);
+          updateCart();
+        }
       } else {
-        empty.textContent = term
-          ? 'No marketplace products match “' + query.trim() + '”. Try another search.'
-          : 'No products are available in this view yet.';
+        qty += Number(d.step);
+        $(".lineTotal").textContent = money(qty * items.get(current).price);
+        $(".step").outerHTML = step(qty, remaining(items.get(current)));
       }
     }
-    const count = document.getElementById('product-count');
-    if (count) count.textContent = visible + (visible === 1 ? ' product' : ' products');
-  }
-
-  function renderCart() {
-    try{sessionStorage.setItem('kpm-bag',JSON.stringify([...cart.values()].map(({id,title,price,seller,qty})=>({id,title,price,seller,qty}))))}catch{}
-    const count = [...cart.values()].reduce((sum, item) => sum + item.qty, 0);
-    if (cartCount) cartCount.textContent = String(count);
-    const subtotal = [...cart.values()].reduce((sum, item) => sum + item.price * item.qty, 0);
-
-    cartRoot.replaceChildren();
-    const backdrop = document.createElement('div');
-    backdrop.className = 'cart-backdrop';
-    backdrop.addEventListener('click', closeCart);
-
-    const drawer = document.createElement('section');
-    drawer.className = 'cart-drawer';
-    drawer.id = 'cart-drawer';
-    drawer.setAttribute('role', 'dialog');
-    drawer.setAttribute('aria-modal', 'true');
-    drawer.setAttribute('aria-labelledby', 'cart-title');
-
-    const header = document.createElement('div');
-    header.className = 'cart-drawer-head';
-    const heading = document.createElement('h2');
-    heading.id = 'cart-title';
-    heading.textContent = 'Your bag';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'cart-close';
-    close.textContent = '×';
-    close.setAttribute('aria-label', 'Close bag');
-    close.addEventListener('click', closeCart);
-    header.append(heading, close);
-
-    const items = document.createElement('div');
-    items.className = 'cart-items';
-    if (cart.size === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'cart-empty';
-      empty.textContent = 'Your bag is empty. Add a product from the catalogue to get started.';
-      items.append(empty);
-    } else {
-      cart.forEach(item => {
-        const row = document.createElement('article');
-        row.className = 'cart-item';
-        const thumb = document.createElement('div');
-        thumb.className = 'cart-thumb';
-        thumb.textContent = '✳';
-        const details = document.createElement('div');
-        details.className = 'cart-item-details';
-        const name = document.createElement('b');
-        name.textContent = item.title;
-        const seller = document.createElement('small');
-        seller.textContent = item.seller;
-        const price = document.createElement('span');
-        price.textContent = money(item.price) + ' each';
-        const lineTotal = document.createElement('strong');
-        lineTotal.className = 'cart-line-total';
-        lineTotal.textContent = money(item.price * item.qty);
-        details.append(name, seller, price, lineTotal);
-
-        const controls = document.createElement('div');
-        controls.className = 'cart-controls';
-        const minus = document.createElement('button');
-        minus.type = 'button';
-        minus.textContent = '−';
-        minus.setAttribute('aria-label', 'Decrease quantity');
-        minus.addEventListener('click', () => changeQty(item.id, -1));
-        const qty = document.createElement('span');
-        qty.textContent = String(item.qty);
-        const plus = document.createElement('button');
-        plus.type = 'button';
-        plus.textContent = '+';
-        plus.setAttribute('aria-label', 'Increase quantity');
-        plus.addEventListener('click', () => changeQty(item.id, 1));
-        controls.append(minus, qty, plus);
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'cart-remove';
-        remove.textContent = 'Remove';
-        remove.setAttribute('aria-label', 'Remove ' + item.title + ' from bag');
-        remove.addEventListener('click', () => { cart.delete(item.id); renderCart(); toast('Item removed from your bag'); });
-        const itemActions = document.createElement('div');
-        itemActions.className = 'cart-item-actions';
-        itemActions.append(controls, remove);
-        row.append(thumb, details, itemActions);
-        items.append(row);
-      });
-    }
-
-    const footer = document.createElement('div');
-    footer.className = 'cart-drawer-foot';
-    const total = document.createElement('div');
-    total.className = 'cart-subtotal';
-    const label = document.createElement('span');
-    label.textContent = 'Subtotal';
-    const amount = document.createElement('b');
-    amount.textContent = money(subtotal);
-    total.append(label, amount);
-    const note = document.createElement('p');
-    note.textContent = 'Sign in at checkout to submit an order request.';
-    const continueShopping = document.createElement('button');
-    continueShopping.type = 'button';
-    continueShopping.className = 'cart-continue';
-    continueShopping.textContent = 'Continue shopping';
-    continueShopping.addEventListener('click', closeCart);
-    const checkout = document.createElement('button');
-    checkout.type = 'button';
-    checkout.className = 'button cart-checkout';
-    checkout.textContent = 'Continue to checkout';
-    checkout.disabled = cart.size === 0;
-    checkout.addEventListener('click', () => {
-      try {
-        const bagItems = [...cart.values()].map(({id,title,price,seller,qty}) => ({id,title,price,seller,qty}));
-        sessionStorage.setItem('kpm-bag', JSON.stringify(bagItems));
-        window.location.href = 'customer/checkout/';
-      } catch (error) {
-        toast('Checkout could not be opened in this browser.');
+    if (d.remove) {
+      if (d.bag === "true") {
+        cart.delete(d.remove);
+        updateCart();
+      } else {
+        favourite(d.remove);
+        actions.wish();
       }
-    });
-    footer.append(total, note, continueShopping, checkout);
-    drawer.append(header, items, footer);
-    cartRoot.append(backdrop, drawer);
-    document.body.classList.add('cart-open');
-    close.focus();
-  }
-
-  function closeCart() {
-    cartRoot.replaceChildren();
-    document.body.classList.remove('cart-open');
-    cartLink?.focus();
-  }
-
-  function canAdd(item,amount){
-    if(!cart.has(item.id)&&cart.size>=20){toast('Up to 20 different items per order.');return false}
-    if((cart.get(item.id)?.qty||0)+amount>Math.min(100,item.stock)){toast('Quantity exceeds the available stock or order limit.');return false}
-    return true;
-  }
-  function changeQty(id, delta) {
-    const item = cart.get(id);
-    if (!item) return;
-    if(delta>0&&!canAdd(item,delta))return;
-    item.qty += delta;
-    if (item.qty <= 0) cart.delete(id);
-    renderCart();
-  }
-
-  function bindProduct(item) {
-    const detailsButton = document.createElement('button');
-    detailsButton.type = 'button';
-    detailsButton.className = 'product-details-link';
-    detailsButton.textContent = 'View details ↗';
-    detailsButton.addEventListener('click', () => showProductDetails(item));
-    item.card.querySelector('.product-body')?.append(detailsButton);
-    const button = item.card.querySelector('.add');
-    button?.addEventListener('click', () => {
-      const existing = cart.get(item.id);
-      if(!canAdd(item,1))return;
-      if (existing) existing.qty++;
-      else cart.set(item.id, { ...item, qty: 1 });
-      renderCart();
-      toast('Added to your bag');
-    });
-  }
-  loadProducts();
-
-  searchForm?.addEventListener('submit', event => {
-    event.preventDefault();
-    const query = searchInput.value.trim();
-    filterProducts(query);
-    document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
-    toast(query ? 'Showing matches for “' + query + '”' : 'Showing all KPM products');
-  });
-
-  searchInput?.addEventListener('input', () => filterProducts(searchInput.value));
-
-  document.getElementById('product-sort')?.addEventListener('change', event => {
-    const grid = document.querySelector('.product-grid');
-    const mode = event.target.value;
-    const sorted = [...catalogue];
-    if (mode === 'price-low') sorted.sort((a, b) => a.price - b.price);
-    else if (mode === 'price-high') sorted.sort((a, b) => b.price - a.price);
-    else if (mode === 'name') sorted.sort((a, b) => a.title.localeCompare(b.title));
-    else sorted.sort((a, b) => a.title.localeCompare(b.title));
-    sorted.forEach(item => grid?.append(item.card));
-    filterProducts(searchInput?.value || '');
-  });
-
-
-  document.querySelector('.product-filters')?.addEventListener('click', event => {
-      const button=event.target.closest('.product-filter');if(!button)return;
-      activeCategory = button.dataset.category || 'all';
-      document.querySelectorAll('.product-filter').forEach(option => {
-        const selected = option === button;
-        option.classList.toggle('is-active', selected);
-        option.setAttribute('aria-pressed', String(selected));
-      });
-      filterProducts(searchInput?.value || '');
-    });
-  fetch(apiRoot+'/commerce/public').then(r=>r.json()).then(({data})=>{
-    const campaigns=document.getElementById('campaigns');
-    for(const x of data){
-      const item=document.createElement('article'),title=document.createElement('h3'),text=document.createElement('p');
-      title.textContent=x.title;text.textContent=x.description;item.append(title,text);campaigns.append(item);
     }
-    campaigns.hidden=!data.length;
-  }).catch(()=>{});
-  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
-
-  cartLink?.addEventListener('click', event => {
-    event.preventDefault();
-    renderCart();
+    if (d.action && Object.hasOwn(actions, d.action)) {
+      if (["categories", "cart", "wish"].includes(d.action) && !ready()) return;
+      actions[d.action]();
+    }
   });
-
-  menuButton?.addEventListener('click', () => {
-    const expanded = menuButton.getAttribute('aria-expanded') === 'true';
-    menuButton.setAttribute('aria-expanded', String(!expanded));
-    menuButton.setAttribute('aria-label', expanded ? 'Open navigation' : 'Close navigation');
-    nav?.classList.toggle('nav-open', !expanded);
+  function ready() {
+    if (loaded) return true;
+    if (loading) feedback("Loading the catalogue…");
+    else {
+      home("products");
+      load();
+    }
+    return false;
+  }
+  async function load() {
+    if (loading || dialog.open) return;
+    loading = true;
+    if (!loaded) $(".loadMessage").textContent = "Loading the catalogue…";
+    try {
+      const [groups, rows] = await Promise.all([get("/categories?includeEmpty=1"), products()]);
+      if (dialog.open) return;
+      setCatalogue(groups, rows);
+      restore();
+      paintHome();
+      if (!$("#listing").hidden) results();
+      $(".loadMessage").hidden = items.size > 0;
+      if (!loaded && location.hash === "#products") $("#products").scrollIntoView();
+      get("/commerce/public")
+        .then((campaigns) => {
+          $("#campaigns").hidden = !campaigns.length;
+          $("#campaigns").innerHTML = campaigns
+            .map((c) => "<div><h3>" + escape(c.title) + "</h3><p>" + escape(c.description) + "</p></div>")
+            .join("");
+        })
+        .catch(() => {
+          $("#campaigns").hidden = true;
+        });
+      $(".loadMessage").textContent = "No products are available yet.";
+      loaded = true;
+      lastSync = Date.now();
+    } catch {
+      if (loaded) {
+        feedback("Could not refresh the catalogue. Please reload to retry.");
+        return;
+      }
+      $(".loadMessage").innerHTML =
+        'Unable to load the catalogue. <button class="outline" data-action="retry">Try again</button>';
+    } finally {
+      loading = false;
+    }
+  }
+  function preferredPin() {
+    try {
+      const pin = sessionStorage.getItem("kpm-store-pin");
+      if (/^[1-9]\d{5}$/.test(pin)) $("#pin").textContent = pin;
+    } catch {}
+  }
+  preferredPin();
+  load();
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) {
+      close();
+      preferredPin();
+      if (loaded) restore();
+      load();
+    }
   });
-
-  nav?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => {
-    nav.classList.remove('nav-open');
-    menuButton?.setAttribute('aria-expanded', 'false');
-    menuButton?.setAttribute('aria-label', 'Open navigation');
-  }));
-
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && cartRoot.firstChild) closeCart();
-    if (event.key === 'Escape') document.querySelector('.detail-overlay')?.remove();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - lastSync > 30000) load();
   });
 })();

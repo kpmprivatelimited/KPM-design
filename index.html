@@ -1,62 +1,1044 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#123d32">
-<meta name="description" content="Shop thoughtfully selected everyday products from KPM Private Limited. Discover KPM Naturals and marketplace collections.">
-<title>KPM Private Limited | Thoughtfully Chosen. Naturally Better.</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/kpm.css?v=3"><link rel="stylesheet" href="assets/marketplace-redesign.css?v=2"><link rel="stylesheet" href="assets/customer-site-redesign.css?v=2">
-<link rel="stylesheet" href="assets/marketplace-hero-motion.css?v=1">
-<script src="assets/marketplace-hero-motion.js" defer></script>
-<link rel="stylesheet" href="assets/naturals-slideshow.css?v=1">
-<script src="assets/naturals-slideshow.js" defer></script>
-<link rel="stylesheet" href="assets/kpm-care.css?v=48"></head>
-<body>
-<div class="announcement">THOUGHTFULLY CHOSEN FOR EVERYDAY LIVING <span>✳</span> WELCOME TO KPM</div>
-<header class="site-header">
-<a class="brand" href="./" aria-label="KPM Private Limited home">KPM<span>PRIVATE LIMITED</span></a>
-<form class="search" id="search" role="search"><input id="q" placeholder="What are you looking for today?" aria-label="Search products"><button type="submit">Search ↗</button></form>
-<div class="header-actions"><a href="customer/">My account</a><a href="#cart" id="cart-link" aria-haspopup="dialog" aria-controls="cart-drawer">Bag <b id="cart-count">0</b></a><button class="mobile-menu" id="mobile-menu" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">☰</button></div>
-</header>
-<nav class="nav" id="primary-nav" aria-label="Main navigation"><a href="#products">Shop all</a><a href="#deals">Featured offers</a><a href="#naturals">KPM Naturals</a><a href="#story">Our story</a><a href="about/">About KPM</a><a href="contact/">Customer care</a><a href="#portal-access">Portals</a></nav>
-<main class="container">
-<section class="hero-image-banner hero-motion-banner" aria-label="Welcome to KPM marketplace">
-<div class="hero-copy"><p class="eyebrow">A MORE THOUGHTFUL WAY TO SHOP</p><h1>Good choices.<br><em>Made simple.</em></h1><p>Discover everyday essentials and natural favourites, thoughtfully brought together by KPM Private Limited.</p><div class="hero-actions"><a class="button" href="#products">Explore the marketplace <span>↗</span></a><a class="quiet-link" href="#story">Get to know KPM</a></div><p class="hero-footnote"><span>✳</span> KPM Naturals · Everyday essentials · Trusted marketplace</p></div>
-<div class="hero-motion-media"><video id="marketplace-hero-video" controls muted loop playsinline preload="metadata" poster="assets/kpm-marketplace-poster.jpg" aria-label="Illustrated KPM marketplace: discover products, place an order and receive delivery"><source src="assets/kpm-marketplace-motion.mp4" type="video/mp4"><img src="assets/kpm-storefront-banner.png" alt="KPM Private Limited marketplace and KPM Naturals collection"></video><img class="hero-motion-fallback" src="assets/kpm-storefront-banner.png" alt="KPM Private Limited marketplace and KPM Naturals collection" hidden></div>
-</section>
-<section class="category-strip category-strip-compact" hidden aria-label="Shop by category">
-<div class="category-strip-head"><p class="eyebrow">BROWSE THE MARKETPLACE</p><span>Shop by category</span></div>
-<div class="category-buttons">
-</div></section>
-<section class="trust-grid" aria-label="KPM marketplace benefits"><div><span>✳</span><b>Thoughtfully selected</b><small>Products chosen with care</small></div><div><span>◇</span><b>Clear product details</b><small>Information at every step</small></div><div><span>♡</span><b>Customer-first support</b><small>Help when you need it</small></div><div><span>↗</span><b>Growing marketplace</b><small>More collections to discover</small></div></section>
-<section id="deals" class="promo-grid" aria-label="Featured collections">
-<article class="promo-natural"><div class="promo-art promo-art-coconut" aria-hidden="true">🥥</div><div class="promo-copy"><p class="eyebrow">KPM NATURALS</p><h2>Nature's goodness.<br><em>Everyday.</em></h2><p>Explore coconut-based favourites and natural essentials from KPM.</p><a href="#naturals">Discover KPM Naturals ↗</a></div></article>
-<article class="promo-partner"><div class="promo-art promo-art-market" aria-hidden="true">✳</div><div class="promo-copy"><p class="eyebrow">THE KPM MARKETPLACE</p><h2>Find something<br><em>worth keeping.</em></h2><p>Browse selected products and discover new additions as our marketplace grows.</p><a href="#products">Explore products ↗</a></div></article>
-</section>
-
-<section id="campaigns" class="section" aria-label="Store announcements" hidden></section>
-<section id="products" class="section">
-<div class="section-head"><div><p class="eyebrow">DISCOVER YOUR NEXT FAVOURITE</p><h2>Made for your <em>everyday.</em></h2><p>Explore products currently available from KPM and its partners.</p></div><span class="preview-note">KPM COLLECTION</span></div>
-<div class="product-filters" role="group" aria-label="Filter KPM products"><button type="button" class="product-filter is-active" data-category="all" aria-pressed="true">All products</button></div>
-<div class="product-tools"><p id="product-count" role="status">Loading products…</p><label for="product-sort">Sort by <select id="product-sort"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label></div>
-<div class="product-grid">
-</div></section>
-<section id="naturals" class="naturals naturals-hd-section"><div class="naturals-copy"><p class="eyebrow">ROOTED IN NATURE</p><h2>Meet <em>KPM Naturals.</em></h2><p>From fresh coconut to coconut oil and copra, discover natural products prepared for everyday use.</p><a class="button button-light" href="#products">Explore the collection ↗</a></div><div class="naturals-slider" role="region" aria-roledescription="carousel" aria-label="KPM Naturals product photos">
-<div class="naturals-slider-stage">
-<figure class="naturals-slide" role="group" aria-roledescription="slide" aria-label="1 of 3"><img src="assets/naturals-fresh-coconut.webp" width="1440" height="960" alt="Whole fresh green coconuts and a cut coconut in a palm grove" loading="lazy" decoding="async"><figcaption>Fresh Coconut</figcaption></figure>
-<figure class="naturals-slide" hidden role="group" aria-roledescription="slide" aria-label="2 of 3"><img src="assets/naturals-coconut-oil.webp" width="1440" height="960" alt="Glass bottle and bowl of coconut oil beside a split coconut" loading="lazy" decoding="async"><figcaption>Coconut Oil</figcaption></figure>
-<figure class="naturals-slide" hidden role="group" aria-roledescription="slide" aria-label="3 of 3"><img src="assets/naturals-copra.webp" width="1440" height="960" alt="Dry coconut copra pieces arranged in a woven basket" loading="lazy" decoding="async"><figcaption>Copra</figcaption></figure>
-</div>
-<div class="naturals-slider-controls" hidden><button type="button" class="naturals-prev" aria-label="Previous product image">‹</button><span class="naturals-slider-count" aria-live="off">1 / 3</span><button type="button" class="naturals-next" aria-label="Next product image">›</button><button type="button" class="naturals-pause">Pause slideshow</button></div>
-</div></section>
-<section class="section"><div class="center-head"><p class="eyebrow">THE KPM EXPERIENCE</p><h2>Shopping with a little more <em>care.</em></h2></div><div class="feature-grid"><article><span>01</span><b>Thoughtful selection</b><p>Discover products selected to make everyday shopping feel simple.</p></article><article><span>02</span><b>Clear information</b><p>Review product details and pricing before adding items to your bag.</p></article><article><span>03</span><b>Customer support</b><p>Find help and guidance for your marketplace questions.</p></article><article><span>04</span><b>Order experience</b><p>Customer account pages bring your shopping journey into one place.</p></article><article><span>05</span><b>Growing collections</b><p>Explore KPM Naturals and new marketplace additions.</p></article><article><span>06</span><b>Partner marketplace</b><p>Discover more participating sellers as the marketplace expands.</p></article></div></section>
-<section id="story" class="story"><div class="story-image"><img src="kpm-storefront-banner.png" alt="KPM Private Limited" style="width:100%;height:100%;object-fit:cover">
-</div><div class="story-copy"><p class="eyebrow">OUR APPROACH</p><h2>Goodness you can feel.<br><em>Care you can trust.</em></h2><p>KPM Private Limited brings together KPM-owned collections and products from marketplace partners. Our aim is to make discovering everyday products clear, convenient and customer-focused.</p><a class="quiet-link" href="about/">Get to know KPM ↗</a></div></section>
-<section id="help" class="support"><div><p class="eyebrow">HERE WHEN YOU NEED US</p><h2>We're happy to <em>help.</em></h2><p>Find guidance for shopping, customer accounts and marketplace enquiries.</p></div><a class="button" href="contact/">Visit customer support ↗</a></section>
-</main>
-<footer><div class="container footer-grid"><div><a class="brand inverse" href="./">KPM<span>PRIVATE LIMITED</span></a><p>Thoughtfully chosen.<br>Customer first.</p></div><div><b>Discover</b><a href="#products">Shop all</a><a href="#deals">Featured collections</a><a href="#naturals">KPM Naturals</a></div><div id="portal-access"><b>KPM portals</b><a href="customer/">Customer portal</a><a href="partner/">Business partner portal</a><a href="admin/">Admin portal</a><a href="contact/">Contact support</a><a href="faq/">FAQs</a></div><div><b>Policies</b><a href="privacy/">Privacy</a><a href="terms/">Terms</a><a href="shipping/">Shipping &amp; returns</a></div></div><p class="copyright">© KPM Private Limited</p></footer>
-<div id="toast" role="status" aria-live="polite"></div><div id="cart-root"></div>
-<script src="assets/store.js?v=5" defer></script><script src="assets/kpm-support.js?v=48" defer></script>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>KPM Marketplace | KPM Private Limited</title>
+    <meta
+      name="description"
+      content="Shop the latest products from KPM Private Limited and marketplace partners. Browse categories, compare prices and manage your orders."
+    />
+    <link rel="stylesheet" href="assets/storefront.css?v=51" />
+    <link rel="stylesheet" href="assets/kpm-care.css?v=48" />
+  </head>
+  <body>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="0"
+      height="0"
+      style="position: absolute"
+      aria-hidden="true"
+    >
+      <symbol
+        id="store-Heart"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
+        />
+      </symbol>
+      <symbol
+        id="store-ArrowRight"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M5 12h14" />
+        <path d="m12 5 7 7-7 7" />
+      </symbol>
+      <symbol
+        id="store-Plus"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M5 12h14" />
+        <path d="M12 5v14" />
+      </symbol>
+      <symbol
+        id="store-Minus"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M5 12h14" />
+      </symbol>
+      <symbol
+        id="store-Trash2"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M10 11v6" />
+        <path d="M14 11v6" />
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+        <path d="M3 6h18" />
+        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      </symbol>
+      <symbol
+        id="store-ShoppingCart"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <circle cx="8" cy="21" r="1" />
+        <circle cx="19" cy="21" r="1" />
+        <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+      </symbol>
+      <symbol
+        id="store-ShoppingBag"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M16 10a4 4 0 0 1-8 0" />
+        <path d="M3.103 6.034h17.794" />
+        <path
+          d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"
+        />
+      </symbol>
+      <symbol
+        id="store-ArrowUpRight"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M7 7h10v10" />
+        <path d="M7 17 17 7" />
+      </symbol>
+      <symbol
+        id="store-Package"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"
+        />
+        <path d="M12 22V12" />
+        <polyline points="3.29 7 12 12 20.71 7" />
+        <path d="m7.5 4.27 9 5.15" />
+      </symbol>
+      <symbol
+        id="store-Watch"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M12 10v2.2l1.6 1" />
+        <path d="m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05" />
+        <path d="m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05" />
+        <circle cx="12" cy="12" r="6" />
+      </symbol>
+      <symbol
+        id="store-Shirt"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"
+        />
+      </symbol>
+      <symbol
+        id="store-Headphones"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"
+        />
+      </symbol>
+      <symbol
+        id="store-CookingPot"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M2 12h20" />
+        <path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8" />
+        <path d="m4 8 16-4" />
+        <path d="m8.86 6.78-.45-1.81a2 2 0 0 1 1.45-2.43l1.94-.48a2 2 0 0 1 2.43 1.46l.45 1.8" />
+      </symbol>
+      <symbol
+        id="store-ShoppingBasket"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="m15 11-1 9" />
+        <path d="m19 11-4-7" />
+        <path d="M2 11h20" />
+        <path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4" />
+        <path d="M4.5 15.5h15" />
+        <path d="m5 11 4-7" />
+        <path d="m9 11 1 9" />
+      </symbol>
+      <symbol
+        id="store-Sparkles"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"
+        />
+        <path d="M20 2v4" />
+        <path d="M22 4h-4" />
+        <circle cx="4" cy="20" r="2" />
+      </symbol>
+      <symbol
+        id="store-Sofa"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3" />
+        <path
+          d="M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v1.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"
+        />
+        <path d="M4 18v2" />
+        <path d="M20 18v2" />
+        <path d="M12 4v9" />
+      </symbol>
+      <symbol
+        id="store-Dumbbell"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"
+        />
+        <path d="m2.5 21.5 1.4-1.4" />
+        <path d="m20.1 3.9 1.4-1.4" />
+        <path
+          d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"
+        />
+        <path d="m9.6 14.4 4.8-4.8" />
+      </symbol>
+      <symbol
+        id="store-Baby"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5" />
+        <path d="M15 12h.01" />
+        <path
+          d="M19.38 6.813A9 9 0 0 1 20.8 10.2a2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1"
+        />
+        <path d="M9 12h.01" />
+      </symbol>
+      <symbol
+        id="store-Puzzle"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"
+        />
+      </symbol>
+      <symbol
+        id="store-BookOpen"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M12 7v14" />
+        <path
+          d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"
+        />
+      </symbol>
+      <symbol
+        id="store-Car"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"
+        />
+        <circle cx="7" cy="17" r="2" />
+        <path d="M9 17h6" />
+        <circle cx="17" cy="17" r="2" />
+      </symbol>
+      <symbol
+        id="store-Plug"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M12 22v-5" />
+        <path d="M15 8V2" />
+        <path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z" />
+        <path d="M9 8V2" />
+      </symbol>
+      <symbol
+        id="store-Brush"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="m11 10 3 3" />
+        <path d="M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z" />
+        <path d="M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031" />
+      </symbol>
+      <symbol
+        id="store-Gem"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M10.5 3 8 9l4 13 4-13-2.5-6" />
+        <path
+          d="M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3z"
+        />
+        <path d="M2 9h20" />
+      </symbol>
+      <symbol
+        id="store-HeartPulse"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
+        />
+        <path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
+      </symbol>
+      <symbol
+        id="store-PawPrint"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <circle cx="11" cy="4" r="2" />
+        <circle cx="18" cy="8" r="2" />
+        <circle cx="20" cy="16" r="2" />
+        <path
+          d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"
+        />
+      </symbol>
+      <symbol
+        id="store-Flower2"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M12 5a3 3 0 1 1 3 3m-3-3a3 3 0 1 0-3 3m3-3v1M9 8a3 3 0 1 0 3 3M9 8h1m5 0a3 3 0 1 1-3 3m3-3h-1m-2 3v-1"
+        />
+        <circle cx="12" cy="8" r="2" />
+        <path d="M12 10v12" />
+        <path d="M12 22c4.2 0 7-1.667 7-5-4.2 0-7 1.667-7 5Z" />
+        <path d="M12 22c-4.2 0-7-1.667-7-5 4.2 0 7 1.667 7 5Z" />
+      </symbol>
+      <symbol
+        id="store-Gift"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M12 7v14" />
+        <path d="M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8" />
+        <path d="M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5" />
+        <rect x="3" y="7" width="18" height="4" rx="1" />
+      </symbol>
+      <symbol
+        id="store-Leaf"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+      </symbol>
+      <symbol
+        id="store-Smartphone"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+        <path d="M12 18h.01" />
+      </symbol>
+      <symbol
+        id="store-Footprints"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"
+        />
+        <path
+          d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"
+        />
+        <path d="M16 17h4" />
+        <path d="M4 13h4" />
+      </symbol>
+      <symbol
+        id="store-Grid2X2"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M12 3v18" />
+        <path d="M3 12h18" />
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+      </symbol>
+      <symbol
+        id="store-TreePalm"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M13 8c0-2.76-2.46-5-5.5-5S2 5.24 2 8h2l1-1 1 1h4" />
+        <path d="M13 7.14A5.82 5.82 0 0 1 16.5 6c3.04 0 5.5 2.24 5.5 5h-3l-1-1-1 1h-3" />
+        <path
+          d="M5.89 9.71c-2.15 2.15-2.3 5.47-.35 7.43l4.24-4.25.7-.7.71-.71 2.12-2.12c-1.95-1.96-5.27-1.8-7.42.35"
+        />
+        <path d="M11 15.5c.5 2.5-.17 4.5-1 6.5h4c2-5.5-.5-12-1-14" />
+      </symbol>
+      <symbol
+        id="store-Tag"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"
+        />
+        <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
+      </symbol>
+      <symbol
+        id="store-ChevronRight"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="m9 18 6-6-6-6" />
+      </symbol>
+      <symbol
+        id="store-ChevronLeft"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="m15 18-6-6 6-6" />
+      </symbol>
+      <symbol
+        id="store-X"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M18 6 6 18" />
+        <path d="m6 6 12 12" />
+      </symbol>
+      <symbol
+        id="store-MapPin"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
+        />
+        <circle cx="12" cy="10" r="3" />
+      </symbol>
+      <symbol
+        id="store-ChevronDown"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol
+        id="store-Search"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="m21 21-4.34-4.34" />
+        <circle cx="11" cy="11" r="8" />
+      </symbol>
+      <symbol
+        id="store-UserRound"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <circle cx="12" cy="8" r="5" />
+        <path d="M20 21a8 8 0 0 0-16 0" />
+      </symbol>
+      <symbol
+        id="store-Headset"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"
+        />
+        <path d="M21 16v2a4 4 0 0 1-4 4h-5" />
+      </symbol>
+      <symbol
+        id="store-Menu"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M4 5h16" />
+        <path d="M4 12h16" />
+        <path d="M4 19h16" />
+      </symbol>
+      <symbol
+        id="store-Zap"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"
+        />
+      </symbol>
+      <symbol
+        id="store-PackageCheck"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M12 22V12" />
+        <path d="m16 17 2 2 4-4" />
+        <path
+          d="M21 11.127V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.32-.753"
+        />
+        <path d="M3.29 7 12 12l8.71-5" />
+        <path d="m7.5 4.27 8.997 5.148" />
+      </symbol>
+      <symbol
+        id="store-MessagesSquare"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path
+          d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"
+        />
+        <path
+          d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"
+        />
+      </symbol>
+      <symbol
+        id="store-Truck"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+        <path d="M15 18H9" />
+        <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+        <circle cx="17" cy="18" r="2" />
+        <circle cx="7" cy="18" r="2" />
+      </symbol>
+      <symbol
+        id="store-Store"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" />
+        <path
+          d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"
+        />
+        <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" />
+      </symbol>
+      <symbol
+        id="store-ArrowLeft"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="m12 19-7-7 7-7" />
+        <path d="M19 12H5" />
+      </symbol>
+      <symbol
+        id="store-House"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+        <path
+          d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+        />
+      </symbol>
+      <symbol
+        id="store-LayoutGrid"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      >
+        <rect width="7" height="7" x="3" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="14" rx="1" />
+        <rect width="7" height="7" x="3" y="14" rx="1" />
+      </symbol>
+    </svg>
+    <div id="storefront">
+      <header>
+        <div class="rail top">
+          <button class="brand" aria-label="KPM home" data-action="home">
+            <b>KPM</b>
+            <small>PRIVATE LIMITED</small>
+          </button>
+          <button class="location" data-action="pin">
+            <svg width="21" height="21" aria-hidden="true"><use href="#store-MapPin" /></svg>
+            <span>
+              <small>Deliver to</small>
+              <strong id="pin">Set PIN code</strong>
+            </span>
+            <svg width="14" height="14" aria-hidden="true"><use href="#store-ChevronDown" /></svg>
+          </button>
+          <form class="search" role="search">
+            <input
+              aria-label="Search the marketplace"
+              id="query"
+              maxlength="100"
+              type="search"
+              placeholder="Search products and categories"
+              autocomplete="off"
+            />
+            <button aria-label="Search">
+              <svg width="22" height="22" aria-hidden="true"><use href="#store-Search" /></svg>
+            </button>
+          </form>
+          <div class="tools">
+            <button class="desktop" data-action="account">
+              <svg width="22" height="22" aria-hidden="true"><use href="#store-UserRound" /></svg>
+              <span>Account</span>
+              <svg width="14" height="14" aria-hidden="true"><use href="#store-ChevronDown" /></svg>
+            </button>
+            <button data-action="wish" aria-label="Wishlist">
+              <svg width="22" height="22" aria-hidden="true"><use href="#store-Heart" /></svg>
+              <span>Wishlist</span>
+              <i class="saved" hidden></i>
+            </button>
+            <button class="desktop" data-action="cart">
+              <svg width="22" height="22" aria-hidden="true"><use href="#store-ShoppingCart" /></svg>
+              <span>Cart</span>
+              <i class="count" id="cart-count" hidden></i>
+            </button>
+            <button class="mobile" data-action="care" aria-label="Customer care">
+              <svg width="23" height="23" aria-hidden="true"><use href="#store-Headset" /></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+      <div class="subnav">
+        <nav class="rail" aria-label="Explore KPM">
+          <button data-group="all">
+            <svg width="17" height="17" aria-hidden="true"><use href="#store-Menu" /></svg>
+            Shop all
+          </button>
+          <button data-jump="deals">Featured offers</button>
+          <button data-jump="shopby">Shop by category</button>
+          <button data-jump="naturals">
+            <svg width="16" height="16" aria-hidden="true"><use href="#store-Leaf" /></svg>
+            KPM Naturals
+          </button>
+          <button data-jump="story">Our story</button>
+          <button data-action="care">
+            <svg width="16" height="16" aria-hidden="true"><use href="#store-Headset" /></svg>
+            Customer care
+          </button>
+          <button data-jump="portal-access">
+            Portals
+            <svg width="14" height="14" aria-hidden="true"><use href="#store-ChevronDown" /></svg>
+          </button>
+        </nav>
+      </div>
+      <main class="rail">
+        <nav hidden class="departments" aria-label="Shop by category"></nav>
+        <div id="home">
+          <section class="hero" aria-label="Featured collections">
+            <div class="campaign">
+              <img
+                class="campaignImage"
+                alt="Shopping bag with headphones, a smartphone, sneakers and perfume"
+                src="assets/kpm-marketplace-hero.webp"
+              />
+            </div>
+            <div class="heroText" aria-live="polite">
+              <div class="kicker">
+                <svg width="19" height="19" aria-hidden="true"><use href="#store-Sparkles" /></svg>
+                <strong>KPM Marketplace</strong>
+              </div>
+              <h1>Shop with KPM</h1>
+              <p>Discover our latest collections</p>
+              <button data-group="all" id="shopNow" class="primary">
+                Shop now
+                <svg width="19" height="19" aria-hidden="true"><use href="#store-ArrowRight" /></svg>
+              </button>
+            </div>
+            <button hidden class="navarrow prev" aria-label="Previous banner">
+              <svg width="23" height="23" aria-hidden="true"><use href="#store-ChevronLeft" /></svg>
+            </button>
+            <button hidden class="navarrow next" aria-label="Next banner">
+              <svg width="23" height="23" aria-hidden="true"><use href="#store-ChevronRight" /></svg>
+            </button>
+            <div class="pages" aria-label="Banner pages"></div>
+          </section>
+          <section id="campaigns" aria-label="Current offers" hidden></section>
+          <div id="products"><div class="loadMessage" role="status">Loading the catalogue…</div></div>
+          <section class="shelf" id="deals" hidden>
+            <div class="sectionHead">
+              <h2>
+                <svg width="26" height="26" aria-hidden="true"><use href="#store-Zap" /></svg>
+                Top deals
+              </h2>
+              <button data-group="deals">
+                View all
+                <svg width="17" height="17" aria-hidden="true"><use href="#store-ArrowRight" /></svg>
+              </button>
+            </div>
+            <div class="grid" id="featured"></div>
+          </section>
+          <section hidden id="shopby" class="shelf">
+            <div class="sectionHead">
+              <h2>Shop by category</h2>
+              <button data-group="all">
+                Shop all
+                <svg width="17" height="17" aria-hidden="true"><use href="#store-ArrowRight" /></svg>
+              </button>
+            </div>
+            <div class="directory"></div>
+          </section>
+          <section hidden class="promos" aria-label="Featured departments"></section>
+          <section id="newest" class="shelf" hidden>
+            <div class="sectionHead">
+              <h2>New arrivals</h2>
+              <button data-group="all">
+                View all
+                <svg width="17" height="17" aria-hidden="true"><use href="#store-ArrowRight" /></svg>
+              </button>
+            </div>
+            <div class="grid" id="picks"></div>
+          </section>
+          <section class="naturals" id="naturals" hidden>
+            <div class="naturalCopy">
+              <div class="kicker">
+                <svg width="18" height="18" aria-hidden="true"><use href="#store-Leaf" /></svg>
+                Rooted in nature
+              </div>
+              <h2>Meet KPM Naturals</h2>
+              <p>Explore the natural essentials currently available from KPM.</p>
+              <button class="primary" data-group="naturals">
+                Shop KPM Naturals
+                <svg width="18" height="18" aria-hidden="true"><use href="#store-ArrowRight" /></svg>
+              </button>
+            </div>
+            <div class="natureImg">
+              <img src="assets/naturals-fresh-coconut.webp" alt="Fresh coconuts in a palm grove" />
+            </div>
+          </section>
+          <section class="story" id="story">
+            <div>
+              <small>Our story</small>
+              <h2>Good choices. Made simple.</h2>
+            </div>
+            <div>
+              <p>
+                From fresh coconuts to new collections from our partners, KPM brings everyday shopping
+                together in one place. Compare prices, explore the range and contact our team when you need
+                help.
+              </p>
+              <a href="about/">
+                About KPM
+                <svg width="17" height="17" aria-hidden="true"><use href="#store-ArrowUpRight" /></svg>
+              </a>
+            </div>
+          </section>
+          <section class="service" aria-label="The KPM shopping experience">
+            <button data-action="account">
+              <svg width="28" height="28" aria-hidden="true"><use href="#store-PackageCheck" /></svg>
+              <span>
+                <b>Track your orders</b>
+                <small>Open your customer account</small>
+              </span>
+            </button>
+            <button data-action="care">
+              <svg width="28" height="28" aria-hidden="true"><use href="#store-MessagesSquare" /></svg>
+              <span>
+                <b>Customer care</b>
+                <small>Chat with our support team</small>
+              </span>
+            </button>
+            <a href="shipping/">
+              <svg width="28" height="28" aria-hidden="true"><use href="#store-Truck" /></svg>
+              <span>
+                <b>Shipping &amp; returns</b>
+                <small>Check delivery and returns</small>
+              </span>
+            </a>
+            <a href="partner/">
+              <svg width="28" height="28" aria-hidden="true"><use href="#store-Store" /></svg>
+              <span>
+                <b>Sell on KPM</b>
+                <small>Visit the partner portal</small>
+              </span>
+            </a>
+          </section>
+        </div>
+        <section id="listing" hidden>
+          <button class="back" data-action="home">
+            <svg width="17" height="17" aria-hidden="true"><use href="#store-ArrowLeft" /></svg>
+            Home
+          </button>
+          <div class="sectionHead">
+            <h2 id="listTitle" tabindex="-1"></h2>
+            <select id="sort" aria-label="Sort products">
+              <option value="featured">Featured</option>
+              <option value="low">Price, low to high</option>
+              <option value="high">Price, high to low</option>
+              <option value="az">Name A–Z</option>
+              <option value="discount">Biggest discount</option>
+            </select>
+          </div>
+          <div class="options">
+            <span id="num"></span>
+            <button id="budget">Under ₹1,000</button>
+            <button id="half">On offer</button>
+          </div>
+          <div class="grid" id="items"></div>
+        </section>
+      </main>
+      <footer>
+        <div class="rail foot">
+          <div>
+            <div class="brand">
+              <b>KPM</b>
+              <small>PRIVATE LIMITED</small>
+            </div>
+            <p>Quality • Trust • Growth</p>
+          </div>
+          <div>
+            <b>Discover</b>
+            <button data-group="all">Shop all</button>
+            <button data-jump="deals">Featured offers</button>
+            <button data-jump="naturals">KPM Naturals</button>
+            <button data-jump="story">Our story</button>
+          </div>
+          <div id="portal-access">
+            <b>KPM portals</b>
+            <a href="customer/">Customer portal</a>
+            <a href="partner/">Business partner portal</a>
+            <a href="admin/">Admin portal</a>
+          </div>
+          <div>
+            <b>Help &amp; support</b>
+            <button data-action="care">Customer care</button>
+            <a href="contact/">Contact support</a>
+            <a href="faq/">FAQs</a>
+          </div>
+          <div>
+            <b>Policies</b>
+            <a href="privacy/">Privacy</a>
+            <a href="terms/">Terms</a>
+            <a href="shipping/">Shipping & returns</a>
+          </div>
+        </div>
+        <div class="rail legal">
+          <span>© 2026 KPM Private Limited</span>
+          <span>KPM Marketplace</span>
+        </div>
+      </footer>
+      <nav class="dock mobile" aria-label="Quick navigation">
+        <button data-action="home">
+          <svg width="22" height="22" aria-hidden="true"><use href="#store-House" /></svg>
+          Home
+        </button>
+        <button data-action="categories">
+          <svg width="22" height="22" aria-hidden="true"><use href="#store-LayoutGrid" /></svg>
+          Categories
+        </button>
+        <button data-action="wish">
+          <svg width="22" height="22" aria-hidden="true"><use href="#store-Heart" /></svg>
+          Wishlist
+        </button>
+        <button data-action="cart">
+          <svg width="22" height="22" aria-hidden="true"><use href="#store-ShoppingCart" /></svg>
+          Cart
+          <i class="count" hidden></i>
+        </button>
+        <button data-action="account">
+          <svg width="22" height="22" aria-hidden="true"><use href="#store-UserRound" /></svg>
+          Account
+        </button>
+      </nav>
+      <dialog aria-labelledby="title">
+        <div class="modalhead">
+          <h2 id="title"></h2>
+          <button id="close" aria-label="Close">
+            <svg width="22" height="22" aria-hidden="true"><use href="#store-X" /></svg>
+          </button>
+        </div>
+        <div id="inside"></div>
+      </dialog>
+      <div id="feedback" role="status"></div>
+    </div>
+    <script src="assets/store.js?v=51" defer></script>
+    <script src="assets/kpm-support.js?v=48" defer></script>
+  </body>
+</html>

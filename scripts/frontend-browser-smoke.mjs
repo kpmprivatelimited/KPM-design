@@ -124,9 +124,15 @@ async function checkCategoryImage(selector) {
   await page.locator(selector).scrollIntoViewIfNeeded({timeout:5000});
   await page.waitForFunction(sel=>{
     const img=document.querySelector(sel);
-    return img?.complete && img.naturalWidth >= 216 && img.naturalHeight === img.naturalWidth;
+    return img?.complete && img.naturalWidth > 0 && img.naturalHeight === img.naturalWidth;
   },selector,{timeout:5000});
-  await page.locator(selector).evaluate(img=>img.decode());
+  await page.locator(selector).evaluate(async img=>{
+    await img.decode();
+    const bitmap = await createImageBitmap(img);
+    const valid = [216,640].includes(bitmap.width) && bitmap.height===bitmap.width;
+    bitmap.close();
+    if(!valid)throw Error("Unexpected category image dimensions");
+  });
 }
 
 async function signIn(role,username="test-"+role){

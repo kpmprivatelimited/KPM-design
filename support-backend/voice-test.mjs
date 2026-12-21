@@ -80,6 +80,7 @@ async function open(id){
     sessionStorage.setItem('kpm-account-session-'+role,JSON.stringify({user,token:id.repeat(64),expiresAt:Date.now()+90000}));
   },{id,role});
   await page.addScriptTag({path:'assets/kpm-support.js'});
+  await page.addStyleTag({path:"assets/kpm-care.css"});
   await page.locator(role==='admin'?'[data-tab="support"]':'#kpm-support-launcher').click();
   return page;
 }

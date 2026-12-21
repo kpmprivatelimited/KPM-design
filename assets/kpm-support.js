@@ -1,5 +1,43 @@
 (()=>{if(document.getElementById('kpm-support-launcher'))return;
 const assetRoot=new URL('.',document.currentScript?.src||location.origin+'/KPM-design/assets/');
+const theme=/(^|\/)partner\//.test(location.pathname)?'evergreen':/(^|\/)customer\//.test(location.pathname)?'pulse':'classic';
+function node(tag,cls,text){
+  const n=document.createElement(tag);
+  if(cls)n.className=cls;
+  if(text!=null)n.textContent=text;
+  return n;
+}
+function icon(id){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('aria-hidden','true');
+  svg.setAttribute('class','kc-icon');
+  const use=document.createElementNS(svg.namespaceURI,'use');
+  use.setAttribute('href',new URL('kpm-care-icons.svg?v=48#'+id,assetRoot).href);
+  svg.append(use);
+  return svg;
+}
+function tool(label,id,fn,showText=false){
+  const b=node('button','kc-tool');
+  b.type='button';b.title=label;b.setAttribute('aria-label',label);
+  b.append(icon(id));if(showText)b.append(label);b.onclick=fn;
+  return b;
+}
+function initials(name){
+  return String(name||'KPM').trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase();
+}
+function avatar(name){
+  const a=node('span','kc-avatar',initials(name));
+  a.setAttribute('aria-hidden','true');
+  a.dataset.tone=String((name||'K').charCodeAt(0)%5);
+  return a;
+}
+function stamp(value,full=false){
+  if(!value)return '';
+  const date=new Date(String(value).replace(' ','T').replace(/(\d{2}:\d{2}:\d{2})$/,'$1Z'));
+  if(!Number.isFinite(+date))return '';
+  const today=date.toDateString()===new Date().toDateString();
+  return date.toLocaleString('en-IN',{...(!today||full?{day:'numeric',month:'short'}:{}),...(today||full?{hour:'numeric',minute:'2-digit'}:{})});
+}
 const css=document.createElement('style');css.textContent=`
 .kpm-file-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;white-space:normal}
 .kpm-file-actions button,.kpm-file-preview button{font:600 13px/1.2 Arial,sans-serif;border:1px solid #cbded1;border-radius:9px;color:#123f2b;background:white;min-height:39px;padding:8px 14px;cursor:pointer}
@@ -125,7 +163,6 @@ const css=document.createElement('style');css.textContent=`
 #kpm-support-panel .kpm-chat-form{padding:8px 10px max(8px,env(safe-area-inset-bottom))}
 #kpm-support-panel .kpm-top{padding:12px}
 #kpm-support-panel .kpm-status{margin-top:6px}
-#support-workspace .kpm-care-unified-layout{grid-template-columns:minmax(0,1fr)!important}
 }
 `;document.head.appendChild(css);
 const chatSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg>';
@@ -134,6 +171,9 @@ const launcher=document.createElement('button');launcher.id='kpm-support-launche
 const panel=document.createElement('section');panel.id='kpm-support-panel';panel.setAttribute('aria-label','KPM customer support');
 panel.innerHTML='<div class="kpm-top"><div class="kpm-topline"><div class="kpm-brandline"><div class="kpm-mark">K</div><div><strong>KPM Care</strong><small>Chat &amp; calls</small></div></div><button class="kpm-header-call" type="button" aria-label="Call KPM Support" title="Call KPM Support"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72l.45 3.1a2 2 0 0 1-.57 1.7L7.1 10.4a16 16 0 0 0 6 6l1.88-1.89a2 2 0 0 1 1.7-.57l3.1.45A2 2 0 0 1 22 16.92Z"/></svg></button><button class="kpm-chat-close" aria-label="Close chat">×</button></div><div class="kpm-status"><i></i> KPM Care</div></div><div class="kpm-welcome"><div class="eyebrow">WELCOME TO KPM</div><h3>How can we help today?</h3><p>Choose a topic below or send us a message. We are here to make your experience simple.</p></div><div class="kpm-chat-messages" aria-live="polite"></div><div class="kpm-quick"><div class="kpm-quick-title">QUICK HELP</div><div class="kpm-chat-actions"><button data-q="I need help with an order"><span>▣</span> Order support</button><button data-q="I have a delivery question"><span>⌁</span> Delivery & tracking</button><button data-q="I need help with a payment"><span>₹</span> Payment help</button><button data-q="I want to speak to a live agent"><span>♧</span> Talk to our team</button></div></div><form class="kpm-chat-form"><input aria-label="Type your question" placeholder="Write your message…" required><button aria-label="Send message">➤</button></form><div class="kpm-footnote">Sign in to contact KPM</div>';
 document.body.append(launcher,panel);
+launcher.dataset.care=panel.dataset.care=theme;
+const brand=panel.querySelector('.kpm-brandline strong'),mark=panel.querySelector('.kpm-mark');
+mark.replaceChildren(icon('Headset'));
 const messages=panel.querySelector('.kpm-chat-messages'),form=panel.querySelector('form'),input=form.querySelector('input');
 function say(t,who){const el=document.createElement('div');el.className='kpm-bubble '+(who==='user'?'kpm-user':'kpm-bot');el.textContent=t;messages.appendChild(el);messages.scrollTop=messages.scrollHeight}
 const staging='https://kpm-support-staging.kpmprivatelimited.workers.dev';
@@ -157,7 +197,7 @@ const emojiButton=document.createElement('button');
 emojiButton.type='button';emojiButton.textContent='☺';emojiButton.title='Insert emoji';emojiButton.setAttribute('aria-label','Insert emoji');
 emojiButton.style.cssText='flex:0 0 38px;width:38px;font-size:23px;background:#edf4eb;color:#174b32;border:0;border-radius:50%;cursor:pointer';
 const emojiPicker=document.createElement('div');
-emojiPicker.hidden=true;emojiPicker.setAttribute('aria-label','Emoji picker');
+emojiPicker.className='kc-emoji';emojiPicker.hidden=true;emojiPicker.setAttribute('aria-label','Emoji picker');
 emojiPicker.style.cssText='padding:8px;background:#fff;border:1px solid #dfe7dc;border-radius:10px;flex-wrap:wrap;gap:4px';
 for(const emoji of ['😀','😊','😂','😍','👍','🙏','❤️','🎉','😢','😡','🤔','👋','✅','📦','🥥','🙌','🙂','😅','🤝','✨']){
   const b=document.createElement('button');b.type='button';b.textContent=emoji;b.setAttribute('aria-label',emoji);
@@ -190,7 +230,11 @@ attachmentButton.addEventListener('click',()=>{
 
 form.insertBefore(emojiButton,input);form.parentNode.insertBefore(emojiPicker,form);
 
-const foot=panel.querySelector('.kpm-footnote');
+emojiButton.replaceChildren(icon('Smile'));
+  attachmentButton.replaceChildren(icon('Paperclip'));
+  const sendButton=form.querySelector('[aria-label="Send message"]');
+  sendButton.replaceChildren(icon('Send'));
+  const foot=panel.querySelector('.kpm-footnote');
 foot.setAttribute('role','status');
 foot.textContent='Please sign in through your portal.';
 const loginLink=document.createElement('a');
@@ -203,7 +247,7 @@ function show(open){
   launcher.setAttribute('aria-expanded',String(open));
   if(open){
     if(workspace){
-      if(!panel.closest('.kpm-care-unified-layout'))workspace.append(panel);
+      if(!panel.closest('.kc-layout'))workspace.append(panel);
       panel.style.cssText='position:relative;inset:auto;width:100%;height:600px;max-height:75vh;z-index:auto';
       if(connectionLabel)connectionLabel.hidden=true;
     }
@@ -248,9 +292,13 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     clearInterval(active.timer);
     active=null;
     box.hidden=true;
+    box.classList.remove('kc-utility');
     box.replaceChildren();
     panel.querySelector('.kpm-personal-nav')?.remove();
-    panel.classList.remove('kpm-history-mode');
+    panel.classList.remove('kpm-history-mode','kc-desk','kpm-staff');
+    panel.dataset.care=theme;
+    brand.textContent='KPM Care';mark.replaceChildren(icon('Headset'));
+    sendButton.replaceChildren(icon('Send'));callButton.replaceChildren(icon('Phone'));
     box.classList.remove('kpm-personal-box');
     messages.replaceChildren(...original);
     input.value='';
@@ -268,7 +316,14 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const session=JSON.parse(sessionStorage.getItem('kpm-account-session-'+user.role)||'null');
     if(!session||session.user.id!==user.id||session.expiresAt<=Date.now())return;
     const staff=user.role==='admin'||user.role==='super_admin'||user.superAdmin===true;
+    const desk=!!(staff&&workspace);
     panel.classList.toggle('kpm-staff',staff);
+    panel.dataset.care=staff?'admin':user.role==='partner'?'evergreen':theme;
+    if(desk){
+      panel.classList.add('open','kc-desk');
+      if(connectionLabel)connectionLabel.hidden=true;
+      sendButton.append('Send');
+    }
     // The sign-in prompt is only for unauthenticated visitors. Once any portal
     // session is verified, clear it so it cannot remain visible in Admin Care.
     loginLink.remove();
@@ -315,6 +370,13 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         reset();
         note.textContent=r.status===401?'Please sign in again.':'Request inbox access from a Super Admin.';
         if(connectionLabel)connectionLabel.textContent=note.textContent;
+      if(layout&&!panel.getClientRects().length){
+        const warning=node('div','kc-warning',note.textContent);
+        warning.setAttribute('role','alert');
+        layout.querySelector('.kc-warning')?.remove();
+        layout.append(warning);
+        setTimeout(()=>warning.remove(),7000);
+      }
         throw Error('Access unavailable');
       }
       if(!r.ok)throw Error(data.error||'Support request failed (HTTP '+r.status+').');
@@ -325,13 +387,40 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       status.textContent='Support connection failed';
       note.textContent=e.name==='TimeoutError'?'Support service did not respond within 12 seconds. Check the support API connection.':e.name==='AbortError'?'Support request was cancelled. Please reopen Support.':e.name==='TypeError'?'Cannot reach support API. Check the service and network connection.':e.message;
       if(connectionLabel)connectionLabel.textContent=note.textContent;
+      if(layout&&!panel.getClientRects().length){
+        const warning=node('div','kc-warning',note.textContent);
+        warning.setAttribute('role','alert');
+        layout.querySelector('.kc-warning')?.remove();
+        layout.append(warning);
+        setTimeout(()=>warning.remove(),7000);
+      }
+    }
+    let layout,callDetail,detailPane,identity,subject,activity,assignWrap,profileTicket,callFilter='all';
+    let historyCalls=[],activeCallId=null,activityKey='',runActivity=0;
+    let nearBottom=true;
+    messages.addEventListener('scroll',()=>{nearBottom=messages.scrollHeight-messages.scrollTop-messages.clientHeight<42},{signal:state.controller.signal});
+    const resize=new ResizeObserver(()=>{if(nearBottom&&messages.clientHeight)messages.scrollTop=messages.scrollHeight});
+    resize.observe(messages);
+    state.controller.signal.addEventListener('abort',()=>resize.disconnect(),{once:true});
+    const narrow=matchMedia('(max-width: 760px)');
+    function pane(view){
+      if(!layout)return;
+      layout.dataset.pane=view;
+      layout.classList.remove('kc-menu-open');
+      if(view==='thread')messages.scrollTop=messages.scrollHeight;
+      if(view!=='log')for(const a of callDetail.querySelectorAll('audio'))a.pause();
+    }
+    function revealChat(cid){
+      const c=inboxConversations.find(row=>row.id===cid);
+      inboxFilter=['closed','resolved'].includes(conversationStatus(c))?'closed':'active';
+      filterState();switchInboxPage('chats');selectThread(cid);pane('thread');refresh().catch(report);
     }
     const list=document.createElement('div');
     list.setAttribute('aria-label','Customer conversations');
     list.style.cssText='display:grid;gap:8px;max-height:250px;overflow:auto;padding:4px 2px';
     list.value='';
     list.textContent='Loading customer conversations…';
-    list.addEventListener('click',e=>{const item=e.target.closest('[data-conversation-id]');if(!item||list.disabled)return;selectThread(item.dataset.conversationId,!state.cid);if(!staff)switchInboxPage('chats');refresh().catch(report)});
+    list.addEventListener('click',e=>{const item=e.target.closest('[data-conversation-id]');if(!item||list.disabled)return;selectThread(item.dataset.conversationId,!state.cid);pane('thread');if(!staff)switchInboxPage('chats');refresh().catch(report)});
     let inboxFilter='active',inboxConversations=[],closeChatButton=null,reopenChatButton=null;
     function conversationStatus(c){const values=[c?.ticket_status,c?.status].map(v=>String(v||'').toLowerCase());if(values.includes('closed'))return 'closed';if(values.includes('resolved'))return 'resolved';if(values.includes('pending'))return 'in_progress';return values.find(Boolean)||'open'}
     function updateChatActions(){const selected=inboxConversations.find(c=>c.id===state.cid);const isClosed=['closed','resolved'].includes(conversationStatus(selected));if(closeChatButton)closeChatButton.hidden=!selected||isClosed;if(reopenChatButton)reopenChatButton.hidden=!selected||!isClosed}
@@ -340,12 +429,13 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     function makeFilter(label,value){
       const el=document.createElement('button');el.type='button';el.textContent=label;
       el.style.cssText='border:1px solid #d8e2d7;border-radius:18px;padding:7px 14px;background:#fff;color:#17452f;font-weight:600;cursor:pointer';
-      el.addEventListener('click',()=>{if(inboxFilter===value)return;inboxFilter=value;state.cid=null;state.lastThread=null;filterState();refresh().catch(report)});
+      el.addEventListener('click',()=>{if(inboxFilter===value)return;inboxFilter=value;selectThread(null);state.lastThread=null;filterState();refresh().catch(report)});
       filterBar.append(el);return el;
     }
     const activeFilter=makeFilter('Active chats','active');
+    const unreadFilter=makeFilter('Unread','unread');
     const closedFilter=makeFilter('Closed chats','closed');
-    function filterState(){for(const [el,value] of [[activeFilter,'active'],[closedFilter,'closed']]){el.style.background=inboxFilter===value?'#174b32':'#fff';el.style.color=inboxFilter===value?'#fff':'#17452f';el.setAttribute('aria-pressed',String(inboxFilter===value))}}
+    function filterState(){for(const [el,value] of [[activeFilter,'active'],[unreadFilter,'unread'],[closedFilter,'closed']]){el.style.background=inboxFilter===value?'#174b32':'#fff';el.style.color=inboxFilter===value?'#fff':'#17452f';el.setAttribute('aria-pressed',String(inboxFilter===value))}}
     filterState();
     note.textContent='Loading support inbox…';
     list.setAttribute('aria-label','Support conversations');
@@ -369,7 +459,13 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       chatPageButton.style.color=calls?'#17452f':'#fff';
       callPageButton.style.background=calls?'#174b32':'#fff';
       callPageButton.style.color=calls?'#fff':'#17452f';
-      if(actionBar)(calls?callView:chatView).append(actionBar);
+      if(desk){
+        layout.dataset.mode=calls?'calls':'chats';
+        pane('queue');
+        chatPageButton.setAttribute('aria-pressed',String(!calls));
+        callPageButton.setAttribute('aria-pressed',String(calls));
+        if(!calls&&state.cid)refresh().catch(report);
+      }else if(actionBar)(calls?callView:chatView).append(actionBar);
       if(calls)loadCallInbox().catch(report);
     }
     if(staff){
@@ -392,14 +488,15 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       function filterInboxSearch(){
         const query=inboxSearch.value.trim().toLowerCase();
         for(const item of list.querySelectorAll('[data-conversation-id]')){
-          item.hidden=!item.textContent.toLowerCase().includes(query);
-          item.style.display=item.hidden?'none':'block';
+          item.hidden=!(item.textContent+' '+(item.dataset.ticket||'')).toLowerCase().includes(query);
+          if(!desk)item.style.display=item.hidden?'none':'block';
         }
       }
 
       inboxSearch.addEventListener('input',filterInboxSearch);
 
       const searchObserver=new MutationObserver(filterInboxSearch);
+      state.controller.signal.addEventListener('abort',()=>searchObserver.disconnect(),{once:true});
       searchObserver.observe(list,{childList:true});
       state.controller.signal.addEventListener('abort',()=>searchObserver.disconnect(),{once:true});
 
@@ -415,38 +512,81 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(workspace){
         const inboxHost=document.createElement('div');
         inboxHost.setAttribute('aria-label','Support inbox workspace');
-        inboxHost.style.cssText='display:block;width:100%;min-width:0;margin:0 0 16px;overflow:visible';
-        inboxHost.append(pageTabs,chatView,callView);
-        // Authentication can initialize support before the panel is opened.
-        workspace.insertBefore(inboxHost,panel.parentNode===workspace?panel:null);
-
-        const unifiedLayout=document.createElement('div');
-        unifiedLayout.className='kpm-care-unified-layout';
-        unifiedLayout.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;width:100%;min-width:0';
-
-        workspace.insertBefore(unifiedLayout,inboxHost);
-        unifiedLayout.append(inboxHost,panel);
-        inboxHost.append(customerDetails);
-        inboxHost.style.display='flex';
-        inboxHost.style.flexDirection='column';
-        inboxHost.style.gap='12px';
-        customerDetails.style.margin='0';
-        customerDetails.style.height='auto';
-        customerDetails.style.minHeight='0';
-        customerDetails.style.position='static';
-        customerDetails.style.width='100%';
-        panel.classList.add('open');
-
-        inboxHost.style.minWidth='0';
-        panel.style.minWidth='0';
-        panel.style.width='100%';
-
-        list.style.maxHeight='480px';
-        list.style.overflowY='auto';
-
+        layout=node('div','kc-layout');
+        box.classList.add('kc-utility');
+        const bar=node('div','kc-bar'),rail=node('div','kc-rail');
+        const menu=()=>layout.classList.toggle('kc-menu-open');
+        const menuButton=()=>tool('Admin menu','Menu',menu);
+        rail.append(menuButton());
+        for(const [tab,label,id] of [['dashboard','Dashboard','LayoutDashboard'],['customers','Customers','Users'],['products','Products','Package'],['orders','Orders','ShoppingBag'],['support','Support inbox','Headset'],['settings','Settings','Settings']]){
+          const dest=document.querySelector('.nav [data-tab="'+tab+'"]');
+          if(!dest)continue;
+          const go=tool(label,id,()=>dest.click());
+          if(tab==='support')go.classList.add('kc-current');
+          rail.append(go);
+        }
+        const nav=document.querySelector('.shell>.nav,.shell>aside .nav');
+        nav?.addEventListener('click',()=>layout.classList.remove('kc-menu-open'),{signal:state.controller.signal});
+        document.addEventListener('keydown',e=>{if(e.key==='Escape')layout.classList.remove('kc-menu-open')},{signal:state.controller.signal});
+        const account=node('div','kc-agent');
+        const agentName=user.display_name||user.name||user.username||'Admin';
+        account.append(avatar(agentName),node('strong','',agentName));
+        account.append(tool('Sign out','LogOut',()=>document.querySelector('.top .kpm-header-logout')?.click()));
+        chatPageButton.replaceChildren(icon('MessageCircle'),'Chats');
+        callPageButton.replaceChildren(icon('Phone'),'Calls');
+        pageTabs.className='kc-tabs';pageTabs.removeAttribute('style');
+        bar.append(menuButton(),node('strong','kc-wordmark','KPM Care'),node('span','kc-caption','Support inbox'),pageTabs,account);
+        inboxHost.className='kc-queue';
+        list.className='kc-items';list.removeAttribute('style');
+        filterBar.className='kc-filters';filterBar.removeAttribute('style');
+        activeFilter.textContent='Active';closedFilter.textContent='Closed';
+        inboxSearch.placeholder='Search name or ticket';
+        chatView.prepend(node('h2','','Conversations'));
+        const callSearch=node('input');callSearch.type='search';callSearch.placeholder='Search calls';callSearch.setAttribute('aria-label','Search calls');
+        const filters=node('div','kc-filters');
+        callSearch.oninput=()=>filterCalls();
+        function filterCalls(){
+          const q=callSearch.value.trim().toLowerCase();
+          for(const row of callRows.querySelectorAll('[data-kind]')){
+            row.hidden=!(row.textContent.toLowerCase().includes(q)&&(callFilter==='all'||row.dataset.kind===callFilter||callFilter==='recorded'&&row.dataset.saved==='true'));
+          }
+          for(const b of filters.children)b.setAttribute('aria-pressed',String(callFilter===b.dataset.type));
+        }
+        for(const [key,label] of [['all','All calls'],['missed','Missed'],['recorded','Recorded']]){
+          const b=node('button','',label);b.type='button';b.dataset.type=key;b.onclick=()=>{callFilter=key;filterCalls()};filters.append(b);
+        }
+        state.filterCalls=filterCalls;
+        callRows.className='kc-items';callRows.removeAttribute('style');
+        const callTitle=node('div','kc-row');callTitle.append(node('h2','','Call history'),callRefresh);
+        callRefresh.removeAttribute('style');callRefresh.setAttribute('aria-label','Refresh calls');callRefresh.title='Refresh calls';callRefresh.replaceChildren(icon('RefreshCw'));
+        callView.replaceChildren(callTitle,callSearch,filters,callRows);
+        inboxHost.append(chatView,callView);
+        const back=tool('Back to inbox','ChevronLeft',()=>pane('queue'));
+        const details=tool('Customer details','PanelRightOpen',()=>pane('details'));
+        back.classList.add('kc-back');details.classList.add('kc-details-key');
+        panel.querySelector('.kpm-topline').prepend(back);
+        panel.querySelector('.kpm-topline').append(details);
+        callButton.replaceChildren(icon('Phone'),'Call');
+        callDetail=node('div','kc-log');
+        detailPane=node('div','kc-details');
+        const detailHead=node('div','kc-row');
+        detailHead.append(detailTitle,tool('Back to conversation','X',()=>pane(layout.dataset.mode==='calls'?'log':'thread')));
+        identity=node('div','kc-identity');subject=node('div','kc-subject');
+        profileTicket=node('strong','kc-ticket');
+        assignWrap=node('label','kc-assign','Assigned to');
+        activity=node('div','kc-activity');
+        const extra=node('details','kc-extra');
+        extra.append(node('summary','','Conversation details'),detailGrid);
+        customerDetails.removeAttribute('style');detailTitle.removeAttribute('style');detailStatusWrap.removeAttribute('style');
+        detailStatus.removeAttribute('style');viewCustomerButton.removeAttribute('style');
+        viewCustomerButton.textContent='View full profile';viewCustomerButton.prepend(icon('ArrowUpRight'));
+        customerDetails.replaceChildren(identity,viewCustomerButton,profileTicket,subject,detailStatusWrap,assignWrap,extra);
+        actionBar.className='kc-actions';actionBar.removeAttribute('style');
+        detailPane.append(detailHead,customerDetails,actionBar,activity);
+        workspace.prepend(layout);
+        layout.append(rail,bar,inboxHost,panel,callDetail,detailPane);
         state.controller.signal.addEventListener('abort',()=>{
-          if(panel.parentNode===unifiedLayout)workspace.append(panel);
-          unifiedLayout.remove();
+          back.remove();details.remove();workspace.append(panel);layout.remove();
         },{once:true});
       }else{
         panel.insertBefore(pageTabs,box);
@@ -510,6 +650,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(!callRows)return;
       if(callLoadPromise)return callLoadPromise;
       callRows.textContent='Loading recent call records…';
+      if(desk)callDetail.replaceChildren();
       callLoadPromise=(async()=>{
         const conversations=inboxConversations.length?inboxConversations:(await api('conversations')).conversations;
         // Keep the call inbox responsive: inspect only the 20 most recent conversations
@@ -540,6 +681,27 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           warning.style.cssText='margin:0;color:#8a5b16;font-size:13px';
           callRows.append(warning);
         }
+        if(desk){
+          historyCalls=calls;
+          for(const c of calls){
+            const row=node('button','kc-entry');row.type='button';
+            const kind=c.status==='missed'?'missed':c.outgoing?'outgoing':'incoming';
+            row.dataset.kind=kind;row.dataset.saved=String(!!c.recording_id);
+            row.dataset.call=c.id;
+            const caption=node('span','kc-label');
+            const desc=node('small','',kind==='missed'?'Missed call':c.outgoing?'Outgoing':'Incoming');
+            desc.prepend(icon(kind==='missed'?'PhoneMissed':c.outgoing?'PhoneOutgoing':'PhoneIncoming'));
+            caption.append(node('strong','',c.customer_name||'Customer'),desc);
+            const when=node('span','kc-when',stamp(c.started_at));
+            if(c.recording_id)when.append(icon('AudioLines'));
+            row.append(avatar(c.customer_name),caption,when);
+            row.onclick=()=>showCall(c,true);
+            callRows.append(row);
+          }
+          state.filterCalls();
+          if(layout.dataset.mode==='calls')showCall(calls.find(c=>c.id===activeCallId)||calls[0],false);
+          return;
+        }
         for(const c of calls){
         const row=document.createElement('article');row.style.cssText='padding:12px;border:1px solid #e2e9df;border-radius:12px;background:#fff;color:#173e2d';
         const title=document.createElement('strong');title.textContent=(c.customer_name||'Customer')+' · '+(c.subject||'Support conversation');
@@ -547,7 +709,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const date=c.started_at?new Date(String(c.started_at).replace(' ','T')+'Z').toLocaleString():'Time unavailable';
         detail.textContent=(c.outgoing?'Outgoing':'Incoming')+' · '+String(c.status||'unknown').toUpperCase()+' · '+date;
         const openChat=document.createElement('button');openChat.type='button';openChat.textContent='View conversation';openChat.style.cssText='padding:7px 11px;border:0;border-radius:8px;background:#174b32;color:white;cursor:pointer';
-        openChat.addEventListener('click',()=>{switchInboxPage('chats');selectThread(c.conversation_id,true);refresh().catch(report)});
+        openChat.addEventListener('click',()=>{revealChat(c.conversation_id)});
         row.append(title,detail,openChat);
         recordingControls(row,c.conversation_id,c.recording_id);
         callRows.append(row);
@@ -555,11 +717,87 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       })();
       try{await callLoadPromise}finally{callLoadPromise=null}
     }
+    function showCall(c,open){
+      if(!current()||!c||list.disabled)return;
+      activeCallId=c.id;
+      const cid=c.conversation_id;
+      for(const row of callRows.querySelectorAll('[data-call]'))row.setAttribute('aria-current',String(row.dataset.call===c.id));
+      if(state.cid!==cid){
+        selectThread(cid);
+        const item=inboxConversations.find(v=>v.id===cid);
+        state.assigned=item?.assigned_to===user.id;
+        refresh().catch(report);
+      }
+      if(open)pane('log');
+      const head=node('div','kc-row kc-log-head');
+      const profile=node('strong','',c.customer_name||'Customer');
+      const back=tool('Back to calls','ChevronLeft',()=>pane('queue'));back.classList.add('kc-back');
+      const more=tool('Customer details','PanelRightOpen',()=>pane('details'));more.classList.add('kc-details-key');
+      head.append(back,avatar(c.customer_name),profile,tool('Chat','MessageCircle',()=>revealChat(cid),true),more);
+      const caption=node('div','kc-row');
+      const callback=tool('Call back','Phone',()=>{
+        if(state.cid!==cid||state.dialing)return;
+        if(!state.assigned){pane('details');assignmentSelect.focus();return}
+        dial().catch(report);
+      },true);
+      callback.classList.add('kc-callback');
+      if(!state.assigned)callback.replaceChildren(icon('UserRoundCheck'),'Assign agent');
+      callback.setAttribute('aria-label',state.assigned?'Call back':'Assign agent');
+      caption.append(node('h2','','Call history'),callback);
+      const body=node('div','kc-log-body');
+      body.append(caption);
+      for(const item of [c,...historyCalls.filter(other=>other.conversation_id===cid&&other.id!==c.id)]){
+        const row=node('article','kc-record');
+        const missed=item.status==='missed';
+        const title=node('strong','',missed?'Missed call':item.outgoing?'Outgoing call':'Incoming call');
+        title.prepend(icon(missed?'PhoneMissed':item.outgoing?'PhoneOutgoing':'PhoneIncoming'));
+        const date=node('small','',stamp(item.started_at,true)+' · '+(item.status||''));
+        row.append(title,date);
+        if(item.ended_at){
+          const elapsed=Math.floor((Date.parse(item.ended_at)-Date.parse(item.started_at))/1000);
+          if(elapsed>=0)row.append(node('small','','Elapsed incl. ringing · '+Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0')));
+        }
+        recordingControls(row,cid,item.recording_id);
+        body.append(row);
+      }
+      callDetail.replaceChildren(head,body);
+    }
+    function showDetails(selected){
+      const name=selected?.customer_name||'KPM Care';
+      brand.textContent=name;mark.textContent=initials(name);
+      panel.querySelector('.kpm-brandline small').textContent=selected?.subject||'Support inbox';
+      identity.replaceChildren(avatar(name),node('strong','',name));
+      profileTicket.textContent=selected?.ticket_id?'Ticket #'+selected.ticket_id.slice(0,12):'No ticket yet';
+      subject.textContent=selected?.subject||'';
+      if(state.createTicket)state.createTicket.hidden=!selected||!!selected.ticket_id;
+      if(state.claim)state.claim.hidden=!selected||selected.assigned_to===user.id;
+      const key=selected?[selected.id,selected.last_message_at,selected.updated_at,selected.assigned_to,selected.ticket_status].join('|'):'';
+      if(key===activityKey)return;
+      activityKey=key;
+      const run=++runActivity;
+      activity.replaceChildren();
+      if(!selected)return;
+      const title=node('h3','','Recent activity');activity.append(title);
+      api(thread()+'activity').then(({rows=[]})=>{
+        if(!current()||run!==runActivity)return;
+        for(const a of rows.slice(0,4)){
+          const line=node('div','kc-event');
+          line.append(icon(a.kind?.startsWith('call')?'Phone':a.attachment?'FileText':'History'),
+            node('strong','',a.attachment||String(a.kind||'Update').replace(/[._]/g,' ')),
+            node('small','',[a.actor,stamp(a.time,true)].filter(Boolean).join(' · ')));
+          activity.append(line);
+        }
+        if(!rows.length)activity.append('No activity yet.');
+      }).catch(()=>{if(current()&&run===runActivity)activity.append('Activity unavailable.')});
+    }
     function selectThread(next,carry=false){
       if(next===state.cid)return;
       if(!preview?.historyRow)closePreview();
       drafts.set(state.cid,input.value);
       state.cid=next;
+      state.assigned=false;
+      state.read=null;
+      messages.replaceChildren();
       if(!carry)input.value=drafts.get(next)||'';
     }
     const thread=()=> 'conversations/'+state.cid+'/';
@@ -614,7 +852,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       },1500);
     }
     let call=null, busy=false;
-    const ticket=document.createElement('div');
+    const ticket=node('div','kc-ticket-line');
     ticket.style.cssText='font-size:12px;color:#23543c;padding:4px';
     box.prepend(ticket);
     async function loadSavedRecording(cid,id){
@@ -697,7 +935,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const content=document.createElement('div'),tools=document.createElement('nav'),footer=document.createElement('footer');
         const hint=document.createElement('span'),copy=makeButton('Download',()=>{});
         const message=text=>{const p=document.createElement('p');p.textContent=text;p.setAttribute('role','status');content.replaceChildren(p)};
-        dialog.className='kpm-file-preview';dialog.setAttribute('aria-label','Attachment preview');
+        dialog.className='kpm-file-preview';dialog.dataset.care=panel.dataset.care;dialog.setAttribute('aria-label','Attachment preview');
         title.textContent=name;
         header.append(title,makeButton('Close',closePreview));
         content.className='kpm-file-body';content.tabIndex=0;
@@ -857,12 +1095,12 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
 
     const history=document.createElement('dialog');
-    history.className='care-history';
+    history.className='care-history';history.dataset.care=panel.dataset.care;
     document.body.append(history);
     const rows=document.createElement('div');
     const closeHistory=button('Close',()=>history.close());
     history.append(closeHistory,rows);
-    button('Call history',async()=>{
+    const historyButton=button('Call history',async()=>{
       rows.textContent='Select a conversation to view its calls.';
       history.showModal();
       if(!state.cid)return;
@@ -880,13 +1118,21 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         }
       }catch(e){rows.textContent='Could not load calls. Please retry.'}
     });
+    if(!staff)callView.prepend(historyButton);
     const card=document.createElement('section');
-    card.className='care-call';
+    card.className='care-call';card.dataset.care=panel.dataset.care;
     card.hidden=true;
     card.setAttribute('aria-label','KPM voice call');
     card.innerHTML='<small>KPM CARE</small><div class="care-avatar">KPM</div><h2 aria-live="polite"></h2><div class="care-clock"></div><p role="status"></p><div class="care-output" role="status"></div><div class="care-notice" role="status" aria-live="polite"></div><div class="care-actions"></div>';
     document.body.append(card);
     const actions=card.lastChild,info=card.querySelector('p'),heading=card.querySelector('h2');
+    const visual=node('div','kc-signal');
+    visual.setAttribute('aria-hidden','true');
+    for(let j=0;j<31;j++){
+      const bar=node('i');bar.style.setProperty('--bar',String(5+Math.round(36*Math.abs(Math.sin(j*.58)*Math.sin(j*.11)))));
+      bar.style.animationDelay=(-j*.13)+'s';visual.append(bar);
+    }
+    card.querySelector('.care-clock').after(visual);
     const mute=button('Mute',()=>{
       const track=call?.stream?.getAudioTracks()[0];
       if(track&&!call.onHold){call.muted=!call.muted;track.enabled=!call.muted;mute.textContent=track.enabled?'Mute':'Unmute'}
@@ -948,6 +1194,31 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           if('speechSynthesis' in window)window.speechSynthesis.cancel();
         }
       }
+    }
+    // Meter only the remote WebRTC stream. No additional capture or playback.
+    function meter(c,stream){
+      if(!ctx||!stream||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      try{
+        c.stopMeter?.();
+        const source=ctx.createMediaStreamSource(stream),analyser=ctx.createAnalyser();
+        analyser.fftSize=512;
+        const bins=new Uint8Array(analyser.frequencyBinCount);
+        source.connect(analyser);
+        visual.classList.add('kc-meter');
+        const timer=setInterval(()=>{
+          if(c!==call||document.hidden||c.onHold)return;
+          analyser.getByteFrequencyData(bins);
+          for(let j=0;j<visual.children.length;j++){
+            const level=bins[1+Math.abs(15-j)*2];
+            visual.children[j].style.height=(4+level/6)+'px';
+          }
+        },90);
+        c.stopMeter=()=>{
+          clearInterval(timer);source.disconnect();analyser.disconnect();
+          visual.classList.remove('kc-meter');
+          for(const bar of visual.children)bar.style.removeProperty('height');
+        };
+      }catch{/* Calls can still connect without Web Audio visualisation. */}
     }
     function notifyTone(c){
       if(c.notifiedTone||ctx?.state!=='running')return;
@@ -1158,10 +1429,18 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const ringing=!live&&!c.answered&&!c.since;
       if(history.open)history.close();
       card.dataset.direction=incoming?'incoming':'outgoing';
-      card.querySelector('small').textContent=incoming?'↙  INCOMING CALL':'↗  OUTGOING CALL';
+      card.querySelector('small').textContent=incoming?'INCOMING CALL':'OUTGOING CALL';
       card.classList.toggle('ringing',ringing);
-      heading.textContent=staff?(state.callerName||'KPM customer'):'KPM Care';
-      if(live)card.querySelector('small').textContent='CONNECTED';
+      const caller=inboxConversations.find(v=>v.id===c.conversation_id)?.customer_name||'KPM customer';
+      heading.textContent=staff?caller:'KPM Care';
+      const badge=card.querySelector('.care-avatar');
+      if(staff)badge.textContent=initials(caller);
+      else if(!badge.querySelector('svg'))badge.replaceChildren(icon('Headset'));
+      card.classList.toggle('kc-held',!!c.onHold);
+      card.classList.toggle('kc-connected',live);
+      hold.setAttribute('aria-pressed',String(!!c.onHold));
+      mute.setAttribute('aria-pressed',String(!!c.muted));
+      if(live)card.querySelector('small').textContent=c.onHold?'ON HOLD':'CONNECTED';
       else if(!ringing)card.querySelector('small').textContent='CONNECTING…';
       const secs=Math.floor((Date.now()-c.since)/1000);
       card.querySelector('.care-clock').textContent=c.since?Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0'):'';
@@ -1178,6 +1457,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       stop.disabled=!!c.pendingAction;
       hold.hidden=!staff||!live;
       hold.textContent=c.onHold?'Resume':'Hold';
+      hold.dataset.icon=c.onHold?'Play':'Pause';
+      mute.dataset.icon=c.muted?'Mic':'MicOff';
       hold.disabled=!!c.holdPending;
       card.classList.toggle('recording',running||pending);
       info.textContent=c.onHold?(running?'On hold · Recording active':'Support agent is on hold'):
@@ -1226,21 +1507,27 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         if(workspace&&!document.getElementById('tab-support').classList.contains('active'))document.querySelector('[data-tab="support"]')?.click();
         show(true);
         note.textContent=staff?'Select a conversation and choose Assign to me first.':'Send a message first. You can call once an agent accepts your request.';
-        input.focus();
+        if(desk&&state.cid){pane('details');assignmentSelect.focus()}
+        else input.focus();
         return;
       }
       const cid=state.cid;
+      if(state.dialing)return;
       state.dialing=true;
       list.disabled=true;
       let result;
       try{result=await api('calls','POST',{conversationId:cid,type:'voice'})}
       finally{state.dialing=false;list.disabled=false}
+      if(!current())return;
       call={id:result.id,caller_id:user.id,conversation_id:cid};
       controls();await connect(true);
     }
     const accept=button('Answer',()=>{sound().catch(()=>{});return connect(false)});
     const hangup=button('End call',()=>finish(accept.hidden?'ended':'declined'));
-    actions.append(accept,mute,speaker,record,stop,hold,hangup);
+    actions.append(accept,mute,speaker,hold,record,stop,hangup);
+    for(const [btn,id] of [[accept,'Phone'],[mute,'MicOff'],[speaker,'Volume2'],[hold,'Pause'],[record,'CircleDot'],[stop,'Square'],[hangup,'PhoneOff']]){
+      btn.dataset.icon=id;
+    }
     function controls(){
 
       // Keep the call launcher visible; while a call is active its handler safely ignores extra taps.
@@ -1253,6 +1540,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     function cleanup(){
       const old=call;
+      old?.stopMeter?.();
       silence(old);
       if(old){clearTimeout(old.holdTimer);old.holdTimer=null}
       if('speechSynthesis' in window)window.speechSynthesis.cancel();
@@ -1299,7 +1587,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         call.stream=stream;
         stream.getTracks().forEach(t=>pc.addTrack(t,stream));
         const path=endpoint();
-        pc.ontrack=e=>{if(call===currentCall){audio.srcObject=e.streams[0];if(currentCall.onHold)applyHold(currentCall,true);audio.play().catch(()=>{currentCall.blocked=true})}};
+        pc.ontrack=e=>{if(call===currentCall){audio.srcObject=e.streams[0];meter(currentCall,audio.srcObject);if(currentCall.onHold)applyHold(currentCall,true);audio.play().catch(()=>{currentCall.blocked=true})}};
         pc.onicecandidate=e=>{if(e.candidate&&call===currentCall)api(path+'signal','POST',{type:'ice',data:e.candidate.toJSON()}).catch(report)};
         pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&call===currentCall){if(relayCheck)diagnostics.textContent='TURN connection failed';finish('failed').catch(report)}};
         if(outgoing){
@@ -1320,8 +1608,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         if(!call){
           const result=await api('incoming');
           if(!call && !state.dialing && result.call?.callee_id===user.id && result.call.status==='ringing'){
-            call=result.call;state.callerName=null;
+            call=result.call;
             selectThread(call.conversation_id);
+            if(desk){switchInboxPage('chats');pane('thread')}
             if(workspace&&!document.getElementById('tab-support').classList.contains('active'))document.querySelector('[data-tab="support"]')?.click();
             show(true);
             controls();
@@ -1387,24 +1676,42 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(request!==state.request)return;
       inboxConversations=conversations;
       // Call lifecycle is governed by the call signalling endpoint, not inbox filtering.
-      const visibleConversations=staff?conversations.filter(c=>inboxFilter==='closed'?['closed','resolved'].includes(conversationStatus(c)):!['closed','resolved'].includes(conversationStatus(c))):conversations;
+      const viewingCalls=desk&&layout.dataset.mode==='calls';
+      const visibleConversations=staff?conversations.filter(c=>{
+        const closed=['closed','resolved'].includes(conversationStatus(c));
+        if(inboxFilter==='unread')return !!c.unread;
+        return inboxFilter==='closed'?closed:!closed;
+      }):conversations;
+      // Preserve the open thread after marking an unread message read.
+      const keepCurrent=(viewingCalls||inboxFilter==='unread'||!!call)&&conversations.some(c=>c.id===state.cid);
+      if(!keepCurrent&&!visibleConversations.some(c=>c.id===state.cid)){
+        const next=desk&&inboxFilter==='unread'?null:visibleConversations[0]?.id||null;
+        if(!(staff&&input.value&&!state.cid))selectThread(next,!state.cid);
+        if(desk&&narrow.matches&&!viewingCalls)pane('queue');
+      }
       list.replaceChildren(...visibleConversations.map(c=>{
         const item=document.createElement('button');item.type='button';item.dataset.conversationId=c.id;
+        if(desk){
+          item.className='kc-entry';
+          item.dataset.ticket=c.ticket_id||'';
+          item.setAttribute('aria-current',String(c.id===state.cid));
+          const caption=node('span','kc-label'),when=node('span','kc-when',stamp(c.last_message_at||c.created_at));
+          caption.append(node('strong','',c.customer_name||'Customer'),node('small','',c.subject||'Support request'));
+          if(c.unread){const count=node('b','',c.unread);count.setAttribute('aria-label',c.unread+' unread');when.append(count)}
+          item.append(avatar(c.customer_name),caption,when);
+          return item;
+        }
         item.style.cssText='display:block;width:100%;text-align:left;padding:12px;border:1px solid '+(c.id===state.cid?'#b99a55':'#e2e9df')+';border-radius:12px;background:'+(c.id===state.cid?'#f7f2e5':'#fff')+';color:#173e2d;cursor:pointer';
         const name=document.createElement('strong');name.textContent=(staff?c.customer_name+' · ':'')+(c.subject||'Support request');
         const meta=document.createElement('small');meta.style.cssText='display:block;margin-top:5px;color:#718075';meta.textContent=conversationStatus(c).replace('_',' ').toUpperCase()+' · '+ (c.last_message_at||c.created_at||'')+(c.unread?' · '+c.unread+' unread':'');
         item.append(name,meta);return item;
       }));
-      if(!visibleConversations.some(c=>c.id===state.cid)){
-        if(staff&&input.value&&!state.cid&&visibleConversations.length){
-          list.prepend(new Option('Select a conversation',''));
-        }else selectThread(visibleConversations[0]?.id||null,!state.cid);
-      }
+      if(desk&&!visibleConversations.length)list.append(node('p','kc-empty',inboxFilter==='unread'?'No unread messages.':'No conversations here yet.'));
       list.value=state.cid||'';
-      const selected=visibleConversations.find(c=>c.id===state.cid);
+      const selected=conversations.find(c=>c.id===state.cid);
       if(assignmentSelect){
-        assignmentSelect.replaceChildren(new Option('Assign agent',''),...(agents||[]).map(a=>new Option(a.display_name,a.id)));
-        assignmentSelect.value=selected?.assigned_to||'';
+        if(document.activeElement!==assignmentSelect)assignmentSelect.replaceChildren(new Option('Assign agent',''),...(agents||[]).map(a=>new Option(a.display_name,a.id)));
+        if(document.activeElement!==assignmentSelect)assignmentSelect.value=selected?.assigned_to||'';
         assignmentSelect.disabled=!selected||!(agents||[]).length;
       }
       if(staff){
@@ -1418,7 +1725,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           ['Subject',selected?.subject||'Not available'],
           ['Created',selected?.created_at||'Not available'],
           ['Last message',selected?.last_message_at||'Not available'],
-          ['Assigned agent',selected?.assigned_to||'Not assigned'],
+          ['Assigned agent',agents?.find(a=>a.id===selected?.assigned_to)?.display_name||selected?.assigned_to||'Not assigned'],
           ['Ticket',selected?.ticket_id?selected.ticket_id.slice(0,12):'Not created']
         ];
         for(const [label,value] of fields){
@@ -1431,12 +1738,22 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         detailStatus.value=selected?(conversationStatus(selected)==='closed'?'resolved':conversationStatus(selected)):'open';
         viewCustomerButton.hidden=!selected?.created_by;
       }
-      state.callerName=selected?.customer_name;
-      ticket.textContent=selected?.ticket_id?'Ticket '+selected.ticket_id.slice(0,8)+' · '+selected.ticket_status:'';
+      if(desk)showDetails(selected);
+      ticket.textContent=selected?.ticket_id?'Ticket #'+selected.ticket_id.slice(0,8)+' · '+conversationStatus(selected).replaceAll('_',' '):'';
       state.assigned=!!selected?.assigned_to&&(!staff||selected.assigned_to===user.id);
       controls();
       status.textContent=call?(call.pc?.connectionState==='connected'?'Voice connected':call.caller_id===user.id?'Calling…':'Incoming call'):state.assigned?'Agent assigned':staff?'Support inbox':'KPM Care';
       input.placeholder=staff&&!state.cid?'Draft a reply…':'Write your message…';
+      updateChatActions();
+      if(viewingCalls){
+        const callback=callDetail.querySelector('.kc-callback');
+        const action=state.assigned?'Call back':'Assign agent';
+        if(callback&&callback.textContent!==action){
+          callback.replaceChildren(icon(state.assigned?'Phone':'UserRoundCheck'),action);
+          callback.setAttribute('aria-label',action);
+        }
+        return;
+      }
       if(!state.cid){
         messages.replaceChildren();
         note.textContent=staff?(conversations.length?'Select a conversation before sending.':'No requests yet. You can draft a reply.'):'Send a message to start a conversation.';
@@ -1448,9 +1765,21 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       const distance=messages.scrollHeight-messages.scrollTop-messages.clientHeight;
       const before=messages.scrollTop;
       messages.replaceChildren();
+      let day='';
       for(const m of data.messages){
         const who=m.message_type!=='system'&&m.sender_id===user.id?'user':'bot';
 
+        const date=m.created_at?new Date(m.created_at.replace(' ','T')+'Z'):null;
+        if(date&&Number.isFinite(+date)&&day!==date.toDateString()){
+          day=date.toDateString();
+          messages.append(node('div','kc-day',day===new Date().toDateString()?'Today':date.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})));
+        }
+        if(m.message_type!=='system'){
+          const author=who==='user'?'You':staff?selected.customer_name||'Customer':'KPM Care';
+          const by=node('div','kc-by kc-'+who);
+          by.append(node('strong','',author),node('time','',stamp(m.created_at)));
+          messages.append(by);
+        }
         if(m.message_type!=='attachment'){
           say(m.body,who);
           continue;
@@ -1460,7 +1789,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         bubble.className='kpm-bubble '+(who==='user'?'kpm-user':'kpm-bot');
 
         const name=document.createElement('strong');
-        name.textContent='📎 '+(m.attachment_name||'Attachment');
+        bubble.classList.add('kc-file');
+        name.append(icon('FileText'),m.attachment_name||'Attachment');
         name.style.cssText='display:block;overflow-wrap:anywhere';
 
         const size=document.createElement('small');
@@ -1471,11 +1801,11 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         attachmentActions(bubble,path,m.id,m.attachment_name||'attachment');
         messages.append(bubble);
       }
-      if(state.lastThread===state.cid&&distance>40)messages.scrollTop=before;
+      messages.scrollTop=state.lastThread===state.cid&&distance>40?before:messages.scrollHeight;
       state.lastThread=state.cid;
       note.textContent=state.assigned?'Messages saved · Voice available':staff?'Assign this request to take a call.':'Waiting for an agent to accept.';
       const seq=data.messages.at(-1)?.seq;
-      if(seq && panel.classList.contains('open') && !document.hidden && state.read!==seq){
+      if(seq && panel.classList.contains('open') && messages.getClientRects().length && !document.hidden && state.read!==seq){
         await api(path+'read','POST',{seq});
         state.read=seq;
       }
@@ -1483,13 +1813,16 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     }
     let assignmentSelect=null;
     list.onchange=null;
-    if(!staff)button('New request',async()=>{
-      if(call||state.dialing)return;
-      selectThread((await api('conversations','POST',{})).id,true);
-      input.focus();
-      await refresh();
-    });
-    else {
+    if(!staff){
+      const newRequest=button('New request',async()=>{
+        if(call||state.dialing)return;
+        selectThread((await api('conversations','POST',{})).id,true);
+        switchInboxPage('chats');
+        input.focus();
+        await refresh();
+      });
+      chatView.prepend(newRequest);
+    }else {
       const agentSelect=assignmentSelect=document.createElement('select');
       agentSelect.setAttribute('aria-label','Assign support agent');
       agentSelect.style.cssText='padding:10px;border:1px solid #ccd8cc;border-radius:8px;max-width:100%';
@@ -1497,7 +1830,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
 
       agentSelect.hidden=false;
       agentSelect.disabled=true;
-      actionBar?.append(agentSelect);
+      (assignWrap||actionBar)?.append(agentSelect);
       agentSelect.onchange=async()=>{
         if(!state.cid||!agentSelect.value)return;
         const target=agentSelect.value;
@@ -1508,11 +1841,17 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         }catch(e){report(e)}
         finally{agentSelect.disabled=!state.cid}
       };
-      button('Assign to me',async()=>{if(state.cid){await api(thread()+'assign','PATCH',{});await refresh()}});
+      state.claim=button('Assign to me',async()=>{if(state.cid){await api(thread()+'assign','PATCH',{});await refresh()}});
       closeChatButton=button('Close chat',async()=>{if(state.cid){await api(thread()+'close','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
       reopenChatButton=button('Reopen chat',async()=>{if(state.cid){await api(thread()+'reopen','PATCH',{});state.cid=null;state.lastThread=null;await refresh()}});
-      button('Create ticket',async()=>{if(state.cid)note.textContent='Ticket '+(await api(thread()+'ticket','POST',{})).ticket.id});
+      state.createTicket=button('Create ticket',async()=>{if(state.cid){await api(thread()+'ticket','POST',{});await refresh()}});
       if(user.superAdmin===true){
+        if(desk){
+          const config=node('details','kc-extra');
+          config.append(node('summary','','Support settings'));
+          detailPane.append(config);
+          actionBar=config;
+        }
         button('Check Drive access',async()=>{
           const check=await api('drive-status');
           const labels={
@@ -1704,6 +2043,13 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       status.textContent='Support initialization failed';
       note.textContent=String(e?.message||'Unable to initialise the support inbox. Please reload and try again.');
       if(connectionLabel)connectionLabel.textContent=note.textContent;
+      if(layout&&!panel.getClientRects().length){
+        const warning=node('div','kc-warning',note.textContent);
+        warning.setAttribute('role','alert');
+        layout.querySelector('.kc-warning')?.remove();
+        layout.append(warning);
+        setTimeout(()=>warning.remove(),7000);
+      }
     }
   }
 

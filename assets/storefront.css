@@ -1325,8 +1325,6 @@ select {
 
 .directory {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 26px clamp(14px, 1.4vw, 24px);
 }
 .directory button {
   min-width: 0;
@@ -1493,9 +1491,6 @@ select {
   color: var(--muted);
 }
 @media (max-width: 1200px) {
-  .directory {
-    gap: 20px 12px;
-  }
   .service > * {
     gap: 8px;
   }
@@ -1515,12 +1510,6 @@ select {
   }
   .subnav button:nth-child(5) {
     display: none;
-  }
-  .directory {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .directory:not(.allcats) button {
-    font-size: 13px;
   }
   .foot {
     grid-template-columns: repeat(4, 1fr);
@@ -1545,14 +1534,6 @@ select {
 @media (max-width: 740px) {
   .subnav {
     display: none;
-  }
-  .directory {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px 12px;
-  }
-  .directory:not(.allcats) button {
-    font-size: clamp(12px, 2.65vw, 15px);
-    gap: 8px;
   }
   .naturals {
     border-radius: 14px;
@@ -1646,9 +1627,6 @@ select {
   .foot a,
   .foot button {
     font-size: 12px;
-  }
-  .directory:not(.allcats) button {
-    font-size: 11px;
   }
   .allcats button {
     font-size: 10.5px;

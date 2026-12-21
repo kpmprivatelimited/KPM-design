@@ -19,11 +19,12 @@ const DB={
 };
 const origin="https://portal.example";
 const env={DB,ALLOWED_ORIGINS:origin,KPM_AUTH_API_ORIGIN:"https://auth.example"};
+let chatAccess;
 const users={a:"customer",b:"partner",c:"admin",d:"admin",e:"customer",f:"super_admin"};
 globalThis.fetch=async(url,{headers})=>{
   assert.equal(url,"https://auth.example/api/auth/account/me");
   const id=headers.authorization.at(-1);
-  return Response.json({user:{id,role:users[id],superAdmin:id==="d"}});
+  return Response.json({user:{id,role:users[id],access:id==="c"&&chatAccess?{chat:chatAccess}:undefined,superAdmin:id==="d"}});
 };
 async function call(user,path,method="GET",body,status=200){
   const req=new Request("https://support.example/api/support/"+path,{method,headers:{origin,authorization:"Bearer "+user.repeat(64),"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -47,6 +48,15 @@ await call("c",list,"GET",undefined,403);
 await call("c","access","PATCH",{userId:"c",enabled:true},403);
 await call("d","access","PATCH",{userId:"c",enabled:true});
 assert.equal((await call("c",list)).conversations.length,2);
+chatAccess="none";
+await call("c",list,"GET",undefined,403);
+chatAccess="view";
+assert.equal((await call("c",list)).conversations.length,2);
+await call("c",list,"POST",{},403);
+await call("c","calls","POST",{},403);
+chatAccess="full";
+assert.equal((await call("c",list)).conversations.length,2);
+chatAccess=undefined;
 // The explicit super_admin role must receive the same full inbox access as
 // the legacy admin + superAdmin flag representation.
 assert.equal((await call("f",list)).conversations.length,2);

@@ -9,3 +9,9 @@ CREATE TABLE IF NOT EXISTS account_factor_requests (
  session_hash TEXT NOT NULL, action TEXT NOT NULL, cipher TEXT, mac TEXT NOT NULL,
  expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0
 );
+
+-- A missing row preserves permissions for previously provisioned admins.
+CREATE TABLE IF NOT EXISTS admin_module_access (
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ rights TEXT NOT NULL CHECK(json_valid(rights))
+);

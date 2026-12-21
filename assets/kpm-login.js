@@ -1412,6 +1412,14 @@ window.addEventListener('kpm-signed-out',()=>{clearInterval(heartbeatTimer);hear
 document.addEventListener('visibilitychange',loginHeartbeat);
 window.addEventListener('online',loginHeartbeat);
 function enter(){
+  const access=session.user.access;
+  if(role==='admin'&&access){
+    const path=location.pathname.split('/admin/')[1]?.replace(/index[.]html$/,'');
+    if(path==='products/add/'&&access.products!=='full'){location.replace('../../#products');return}
+    if(path==='invoices/'&&access.orders==='none'||path==='integrations/'&&access.settings==='none'){
+      location.replace('../');return;
+    }
+  }
   clearInterval(heartbeatTimer);heartbeatTimer=setInterval(loginHeartbeat,25000);loginHeartbeat();
   clearInterval(otpTimer);unlock();controls?.remove();controls=document.createElement("button");controls.type="button";controls.className="kpm-header-logout";controls.textContent="Logout";controls.onclick=logout;
   const header=document.querySelector("header.top .top-right")||document.querySelector("header.top > div");

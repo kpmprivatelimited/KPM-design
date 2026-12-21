@@ -94,7 +94,7 @@ function render(items,counts){
   const tracking=o.shipments.map(s=>[s.tracking,label(s.status)].filter(Boolean).join(" · ")).join(", ")||"—";
   return {...o,stage,tracking};
  }).sort((a,b)=>b.day.localeCompare(a.day)||b.id.localeCompare(a.id));
- for(const key of ["categories","drafts","live"])text("monitor-"+key,counts[key]);
+ for(const key of ["categories","drafts","live"])text("monitor-"+key,counts?.[key]??'—');
  const numbers=new Map(stages.map(s=>[s,0])),cases=[],paid=[];
  let pending=0;
  for(const o of data){

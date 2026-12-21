@@ -26,7 +26,7 @@
  #tab-login-monitor .lm-table tbody td[data-label="Actions"] {display:flex;flex-wrap:wrap;align-items:center}
  #tab-login-monitor .lm-table tbody td:last-child {border-bottom:0}
 }
-</style><link rel="stylesheet" href="../assets/portals.css?v=1"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/admin.css?v=49"><link rel="stylesheet" href="../assets/order-progress.css?v=55"></head><body class="ka-admin">
+</style><link rel="stylesheet" href="../assets/portals.css?v=56"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/admin.css?v=49"><link rel="stylesheet" href="../assets/order-progress.css?v=55"><link rel="stylesheet" href="../assets/admin-access.css?v=56"></head><body class="ka-admin">
 <header class="top">
 <button type="button" class="ka-menu" aria-label="All sections" aria-haspopup="dialog"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Menu"/></svg></button>
 <span class="ka-crumb"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#PanelsTopLeft"/></svg> Administration <svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ChevronRight"/></svg></span><strong id="ka-current">Dashboard</strong>
@@ -67,13 +67,14 @@
 </nav>
 <div class="ka-account"><span id="ka-initials"></span><div><b id="ka-name"></b><span id="active-admin-role">Admin</span></div><button type="button" class="ka-signout" aria-label="Sign out" title="Sign out"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#LogOut"/></svg></button></div>
 </aside><main>
+<section id="tab-restricted" class="tab"><div class="notice">No portal modules assigned. Ask the Super Admin for access.</div></section>
 <section id="tab-login-monitor" class="tab">
 <div class="pagehead"><div><div class="eyebrow">ACCOUNT SECURITY</div><h1>Login Monitor</h1><p>Monitor account sessions and authentication events.</p></div><div><span id="lm-state" class="pill" role="status">Waiting for access</span> <button id="lm-refresh" class="btn light">Refresh</button></div></div>
 <div class="stats" id="lm-counts" style="display:none"><div class="stat">Total active accounts<strong id="lm-total">—</strong></div><div class="stat">Online<strong id="lm-online">—</strong></div><div class="stat">Offline<strong id="lm-offline">—</strong></div><div class="stat" id="lm-failure-card" style="display:none">Failed / denied (24h)<strong id="lm-failed">—</strong></div></div>
 <div class="panel" style="margin-bottom:14px"><div class="toolbar" style="flex-wrap:wrap;gap:10px">
 <label>View <select id="lm-section"></select></label><label>Role <select id="lm-role"><option value="">All roles</option><option value="admin">Super Admin & Admin</option><option value="customer">Customer</option><option value="partner">Business Partner</option></select></label>
 <label>From <input type="date" id="lm-from"></label><label>To <input type="date" id="lm-to"></label><label>Search <input id="lm-search" type="search" placeholder="Filter displayed rows"></label><button class="btn light" id="lm-export" style="display:none">Export displayed CSV</button><button class="btn light" id="lm-blocks" style="display:none">Blocked IPs</button></div>
-<p id="lm-note" style="padding:0 14px;color:var(--muted)">Online means a validated session sent a heartbeat in the last 60 seconds. Locations are approximate IP-based information. IPv4 and IPv6 are shown separately; a connection using only IPv6 has no captured IPv4 address. Device models are shown when reported. Previously entered hostnames are historical, unverified device names.</p><div style="overflow:auto"><table class="lm-table"><thead id="lm-head"></thead><tbody id="lm-body"></tbody></table></div>
+<p id="lm-note" style="padding:0 14px;color:var(--muted)">Online means a validated session sent a heartbeat in the last 60 seconds. Locations are approximate IP-based information. Times are shown in IST. Each session shows its available IP address. Device models are shown when reported. Historical hostnames are unverified.</p><div style="overflow:auto"><table class="lm-table"><thead id="lm-head"></thead><tbody id="lm-body"></tbody></table></div>
 <div class="toolbar"><button class="btn light" id="lm-prev" disabled>Previous</button><span id="lm-page">Page 1</span><button class="btn light" id="lm-next" disabled>Next</button></div></div>
 </section>
 <section id="tab-dashboard" class="tab active">
@@ -156,7 +157,7 @@
 </div></section>
 <section class="panel"><h2>Order summary</h2><div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="stat"><small>Total orders</small><strong id="customer-admin-orders">—</strong></div><div class="stat"><small>Cancelled orders</small><strong id="customer-admin-cancelled">—</strong></div></div><p style="font-size:11px;color:var(--muted)">Open customer history below to see available records.</p></section>
 </div><div class="panel"><h2>Customer history</h2><div class="live" id="customer-orders"></div><div class="live" id="customer-care-history"></div></div></div>
-<dialog id="customer-delete-confirm" style="width:min(410px,90vw);max-height:90vh;overflow:auto;border:0;border-radius:16px;padding:24px;color:var(--g)"><form id="customer-delete-form">
+<dialog id="customer-delete-confirm" style="width:min(540px,94vw);max-height:90vh;overflow:auto;border:0;border-radius:16px;padding:24px;color:var(--g)"><form id="customer-delete-form">
 <h2>Delete Customer</h2><p id="customer-delete-target" style="overflow-wrap:anywhere"></p><p>Login access and active sessions will be revoked. Existing orders, invoices and payment records will be retained. The deleted identity will remain reserved.</p>
 <div class="field"><label for="customer-delete-password">Your current Super Admin password</label><input type="password" id="customer-delete-password" required autocomplete="current-password"></div>
 <p id="customer-delete-error" role="alert"></p><button class="btn danger" id="customer-delete-submit" type="submit">Delete Customer</button> <button type="button" class="btn light" id="customer-delete-cancel">Cancel</button>
@@ -177,7 +178,7 @@
 </section>
 <section id="tab-orders" class="tab"><div class="pagehead"><h1>Orders</h1><a class="btn" href="invoices/">Create invoice</a></div><div class="panel"><div class="live" data-live="orders" aria-live="polite"></div></div></section>
 <section id="tab-delivery" class="tab"><div class="pagehead"><h1>Delivery and tracking</h1></div><div class="panel"><div class="live" data-live="delivery" aria-live="polite"></div></div></section>
-<section id="tab-payments" class="tab"><div class="pagehead"><h1>Manual UPI and settlements</h1></div><div class="panel"><div class="live" data-live="payments" aria-live="polite"></div></div></section>
+<section id="tab-payments" class="tab"><div class="pagehead"><h1>Payments and settlements</h1></div><div class="panel"><div class="live" data-live="payments" aria-live="polite"></div></div></section>
 <section id="tab-campaigns" class="tab"><div class="pagehead"><h1>Storefront offers and banners</h1></div><div class="panel"><div class="live" data-live="campaigns" aria-live="polite"></div></div></section>
 <span id="whatsapp" hidden></span><section id="tab-whatsapp" class="tab">
 <div class="pagehead"><div><div class="eyebrow">CUSTOMER COMMUNICATION</div><h1>WhatsApp Business</h1><p>Configure your business account, monitor connection health and manage customer messages.</p></div><span class="preview">META API · NOT CONNECTED</span></div>
@@ -266,7 +267,13 @@
 </div>
 <div class="notice" style="margin:0" id="admin-guidance">Only the KPM Super Admin can create, edit or delete administrators. Set the new administrator’s password directly. Email OTP is required at every admin login.</div>
 </div>
-<div id="create-identity-feedback" style="font-size:10px;color:var(--g);margin-top:10px" aria-live="polite"></div><dialog id="admin-confirm" style="width:min(410px,90vw);max-height:90vh;overflow:auto;border:0;border-radius:16px;padding:24px;color:var(--g)"><form id="admin-confirm-form"><h2 id="admin-operation"></h2><p id="admin-target" style="overflow-wrap:anywhere"></p>
+<div id="create-identity-feedback" style="font-size:10px;color:var(--g);margin-top:10px" aria-live="polite"></div><dialog id="admin-confirm" style="width:min(540px,94vw);max-height:90vh;overflow:auto;border:0;border-radius:16px;padding:24px;color:var(--g)"><form id="admin-confirm-form"><h2 id="admin-operation"></h2><p id="admin-target" style="overflow-wrap:anywhere"></p>
+<fieldset id="admin-access" hidden>
+<legend>Admin custom access</legend>
+<label>Start from a template<select id="access-template"><option value="custom">Custom (choose below)</option><option value="support">Support agent</option><option value="sales">Order management</option><option value="catalogue">Catalogue manager</option><option value="viewer">View all modules</option><option value="none">No module access</option></select></label>
+<div id="access-rows"></div>
+<small>Login monitor and CRM have separate permissions. Only the Super Admin can change payment methods, PIN rates and administrator access.</small>
+</fieldset>
 <div id="admin-edit-fields" hidden style="display:none">
 <div class="field"><label for="admin-edit-name">Full name</label><input id="admin-edit-name" maxlength="100" autocomplete="off"></div>
 <div class="field"><label for="admin-edit-email">Email address</label><input id="admin-edit-email" type="email" maxlength="254" autocomplete="off"></div>
@@ -325,7 +332,10 @@ function adminSummary(key,values){
  host.hidden=!values;
  host.querySelectorAll('strong').forEach((el,i)=>el.textContent=values?.[i]??'—');
 }
-const nav=[...document.querySelectorAll('[data-tab]')],pages=[...document.querySelectorAll('.tab')];function showTab(n){pages.forEach(p=>p.classList.toggle('active',p.id==='tab-'+n));nav.forEach(b=>b.classList.toggle('active',b.dataset.tab===n));window.scrollTo({top:0,behavior:'smooth'})}nav.forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));const requestedTab=location.hash.replace(/^#(?:tab-)?/, '');if(nav.some(b=>b.dataset.tab===requestedTab))showTab(requestedTab);document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',e=>{const dest=nav.find(v=>v.dataset.tab===b.dataset.go);if(dest){e.stopPropagation();dest.click()}}));let toastTimer;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3200)}document.querySelectorAll('[data-toast]').forEach(b=>b.addEventListener('click',()=>toast(b.dataset.toast)));document.querySelectorAll('.toolbar input[data-filter-table]').forEach(input=>input.addEventListener('input',()=>{const q=input.value.toLowerCase();const table=input.closest('section').querySelector('tbody');if(table)[...table.rows].forEach(row=>row.hidden=!row.innerText.toLowerCase().includes(q))}));
+const nav=[...document.querySelectorAll('[data-tab]')],pages=[...document.querySelectorAll('.tab')];function showTab(n){
+ const allowed=key=>nav.some(b=>b.dataset.tab===key&&!b.hasAttribute('data-denied'));
+ if(!allowed(n))n=nav.find(b=>!b.hasAttribute('data-denied')&&b.style.display!=='none')?.dataset.tab||'restricted';
+ pages.forEach(p=>p.classList.toggle('active',p.id==='tab-'+n));nav.forEach(b=>b.classList.toggle('active',b.dataset.tab===n));window.scrollTo({top:0,behavior:'smooth'})}nav.forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));const requestedTab=location.hash.replace(/^#(?:tab-)?/, '');if(nav.some(b=>b.dataset.tab===requestedTab))showTab(requestedTab);document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',e=>{const dest=nav.find(v=>v.dataset.tab===b.dataset.go);if(dest){e.stopPropagation();dest.click()}}));let toastTimer;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3200)}document.querySelectorAll('[data-toast]').forEach(b=>b.addEventListener('click',()=>toast(b.dataset.toast)));document.querySelectorAll('.toolbar input[data-filter-table]').forEach(input=>input.addEventListener('input',()=>{const q=input.value.toLowerCase();const table=input.closest('section').querySelector('tbody');if(table)[...table.rows].forEach(row=>row.hidden=!row.innerText.toLowerCase().includes(q))}));
 
 
 (()=>{
@@ -399,7 +409,7 @@ document.querySelector('button[data-tab="partners"]').addEventListener('click',l
 window.addEventListener('kpm-signed-in',()=>{if(document.getElementById('tab-partners').classList.contains('active'))load();});
 window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('list-rows').replaceChildren();el('kyc-notes').value='';});
 })();
-</script><script src="../assets/kpm-support.js?v=48" defer></script><script src="../assets/kpm-login.js?v=16" defer></script><script>
+</script><script src="../assets/kpm-support.js?v=56" defer></script><script src="../assets/kpm-login.js?v=56" defer></script><script>
 (function(){
 const $=id=>document.getElementById(id);
 const draftKey='kpm-wa-account-draft-v1';
@@ -438,6 +448,31 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
  const show=(id,visible)=>{by(id).hidden=!visible;by(id).style.display=visible?'':'none';};
  function sync(){
   const owner=isOwner();
+  const access=window.KPMAuth?.getUser()?.access;
+  const map={dashboard:'orders',delivery:'orders',payments:'orders',reports:'orders',support:'chat',campaigns:'offers',loyalty:'customers',whatsapp:'settings'};
+  for(const item of document.querySelectorAll('[data-tab],[data-go],a[href="invoices/"],a[href="integrations/"]')){
+   const key=item.dataset.tab||item.dataset.go||(item.getAttribute('href')==='invoices/'?'orders':'settings');
+   const level=access?.[map[key]||key];
+   const deny=!!access&&(level==='none'||key==='users'||key==='audit');
+   item.toggleAttribute('data-denied',deny);
+   if(item.dataset.tab)item.hidden=deny;
+   const tab=by('tab-'+key);
+   if(tab){
+    tab.toggleAttribute('data-denied',deny);
+    tab.classList.toggle('view-access',level==='view');
+   }
+  }
+  document.querySelectorAll('a[href="products/add/"]').forEach(link=>link.toggleAttribute('data-denied',!!access&&access.products!=='full'));
+  const billing=by('billing-profile');
+  billing.closest('section').toggleAttribute('data-denied',access?.orders==='none');
+  billing.toggleAttribute('inert',access?.orders==='view'||access?.settings==='view');
+  if(access){
+   const active=document.querySelector('button.active[data-tab]');
+   if(!active||active.hidden){
+    const first=document.querySelector('button[data-tab]:not([hidden]):not(#login-monitor-nav)');
+    if(first)first.click();else showTab('restricted');
+   }
+  }
   show('create-identity-panel',owner);show('admin-search-toolbar',owner);show('admin-owner-only-note',!owner);
   show('live-admin-panel',owner);
   by('active-admin-role').textContent=owner?'KPM · Super Admin':'Admin';
@@ -451,17 +486,49 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
   return r.json();
  }
  function clearPasswords(){pass.value='';newPass.value='';confirmPass.value='';}
+ const modules={orders:'Orders & invoices',products:'Products',customers:'Customers',reviews:'Reviews',chat:'Chat & calls',offers:'Offers & banners',settings:'Settings',partners:'Partners'};
+ const templates={support:{chat:'full',customers:'view',orders:'view'},sales:{orders:'full',customers:'view',products:'view'},catalogue:{products:'full',offers:'full',reviews:'view'}};
+ const selectors={};
+ for(const [key,name] of Object.entries(modules)){
+  const label=document.createElement('label'),select=document.createElement('select');
+  select.id='access-'+key;
+  select.add(new Option('No access','none'));select.add(new Option('View only','view'));select.add(new Option('Full access','full'));
+  select.onchange=()=>by('access-template').value='custom';
+  label.append(name,select);by('access-rows').append(label);selectors[key]=select;
+ }
+ function apply(rights,defaultValue='none'){
+  for(const [key,select] of Object.entries(selectors))select.value=rights?.[key]||defaultValue;
+ }
+ by('access-template').onchange=e=>{
+  const value=e.target.value;
+  if(value!=='custom')apply(templates[value],value==='viewer'?'view':'none');
+ };
  function ask(method,data){
   if(!isOwner()||data.superAdmin||data.self)return;
   operation={method,data};clearPasswords();by('admin-error').textContent='';
-  const title=method==='POST'?'Create admin':method==='DELETE'?'Delete admin':'Edit & set password';
+  const title=method==='ACCESS'?'Save access':method==='POST'?'Create admin':method==='DELETE'?'Delete admin':'Edit & set password';
   by('admin-operation').textContent=title;submit.textContent=title;
   by('admin-target').textContent=data.username+' · '+data.email+(method==='DELETE'?' will lose access immediately. All sessions will end.':method==='PATCH'?' will be signed out and must use the new password.':' can log in with the assigned password and email OTP. No invitation link is needed.');
-  const editing=method==='PATCH',setting=method!=='DELETE';
+  const editing=method==='PATCH',setting=editing||method==='POST';
+  const accessOnly=method==='ACCESS';
+  show('admin-access',method==='POST'||accessOnly);
+  by('access-template').value='custom';
+  selectors.chat.querySelector('option[value=""]')?.remove();
+  apply(data.access,accessOnly?'full':'none');
+  if(accessOnly){
+   by('admin-target').textContent=data.username+' · Saving signs this admin out. No password reset is needed.';
+   if(!data.access){
+    by('admin-target').textContent+=' This account uses legacy access. Choose its chat permission before saving.';
+    selectors.chat.add(new Option('Choose access',''));selectors.chat.value='';
+   }
+  }
+  selectors.chat.required=accessOnly;
   show('admin-edit-fields',editing);show('admin-new-password-fields',setting);
   for(const [id,key] of [['admin-edit-name','name'],['admin-edit-email','email'],['admin-edit-username','username']]){by(id).value=editing?data[key]:'';by(id).required=editing;by(id).disabled=!editing;}
   for(const field of [newPass,confirmPass]){field.required=setting;field.disabled=!setting;}
-  modal.showModal();(editing?by('admin-edit-name'):setting?newPass:pass).focus();
+  modal.showModal();
+  (accessOnly||method==='POST'?by('access-template'):editing?by('admin-edit-name'):pass).focus();
+  modal.scrollTop=0;
  }
  async function load(){
   if(!isOwner())return;
@@ -475,8 +542,8 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
     const tfa=document.createElement('div');actions.append(tfa);
     window.KPMAuth.profileTFA(tfa,{username:p.username,role:'admin'});
     const monitorButton=document.createElement('button');monitorButton.type='button';monitorButton.className='btn light';monitorButton.textContent='Login Monitor access';monitorButton.onclick=()=>window.KPMLoginMonitor?.permissions(p);actions.append(monitorButton);
-    for(const method of ['PATCH','DELETE']){
-      const b=document.createElement('button');b.type='button';b.className='btn light';b.textContent=method==='DELETE'?'Delete admin':'Edit & set password';
+    for(const method of ['ACCESS','PATCH','DELETE']){
+      const b=document.createElement('button');b.type='button';b.className='btn light';b.textContent=method==='ACCESS'?'Custom access':method==='DELETE'?'Delete admin':'Edit & set password';
       b.onclick=()=>ask(method,p);actions.append(b);
     }
    }
@@ -494,10 +561,12 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
   e.preventDefault();if(!operation||submit.disabled||!isOwner())return;
   const {method,data}=operation,seq=epoch;
   const identity=method==='POST'?{name:data.name,email:data.email,username:data.username}:method==='PATCH'?{name:by('admin-edit-name').value.trim(),email:by('admin-edit-email').value.trim(),username:by('admin-edit-username').value.trim()}:{};
-  if(method!=='DELETE'&&(newPass.value.length<12||newPass.value!==confirmPass.value)){by('admin-error').textContent='Enter matching new passwords of at least 12 characters.';return;}
+  if(['POST','PATCH'].includes(method)&&(newPass.value.length<12||newPass.value!==confirmPass.value)){by('admin-error').textContent='Enter matching new passwords of at least 12 characters.';return;}
   submit.disabled=true;by('admin-cancel').disabled=true;modal.oncancel=e=>e.preventDefault();
   try{
-   await api(method==='POST'?'':'/'+encodeURIComponent(data.id),method,{...identity,password:pass.value,...(method!=='DELETE'?{newPassword:newPass.value,confirmPassword:confirmPass.value}:{})});
+   const access=Object.fromEntries(Object.entries(selectors).map(([k,v])=>[k,v.value]));
+   if(method==='ACCESS')await api('/'+encodeURIComponent(data.id)+'/access','PATCH',{access,password:pass.value});
+   else await api(method==='POST'?'':'/'+encodeURIComponent(data.id),method,{...identity,...(method==='POST'?{access}:{}),password:pass.value,...(method!=='DELETE'?{newPassword:newPass.value,confirmPassword:confirmPass.value}:{})});
    if(seq!==epoch||!isOwner())return;
    modal.close();feedback.textContent=method==='DELETE'?'Admin deleted and sessions revoked.':method==='POST'?'Admin created. They can log in with their username, assigned password and email OTP.':'Admin updated. Existing sessions have ended.';
    if(method==='POST')for(const id of ['new-account-name','new-account-email','admin-username'])by(id).value='';
@@ -606,4 +675,4 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
 })();
 </script>
 <script src="../assets/kpm-category-art.js?v=52" defer></script>
-<script src="../assets/kpm-catalogue.js?v=52" defer></script><script src="../assets/kpm-monitor.js?v=49" defer></script><script src="../assets/kpm-login-monitor.js?v=4" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/portals.js?v=55" defer></script><script src="../assets/invoice-profile.js?v=1" defer></script><script src="../assets/admin.js?v=49" defer></script></body></html>
+<script src="../assets/kpm-catalogue.js?v=52" defer></script><script src="../assets/kpm-monitor.js?v=56" defer></script><script src="../assets/kpm-login-monitor.js?v=56" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/portals.js?v=56" defer></script><script src="../assets/invoice-profile.js?v=1" defer></script><script src="../assets/admin.js?v=49" defer></script></body></html>

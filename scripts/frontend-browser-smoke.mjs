@@ -75,9 +75,10 @@ await page.route(accountPrefix + "**", async route => {
     if(req.method()==="POST"){
       const {username,email,name,newPassword,confirmPassword,password}=req.postDataJSON();
       if(newPassword!=="Assigned-test-password-123"||confirmPassword!==newPassword||password!=="Test-only-password-123")return json(400,{});
-      admins.push({id:"test-id",username,email,name,status:"active",superAdmin:false});
+      admins.push({id:"test-id",username,email,name,access:req.postDataJSON().access,status:"active",superAdmin:false});
       return json(201,{ok:true});
     }
+    if(req.method()==="PATCH"&&path==="admins/test-id/access"){admins[1].access=req.postDataJSON().access;return json(200,{ok:true});}
     if(req.method()==="PATCH"&&path==="admins/test-id"){const {username,email,name,newPassword,confirmPassword}=req.postDataJSON();if(newPassword!=="Updated-test-password-456"||newPassword!==confirmPassword)return json(400,{});Object.assign(admins[1],{username,email,name});return json(200,{ok:true});}
     if(req.method()==="DELETE"&&path==="admins/test-id"){admins.pop();return json(200,{ok:true});}
     return json(400,{});
@@ -175,6 +176,8 @@ await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
  if(r.method()==='OPTIONS')return route.fulfill({status:204,headers});
  if(r.method()==='GET'&&new URL(r.url()).pathname==='/api/commerce/orders')
   return route.fulfill({headers,json:{data:orderFixtures}});
+ if(r.url().includes('/portal/quote?'))return route.fulfill({headers,json:{data:{fee:1290,packing:290,courier:1000,methods:{upi:true,cod:true,bank:true}}}});
+ if(r.url().endsWith('/portal/checkout-config'))return route.fulfill({headers,json:{data:{cod:true,bank:null,version:0}}});
  if(r.url().endsWith('/portal/invoice-profile')){
   if(sessions.get(r.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
   if(r.method()==='POST')invoiceProfile={fields:r.postDataJSON().fields,version:invoiceProfile.version+1};
@@ -335,6 +338,8 @@ try {
   await page.locator('#new-account-email').fill('demo@example.test');
   await page.locator('#admin-username').fill('testmanager');
   await page.locator('#create-identity-account').click();
+  await page.locator('#access-template').selectOption('support');
+  if(await page.inputValue('#access-chat')!=='full'||await page.inputValue('#access-orders')!=='view'||await page.inputValue('#access-products')!=='none')throw Error('Incorrect support template');
   await page.locator('#admin-new-password').fill('Assigned-test-password-123');
   await page.locator('#admin-new-confirm').fill('Assigned-test-password-123');
   await page.locator('#admin-confirm-password').fill('Test-only-password-123');
@@ -344,6 +349,13 @@ try {
   await page.locator('#identity-admin-rows').getByText('testmanager',{exact:true}).waitFor({timeout:5000});
   if(await page.locator('#admin-link').count())throw Error('Invitation link remains');
   await page.locator('#identity-admin-rows').getByText('Turn off email TFA').waitFor({timeout:5000});
+  await page.locator('#identity-admin-rows').getByText('Custom access').click();
+  if(await page.inputValue('#access-chat')!=='full')throw Error('Missing saved chat access');
+  await page.locator('#access-chat').selectOption('view');
+  await page.locator('#admin-confirm-password').fill('Test-only-password-123');
+  await page.locator('#admin-submit').click();
+  await page.locator('#admin-confirm').waitFor({state:'hidden',timeout:4000});
+  if(admins[1].access.chat!=='view')throw Error('Access change was not sent');
   await page.locator('#identity-admin-rows').getByText('Edit & set password').click();
   await page.locator('#admin-edit-username').fill('updatedmanager');
   await page.locator('#admin-new-password').fill('Updated-test-password-456');
@@ -511,9 +523,11 @@ try {
 
   await page.locator('#delivery-village-manual').fill('Test PO');
   for(const [field,value] of Object.entries({name:'Test',mobile:'9000000000',address:'Street'}))await page.locator('[name="'+field+'"]').fill(value);
+  await page.locator('#fee-info').getByText(/Packing .*2.90/).waitFor({timeout:5000});
+  await page.locator('#method').selectOption('bank');
   await page.locator('#place-order').click();
   await page.waitForURL('**/customer/#orders',{timeout:6000});
-  if(submitted?.delivery?.village!=='Test PO'||submitted.items[0].expectedPrice!==3000||!submitted.requestKey)throw Error('Checkout submission missing');
+  if(submitted?.paymentMethod!=='bank'||submitted.fee!==1290||submitted?.delivery?.village!=='Test PO'||submitted.items[0].expectedPrice!==3000||!submitted.requestKey)throw Error('Checkout submission missing');
   if(await page.evaluate(()=>sessionStorage.getItem('kpm-bag')))throw Error('Submitted bag not cleared');
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["/", "/customer/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {

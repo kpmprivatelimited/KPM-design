@@ -38,6 +38,28 @@ export async function actor(req,env){
  AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code<>s.role)
  AND (s.role='admin' OR (s.role='partner' AND pp.id IS NOT NULL))`).bind(digest,time,time-12*3600,time,time+3600).first();
 }
+const modules=['orders','products','customers','reviews','chat','offers','settings','partners'];
+export function adminRights(input){
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!modules.includes(k)))return null;
+ const entries=modules.map(k=>[k,Object.hasOwn(input,k)?input[k]:'none']);
+ return entries.every(([,v])=>['none','view','full'].includes(v))?Object.fromEntries(entries):null;
+}
+export async function rightsFor(db,a){
+ if(a.role!=='admin')return;
+ const record=await db.prepare("SELECT rights FROM admin_module_access WHERE user_id=? AND NOT EXISTS(SELECT 1 FROM account_super_admin WHERE user_id=?)").bind(a.id,a.id).first();
+ if(record)return adminRights(JSON.parse(record.rights))||adminRights({});
+}
+export const permits=(rights,key,method)=>!rights||rights[key]==='full'||method==='GET'&&rights[key]==='view';
+function commerceModule(path){
+ const [,section,key]=path.slice('/api/commerce'.length).split('/');
+ if(section==='portal')return ({
+  'invoice-profile':'orders',whatsapp:'settings',documents:'partners',document:'partners',
+  discounts:'offers',rates:'orders',commissions:'orders',earnings:'orders',rewards:'customers',
+  logins:'customers',settlements:'orders',campaigns:'offers',listings:'products',reviews:'reviews',
+  payment:'orders',returns:'orders',dispatch:'orders'
+ })[key];
+ return ({orders:'orders',monitor:'orders',catalogue:'products',inventory:'products'})[section];
+}
 async function listInventory(db,a,url,headers){
  if(a.role==="customer")return error("FORBIDDEN",403,headers);
  const where=a.role==="partner"?"WHERE p.ownership_type='partner' AND p.partner_id=?":"";
@@ -77,10 +99,12 @@ async function orders(db,a,url,headers){
  (SELECT decision_note FROM portal_returns WHERE order_id=s.id) returnNote,
  (SELECT fee FROM portal_order_fees WHERE order_id=s.id) fee,
  (SELECT details FROM portal_delivery WHERE order_id=s.id) delivery,
- (SELECT status FROM payment_claims WHERE order_id=s.id) payment,
+ COALESCE(opts.method,'upi') paymentMethod,opts.packing,opts.courier,
+ (CASE WHEN opts.method='cod' THEN (SELECT status FROM payments WHERE order_id=s.id AND provider='cod')
+ ELSE (SELECT status FROM payment_claims WHERE order_id=s.id) END) payment,
  (SELECT reference FROM payment_claims WHERE order_id=s.id) reference,`}
  ${a.role==="admin"?"s.customer_id customerId,":""}i.variant_id AS variantId,p.name,i.quantity,i.unit_price_minor AS unitPriceMinor
- FROM selected s JOIN order_items i ON i.order_id=s.id ${mine}
+ FROM selected s ${a.role==="partner"?"":"LEFT JOIN portal_order_options opts ON opts.order_id=s.id"} JOIN order_items i ON i.order_id=s.id ${mine}
  LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN products p ON p.id=v.product_id ORDER BY s.created_at DESC,s.id DESC,i.id`)
  .bind(...bindings,limitOf(url),offsetOf(url),...(a.role==="partner"?[a.partner_id]:[])).all();
  const result=new Map();
@@ -90,13 +114,19 @@ async function orders(db,a,url,headers){
    const statusHistory=JSON.parse(x.statusHistory);
    const timeline=statusHistory.map(e=>e.status+' · '+e.at).join(' / ')||null;
    result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:x.fee??0,fee:x.fee,
-    items:[],statusHistory,timeline,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,
+    items:[],statusHistory,timeline,paymentMethod:x.paymentMethod,packing:x.packing,courier:x.courier,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,
     customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
   }
   const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({itemId:x.itemId,reviewed:x.reviewed,variantId:x.variantId,name:x.name,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
  return json({data:[...result.values()]},200,headers);
 }
-async function requestOrder(req,db,a,headers){
+const upiReady=env=>!!(env.MANUAL_UPI_ENABLED==='true'&&env.MERCHANT_UPI_ID&&env.MERCHANT_UPI_NAME);
+async function checkoutConfig(db){
+ const row=await db.prepare('SELECT cod,bank,version FROM portal_checkout_config WHERE id=1').first();
+ return {cod:row?!!row.cod:true,bank:row?.bank?JSON.parse(row.bank):null,version:row?.version||0};
+}
+async function requestOrder(req,env,a,headers){
+ const db=env.DB;
  if(a.role!=="customer")return error("FORBIDDEN",403,headers);
  const b=await body(req);
  if(!idOK(b?.requestKey)||b.requestKey.length<16||!Array.isArray(b?.items)||b.items.length<1||b.items.length>20)return error("INVALID_ORDER",400,headers);
@@ -107,11 +137,17 @@ async function requestOrder(req,db,a,headers){
  if(b.delivery!==undefined&&!delivery)return error("INVALID_ADDRESS",400,headers);
  const fee=b.fee??null;
  if(fee!==null&&(!delivery||!integer(fee,0,10000000)))return error("INVALID_ORDER",400,headers);
- const fp=await hash(JSON.stringify(delivery?{items,delivery,...(fee===null?{}:{fee})}:items));
+ const method=b.paymentMethod===undefined?'upi':b.paymentMethod;
+ if(!['upi','cod','bank'].includes(method)||(!delivery&&method!=='upi'))return error("INVALID_PAYMENT_METHOD",400,headers);
+ const fp=await hash(JSON.stringify(delivery?{items,delivery,...(method==='upi'?{}:{method}),...(fee===null?{}:{fee})}:items));
  const previous=()=>db.prepare("SELECT r.order_id AS id,r.request_fingerprint AS fingerprint,o.status,o.total_minor AS totalMinor FROM commerce_order_requests r JOIN orders o ON o.id=r.order_id WHERE r.customer_id=? AND r.request_key=?").bind(a.id,b.requestKey).first();
  const replay=old=>old.fingerprint===fp?json({id:old.id,status:old.status,totalMinor:old.totalMinor},200,headers):error("IDEMPOTENCY_CONFLICT",409,headers);
  const old=await previous();if(old)return replay(old);
  const id=crypto.randomUUID();
+ if(delivery){
+  const cfg=await checkoutConfig(db);
+  if(method==='cod'&&!cfg.cod||method==='bank'&&!cfg.bank||b.paymentMethod==='upi'&&!upiReady(env))return error('METHOD_UNAVAILABLE',409,headers);
+ }
  try{
  const batch=[db.prepare("INSERT INTO orders(id,customer_id,status,total_minor,currency,delivery_mode) VALUES(?,?,'requested',0,'INR','pending_review')").bind(id,a.id),
  db.prepare("INSERT INTO commerce_order_requests(order_id,customer_id,request_key,request_fingerprint) VALUES(?,?,?,?)").bind(id,a.id,b.requestKey,fp)];
@@ -120,6 +156,11 @@ async function requestOrder(req,db,a,headers){
  if(delivery)batch.push(db.prepare(`INSERT INTO portal_order_fees(order_id,fee)
  VALUES(?,CASE WHEN (SELECT fee FROM portal_rates WHERE id=?) IS ? THEN ? ELSE NULL END)`)
  .bind(id,delivery.pin,fee,fee??0));
+ if(delivery)batch.push(db.prepare(`INSERT INTO portal_order_options(order_id,method,packing,courier,bank)
+ SELECT ?,CASE WHEN ?='cod' AND COALESCE(cfg.cod,1)=0 THEN NULL ELSE ? END,parts.packing,parts.courier,
+ CASE WHEN ?='bank' THEN cfg.bank END FROM (SELECT 1)
+ LEFT JOIN portal_rate_parts parts ON parts.pin=? LEFT JOIN portal_checkout_config cfg ON cfg.id=1`)
+ .bind(id,method,method,method,delivery.pin));
  for(const x of items)batch.push(db.prepare(`INSERT INTO order_items(id,order_id,variant_id,partner_id,quantity,unit_price_minor)
  VALUES(?,?,?,(SELECT p.partner_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=?),?,(SELECT original FROM portal_prices WHERE id=? AND net>0 AND net=COALESCE(?,net)))`).bind(crypto.randomUUID(),id,x.variantId,x.variantId,x.quantity,x.variantId,x.expectedPrice??null));
  // Reserve with the original list price required by commerce_reserve_stock, then
@@ -275,7 +316,7 @@ async function catalogue(req,db,a,path,h){
  }
 }
 
-async function monitor(db,a,url,h){
+async function monitor(db,a,url,h,rights){
  if(a.role!=="admin")return error("FORBIDDEN",403,h);
  const param=k=>url.searchParams.get(k),from=param("from"),to=param("to"),after=param("after")||"";
  const day=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
@@ -293,7 +334,7 @@ async function monitor(db,a,url,h){
    ORDER BY o.id LIMIT 201`).bind(after,from,to).all();
  const items=rows.results.slice(0,200).map(x=>({...x,shipments:JSON.parse(x.shipments),refunds:JSON.parse(x.refunds)}));
  let catalogue;
- if(!after)catalogue=await db.prepare(`SELECT
+ if(!after&&permits(rights,'products','GET'))catalogue=await db.prepare(`SELECT
   (SELECT count(*) FROM categories WHERE is_active=1) categories,
   (SELECT count(*) FROM products WHERE ownership_type='kpm' AND partner_id IS NULL AND status='draft') drafts,
   (SELECT count(*) FROM products p LEFT JOIN categories c ON c.id=p.category_id
@@ -323,13 +364,16 @@ export async function handleCommerce(req,env,headers){
  }
  const a=await actor(req,env);if(!a)return error("UNAUTHORIZED",401,headers);
  const url=new URL(req.url),p=url.pathname,m=req.method,db=env.DB;
+ const rights=await rightsFor(db,a);
+ if(p==='/api/commerce/portal/invoice-profile'&&m!=='GET'&&!permits(rights,'settings',m))return error("FORBIDDEN",403,headers);
+ if(!permits(rights,commerceModule(p),m))return error("FORBIDDEN",403,headers);
  if(p.startsWith("/api/commerce/portal/"))return await portal(req,env,a,url,headers);
- if(p==="/api/commerce/monitor"&&m==="GET")return await monitor(db,a,url,headers);
+ if(p==="/api/commerce/monitor"&&m==="GET")return await monitor(db,a,url,headers,rights);
  if(p.startsWith("/api/commerce/catalogue"))return await catalogue(req,db,a,p.slice("/api/commerce/catalogue".length),headers);
  if(p==="/api/commerce/inventory"&&m==="GET")return await listInventory(db,a,url,headers);
  if(p==="/api/commerce/inventory"&&m==="PATCH")return await adjust(req,db,a,headers);
  if(p==="/api/commerce/orders"&&m==="GET")return await orders(db,a,url,headers);
- if(p==="/api/commerce/orders"&&m==="POST")return await requestOrder(req,db,a,headers);
+ if(p==="/api/commerce/orders"&&m==="POST")return await requestOrder(req,env,a,headers);
  const match=/^\/api\/commerce\/orders\/([A-Za-z0-9_-]{1,100})$/.exec(p);
  if(match&&m==="PATCH")return await review(req,db,a,match[1],headers);
  return error("NOT_FOUND",404,headers);
@@ -379,7 +423,28 @@ async function portal(req,env,a,url,h){
  };
  const denied=()=>error("FORBIDDEN",403,h);
  const uuid=()=>crypto.randomUUID();
- const payReady=env.MANUAL_UPI_ENABLED==="true"&&env.MERCHANT_UPI_ID&&env.MERCHANT_UPI_NAME;
+ const payReady=upiReady(env);
+ if(key==='checkout-config'){
+  if(!admin||!await query('SELECT 1 FROM account_super_admin WHERE user_id=?',a.id).first())return denied();
+  if(req.method==='GET')return ok(await checkoutConfig(db));
+  if(req.method!=='POST')return bad();
+  const b=await body(req);
+  if(!integer(b?.version,0,2147483646)||typeof b.cod!=='boolean')return bad();
+  let bank=null;
+  if(b.bank!==null){
+   const {name,account,ifsc}=b.bank||{};
+   if(typeof name!=='string'||!name.trim()||name.length>100||typeof account!=='string'||!/^\d{6,24}$/.test(account)||typeof ifsc!=='string'||!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))return bad();
+   bank=JSON.stringify({name:name.trim(),account,ifsc});
+  }
+  if(!payReady&&!bank&&!b.cod)return bad();
+  const [saved]=await db.batch([
+   query(`INSERT INTO portal_checkout_config(id,cod,bank,version,actor)
+    SELECT 1,?,?,?+1,? WHERE COALESCE((SELECT version FROM portal_checkout_config WHERE id=1),0)=?
+    ON CONFLICT(id) DO UPDATE SET cod=excluded.cod,bank=excluded.bank,version=excluded.version,actor=excluded.actor`,
+    Number(b.cod),bank,b.version,a.id,b.version),
+   query("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'checkout_updated','checkout','1' WHERE changes()=1",uuid(),a.id)]);
+  return saved.meta.changes?ok({saved:true}):error("CONFLICT",409,h);
+ }
  if(req.method==="GET"){
   if(key==="invoice-profile"&&admin){
    const row=await query("SELECT details,version,updated_at FROM portal_invoice_profile WHERE singleton=1").first();
@@ -410,10 +475,12 @@ async function portal(req,env,a,url,h){
   if(key==="quote"&&buyer){
    const pin=url.searchParams.get("pin");
    if(!/^[1-9]\d{5}$/.test(pin))return bad();
-   return ok({fee:(await query("SELECT fee FROM portal_rates WHERE id=?",pin).first())?.fee??null});
+   const rate=await query("SELECT fee,packing,courier FROM portal_rates LEFT JOIN portal_rate_parts ON pin=id WHERE id=?",pin).first();
+   const cfg=await checkoutConfig(db);
+   return ok({fee:rate?.fee??null,packing:rate?.packing,courier:rate?.courier,methods:{upi:payReady,cod:cfg.cod,bank:!!cfg.bank}});
   }
   if(key==="discounts"&&admin)return list("SELECT v.id,p.name,v.price_minor,d.percent,prices.net FROM product_variants v JOIN products p ON p.id=v.product_id LEFT JOIN portal_discounts d ON d.id=v.id JOIN portal_prices prices ON prices.id=v.id WHERE p.ownership_type='kpm' AND v.is_active=1 ORDER BY p.name,v.id");
-  if(key==="rates"&&admin)return list("SELECT id,fee FROM portal_rates ORDER BY id");
+  if(key==="rates"&&admin)return list("SELECT id,fee,packing,courier FROM portal_rates LEFT JOIN portal_rate_parts ON pin=id ORDER BY id");
   if(key==="commissions"&&admin)return list("SELECT p.id,p.display_name,r.percent FROM partner_profiles p LEFT JOIN portal_commission_rules r ON r.id=p.id WHERE approval_status='approved' ORDER BY p.id");
   if(key==="earnings"&&!buyer)return list(`SELECT i.order_id,i.partner_id,lp.commission_percent,
      i.quantity*i.unit_price_minor AS gross,
@@ -424,9 +491,12 @@ async function portal(req,env,a,url,h){
      AND NOT EXISTS(SELECT 1 FROM refunds f JOIN payments p ON p.id=f.payment_id WHERE p.order_id=o.id)
      ${seller?"AND i.partner_id=?":""} ORDER BY o.created_at DESC,i.id`,...(seller?[a.partner_id]:[]));
   if(key==="addresses"&&buyer)return list("SELECT id,details FROM portal_addresses WHERE user_id=? ORDER BY updated_at DESC,id",a.id);
-  if(key==="upi"&&buyer&&payReady){
-   const order=await query("SELECT total_minor FROM orders WHERE id=? AND customer_id=? AND status='accepted'",url.searchParams.get("order"),a.id).first();
-   return order?ok({upi:env.MERCHANT_UPI_ID,merchant:env.MERCHANT_UPI_NAME,total:order.total_minor}):denied();
+  if((key==='upi'||key==='bank')&&buyer){
+   const order=await query(`SELECT total_minor,bank,COALESCE(method,'upi') method FROM orders LEFT JOIN portal_order_options ON order_id=id
+    WHERE id=? AND customer_id=? AND status='accepted'`,url.searchParams.get("order"),a.id).first();
+   if(order?.method!==key)return denied();
+   if(key==='bank')return ok({...JSON.parse(order.bank),total:order.total_minor});
+   return payReady?ok({upi:env.MERCHANT_UPI_ID,merchant:env.MERCHANT_UPI_NAME,total:order.total_minor}):denied();
   }
   if(key==="rewards"&&!seller)return list("SELECT customer_id,points_balance FROM loyalty_accounts "+(buyer?"WHERE customer_id=? ":"")+"ORDER BY customer_id",...(buyer?[a.id]:[]));
   if(key==="audit"&&admin&&await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first())
@@ -489,8 +559,19 @@ async function portal(req,env,a,url,h){
   const table={rates:"portal_rates",discounts:"portal_discounts",commissions:"portal_commission_rules"}[key];
   if(req.method==="DELETE")return change("DELETE FROM "+table+" WHERE id=?",b.id);
   if(req.method!=="POST")return bad();
-  if(key==="rates"&&/^[1-9]\d{5}$/.test(b.id)&&integer(b.fee,0,10000000))
-   return change("INSERT INTO portal_rates VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET fee=excluded.fee,actor=excluded.actor",b.id,b.fee,a.id);
+  if(key==="rates"){
+   if(!/^[1-9]\d{5}$/.test(b.id))return bad();
+   const split=b.packing!==undefined||b.courier!==undefined;
+   if(split&&(!integer(b.packing,0,10000000)||!integer(b.courier,0,10000000)))return bad();
+   const fee=split?b.packing+b.courier:b.fee;
+   if(!integer(fee,0,10000000))return bad();
+   await db.batch([
+    query("INSERT INTO portal_rates VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET fee=excluded.fee,actor=excluded.actor",b.id,fee,a.id),
+    split?query("INSERT INTO portal_rate_parts VALUES(?,?,?) ON CONFLICT(pin) DO UPDATE SET packing=excluded.packing,courier=excluded.courier",b.id,b.packing,b.courier)
+         :query("DELETE FROM portal_rate_parts WHERE pin=?",b.id)
+   ]);
+   return ok({id:b.id,fee});
+  }
   if(key==="discounts"&&integer(b.percent,1,99))
    return change(`INSERT INTO portal_discounts SELECT v.id,?,? FROM product_variants v JOIN products p ON p.id=v.product_id
      WHERE v.id=? AND p.ownership_type='kpm' AND v.is_active=1 AND v.price_minor>0
@@ -532,14 +613,23 @@ async function portal(req,env,a,url,h){
   return change(`INSERT INTO reviews(id,order_item_id,customer_id,rating,body)
    SELECT ?,i.id,?,?,? FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.id=? AND o.customer_id=? AND o.status='delivered'
     AND NOT EXISTS(SELECT 1 FROM reviews WHERE order_item_id=i.id)`,uuid(),a.id,b.rating,b.body.trim(),b.id,a.id);
- if(key==="payment"&&buyer&&payReady&&valid(b.reference,32)&&/^[A-Za-z0-9]{8,32}$/.test(b.reference))
+ if(key==="payment"&&buyer&&valid(b.reference,32)&&/^[A-Za-z0-9]{8,32}$/.test(b.reference)){
+  const choice=await query("SELECT method FROM portal_order_options WHERE order_id=?",b.id).first();
+  if(choice?.method==='cod'||choice?.method!=='bank'&&!payReady)return denied();
   return change(`INSERT INTO payment_claims(id,order_id,customer_id,reference,amount_minor,status,created_at,updated_at)
    SELECT ?,id,customer_id,?,total_minor,'pending',unixepoch(),unixepoch() FROM orders WHERE id=? AND status='accepted' AND customer_id=? AND total_minor>0
    ON CONFLICT(order_id) DO UPDATE SET reference=excluded.reference,status='pending',verified_by=NULL,note=NULL,updated_at=unixepoch()
    WHERE payment_claims.status='rejected'`,uuid(),b.reference.toUpperCase(),b.id,a.id);
- if(key==="payment"&&admin&&["verified","rejected"].includes(b.status)&&valid(b.reference,32))
-  return change(`INSERT INTO payment_claim_decisions(id,claim_id,admin_id,decision,note,created_at)
-   SELECT ?,id,?,?,?,unixepoch() FROM payment_claims WHERE order_id=? AND status='pending' AND reference=?`,uuid(),a.id,b.status,b.reference,b.id,b.reference);
+ }
+ if(key==="payment"&&admin&&["verified","rejected"].includes(b.status)&&valid(b.reference,32)){
+  const decision=uuid();
+  const [written]=await db.batch([
+   query(`INSERT INTO payment_claim_decisions(id,claim_id,admin_id,decision,note,created_at)
+   SELECT ?,id,?,?,?,unixepoch() FROM payment_claims WHERE order_id=? AND status='pending' AND reference=?`,decision,a.id,b.status,b.reference,b.id,b.reference),
+   query("UPDATE payments SET provider='bank_transfer' WHERE id=? AND EXISTS(SELECT 1 FROM portal_order_options WHERE order_id=payments.order_id AND method='bank')",decision)
+  ]);
+  return written.meta.changes?ok({id:decision}):error("CONFLICT",409,h);
+ }
  // Each workflow decision is checked against the current order state and
  // recorded in the same transaction as its supporting evidence.
  if(key==="returns"&&(buyer||admin)){
@@ -582,7 +672,12 @@ async function portal(req,env,a,url,h){
   const from={packed:"accepted",shipped:"packed",delivered:"shipped"}[b.status];
   if(typeof from!=="string"||b.status==="shipped"&&(!valid(b.provider,80)||!valid(b.tracking,100)))return bad();
   const event=uuid(),writes=[query(`INSERT INTO commerce_order_reviews(id,order_id,actor_id,from_status,to_status)
-   SELECT ?,o.id,?,o.status,? FROM orders o JOIN payment_claims c ON c.order_id=o.id WHERE o.id=? AND o.status=? AND c.status='verified' AND c.amount_minor=o.total_minor`,event,a.id,b.status,b.id,from)];
+   SELECT ?,o.id,?,o.status,? FROM orders o LEFT JOIN payment_claims c ON c.order_id=o.id
+   LEFT JOIN portal_order_options opts ON opts.order_id=o.id WHERE o.id=? AND o.status=? AND
+   CASE WHEN opts.method='cod' THEN o.status!='shipped' OR ?=1 ELSE c.status='verified' AND c.amount_minor=o.total_minor END`,event,a.id,b.status,b.id,from,Number(b.collected===true))];
+  if(b.status==='delivered')writes.push(query(`INSERT INTO payments(id,order_id,provider,provider_reference,amount_minor,status,verified_at)
+   SELECT r.id,o.id,'cod',r.id,o.total_minor,'verified',CURRENT_TIMESTAMP FROM commerce_order_reviews r
+   JOIN orders o ON o.id=r.order_id JOIN portal_order_options opts ON opts.order_id=o.id WHERE r.id=? AND opts.method='cod'`,event));
   if(b.status==="shipped")writes.push(query("INSERT INTO shipments(id,order_id,provider,tracking_number,status,delivery_mode) SELECT ?,order_id,?,?,'shipped','kpm' FROM commerce_order_reviews WHERE id=?",uuid(),b.provider,b.tracking,event));
   if(b.status==="delivered")writes.push(query("UPDATE shipments SET status='delivered' WHERE order_id=(SELECT order_id FROM commerce_order_reviews WHERE id=?)",event));
   const result=await db.batch(writes);

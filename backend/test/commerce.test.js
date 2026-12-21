@@ -8,7 +8,7 @@ const cases=DatabaseSync?test:test.skip;
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,"0")).join("");
 async function setup(){
  const db=new DatabaseSync(":memory:");
- for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","0007_portals.sql","0008_operations.sql","0009_invoice_profile.sql","../account-auth/login-monitor.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
+ for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","0007_portals.sql","0008_operations.sql","0009_invoice_profile.sql","0010_checkout.sql","../account-auth/login-monitor.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
  const token={customer:"1".repeat(64),other:"2".repeat(64),admin:"3".repeat(64),partner:"4".repeat(64),second:"5".repeat(64),noMFA:"6".repeat(64)};
  const tm=Math.floor(Date.now()/1000);
  for(const [name,role] of Object.entries({customer:"customer",other:"customer",admin:"admin",partner:"partner",second:"partner",noMFA:"admin"})){
@@ -245,5 +245,82 @@ cases("invoice defaults stay admin-only, survive reload, reject stale edits and 
   assert.equal(latest.version,2);assert.equal(latest.fields.gstin,"");
   assert.equal(latest.fields.email,"new@example.test");
   assert.equal(db.prepare("SELECT count(*) n FROM audit_logs WHERE action='invoice_profile_updated'").get().n,2);
+ }finally{db.close()}
+});
+
+cases("module access blocks direct writes and limits readable admin endpoints",async()=>{
+ const {db,call}=await setup();
+ try{
+  db.prepare("INSERT INTO admin_module_access VALUES('admin',?)").run(JSON.stringify({orders:'view',products:'none',offers:'full'}));
+  assert.equal((await call('/orders','admin')).status,200);
+  assert.equal((await call('/orders/any','admin','PATCH',{status:'accepted'})).status,403);
+  assert.equal((await call('/inventory','admin')).status,403);
+  assert.equal((await call('/catalogue','admin')).status,403);
+  assert.equal((await call('/portal/reviews','admin')).status,403);
+  assert.equal((await call('/portal/dispatch','admin','POST',{})).status,403);
+  assert.equal((await call('/portal/invoice-profile','admin','POST',{})).status,403);
+  assert.equal((await call('/portal/checkout-config','admin')).status,403);
+  assert.equal((await call('/portal/discounts','admin','POST',{id:'v3',percent:10})).status,200);
+ }finally{db.close()}
+});
+
+cases("split PIN fees, COD collection and verified bank transfers are order-specific",async()=>{
+ const {db,call,env}=await setup();
+ try{
+  db.exec("INSERT INTO account_super_admin(user_id) VALUES('admin')");
+  const check=async(path,role,method,data,expected=200)=>{
+   const r=await call(path,role,method,data),out=await r.json();
+   assert.equal(r.status,expected,path+' '+JSON.stringify(out));return out.data??out;
+  };
+  const set=(key,data,status)=>check('/portal/'+key,'admin','POST',data,status);
+  const delivery={name:'Test',address:'1 Street',pin:'600001',mobile:'9000000000',state:'TN',district:'City',village:'PO',type:'Home'};
+  const addr=await check('/portal/addresses','customer','POST',delivery);
+  await check('/portal/addresses','customer','POST',{...delivery,type:'Work'});
+  assert.equal((await check('/portal/addresses','customer')).length,2);
+  await check('/portal/addresses','other','DELETE',{id:addr.id},409);
+  await check('/portal/addresses','customer','DELETE',{id:addr.id});
+  await set('rates',{id:delivery.pin,packing:-1,courier:50},400);
+  await set('rates',{id:delivery.pin,packing:225,courier:1000});
+  const quote=()=>check('/portal/quote?pin=600001','customer');
+  const parts=await quote();assert.equal(parts.fee,1225);assert.equal(parts.packing,225);assert.equal(parts.courier,1000);
+  const order=(paymentMethod,status=201,fee=1225)=>check('/orders','customer','POST',{requestKey:'checkout-method-'+paymentMethod,delivery,fee,paymentMethod,items:[{variantId:'v1',quantity:1}]},status);
+  await order('card',400);await order('bank',409);await order('cod',409,0);
+  const bank={name:'Test Company',account:'00123456789',ifsc:'BANK0001234'};
+  await set('checkout-config',{cod:false,bank,version:0});
+  await order('cod',409);
+  await set('checkout-config',{cod:true,bank,version:0},409);
+  await set('checkout-config',{cod:true,bank,version:1});
+  assert.equal((await quote()).methods.bank,true);
+  const cod=await order('cod'),transfer=await order('bank');
+  await order('cod',200);
+  assert.equal(cod.totalMinor,1725);
+  await set('rates',{id:delivery.pin,packing:0,courier:1000});
+  assert.equal((await quote()).fee,1000);
+  await check('/portal/rates','admin','DELETE',{id:delivery.pin});
+  assert.equal((await quote()).fee,null);
+  await set('checkout-config',{cod:false,bank:null,version:2},400);
+  Object.assign(env,{MANUAL_UPI_ENABLED:'true',MERCHANT_UPI_ID:'test@bank',MERCHANT_UPI_NAME:'Test'});
+  await set('checkout-config',{cod:false,bank:null,version:2});
+  for(const {id} of [cod,transfer])await check('/orders/'+id,'admin','PATCH',{status:'accepted'});
+  const id=cod.id,reference='TEST01234567';
+  await check('/portal/payment','customer','POST',{id,reference},403);
+  await set('dispatch',{id,status:'packed'});
+  await set('dispatch',{id,status:'shipped',provider:'Local',tracking:'T1'});
+  await set('dispatch',{id,status:'delivered'},409);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM payments').get().n,0);
+  await set('dispatch',{id,status:'delivered',collected:true});
+  await set('dispatch',{id,status:'delivered',collected:true},409);
+  await check('/portal/bank?order='+transfer.id,'other','GET',undefined,403);
+  assert.equal((await check('/portal/bank?order='+transfer.id,'customer')).account,bank.account);
+  await set('dispatch',{id:transfer.id,status:'packed',collected:true},409);
+  await check('/portal/payment','customer','POST',{id:transfer.id,reference});
+  await set('payment',{id:transfer.id,status:'verified',reference});
+  await set('dispatch',{id:transfer.id,status:'packed'});
+  assert.deepEqual(db.prepare('SELECT provider FROM payments ORDER BY provider').all().map(p=>p.provider),['bank_transfer','cod']);
+  for(const order of await check('/orders','customer')){
+   assert.equal(order.payment,'verified');assert.equal(order.packing,225);assert.equal(order.courier,1000);
+   assert.equal(order.totalMinor,1725);assert.equal(order.paymentMethod,order.id===id?'cod':'bank');
+  }
+  for(const order of await check('/orders','partner'))assert.equal(order.paymentMethod,undefined);
  }finally{db.close()}
 });

@@ -58,7 +58,7 @@
   const n=el('div',null,'record');n.append(el('strong',title),...lines.filter(Boolean).map(line));host.append(n);return n;
  };
  function download(rows){
-  const cols=['id','createdAt','status','customerId','totalMinor','payment','reference','tracking'];
+  const cols=['id','createdAt','status','customerId','totalMinor','packing','courier','paymentMethod','payment','reference','tracking'];
   const cell=v=>'"'+String(v??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
   const csv=[cols,...rows.map(o=>cols.map(k=>o[k]))].map(row=>row.map(cell).join(',')).join('\r\n');
   const a=el('a');a.download='KPM-orders.csv';a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
@@ -76,15 +76,58 @@
   sheet.head.append(css);
   sheet.body.append(el('h1','KPM Private Limited'),el('h2','Payment receipt'),line('Order '+o.id),
    line('Ordered '+date(o.createdAt)+' IST'),line(delivery.name||''),items,
-   line('Delivery and packing included · '+money(o.fee||0)),el('h2','Verified payment · '+money(o.totalMinor)),
-   line('UPI reference · '+o.reference),line('Order status at download · '+o.status),
+   line(fees(o)),el('h2','Verified payment · '+money(o.totalMinor)),
+   line(payLabel(o)+(o.reference?' reference · '+o.reference:'')),line('Order status at download · '+o.status),
    line('For a tax invoice, contact KPM. This receipt confirms the recorded payment only.'));
   const a=el('a');a.download='KPM-receipt-'+o.id+'.html';
   a.href=URL.createObjectURL(new Blob(['<!doctype html>',sheet.documentElement.outerHTML],{type:'text/html;charset=utf-8'}));
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
  }
+ const payLabel=o=>({upi:'UPI',bank:'Bank transfer',cod:'Cash on delivery'})[o.paymentMethod]||'UPI';
+ const fees=o=>o.packing!=null?'Packing '+money(o.packing)+' · Courier '+money(o.courier):'Delivery and packing '+money(o.fee||0);
+ function rateEditor(area,rows,save,owner){
+  area.append(el('h3','Packing and courier charges by PIN'),line('Enter rupees per order. Set either charge to ₹0 to remove it. Removing the PIN restores manual review for future orders.'));
+  let edit;
+  if(owner){
+   edit=form('Save PIN charge',[['id','Six-digit PIN','text','',6],['packing','Packing charge (₹)','text','0',9],['courier','Courier charge (₹)','text','0',9]],v=>{
+    const packing=Math.round(Number(v.packing)*100),courier=Math.round(Number(v.courier)*100);
+    if(packing+courier>10000000)throw Error('Combined charges must be ₹1,00,000 or less.');
+    if(confirm('Apply '+money(packing+courier)+' to future orders for '+v.id+'?'))return save('rates',{id:v.id,packing,courier});
+   });
+   const fields=edit.elements;
+   Object.assign(fields.namedItem('id'),{inputMode:'numeric',pattern:'[1-9][0-9]{5}'});
+   for(const key of ['packing','courier'])Object.assign(fields[key],{inputMode:'decimal',pattern:'[0-9]+([.][0-9]{1,2})?',title:'Rupees with up to two decimal places'});
+   area.append(edit);
+  }
+  for(const x of rows){
+   const row=record(area,x.id,fees(x),'Total '+money(x.fee));
+   if(!owner)continue;
+   row.append(button('Edit charges',()=>{
+    edit.elements.namedItem('id').value=x.id;
+    edit.elements.packing.value=((x.packing||0)/100).toFixed(2);
+    edit.elements.courier.value=((x.courier??x.fee)/100).toFixed(2);
+    edit.elements.packing.focus();
+   }),button('Remove PIN',()=>confirm('Remove both charges for '+x.id+' and return it to manual review?')&&save('rates',{id:x.id},'DELETE')));
+  }
+ }
+ function checkoutEditor(area,cfg,save){
+  const box=el('div',null,'checkout-settings');
+  const enabled=(text,value)=>{
+   const label=el('label'),input=el('input');input.type='checkbox';input.checked=!!value;label.append(input,' '+text);box.append(label);return input;
+  };
+  box.append(el('h3','Checkout payment methods'),line('UPI uses your configured merchant account. Bank details are shown to buyers after order acceptance. Changes apply to new orders.'));
+  const cod=enabled('Cash on delivery',cfg.cod),bank=enabled('Bank transfer',cfg.bank);
+  const editor=form('Save payment methods',[['name','Account holder','text',cfg.bank?.name],['account','Account number','text',cfg.bank?.account,24],['ifsc','IFSC','text',cfg.bank?.ifsc,11]],v=>{
+   const details=bank.checked?{name:v.name.trim(),account:v.account,ifsc:v.ifsc.toUpperCase()}:null;
+   if(confirm('Save these payment methods for new orders?'))return save('checkout-config',{bank:details,cod:cod.checked,version:cfg.version});
+  });
+  Object.assign(editor.elements.account,{inputMode:'numeric',pattern:'[0-9]{6,24}'});
+  editor.elements.ifsc.pattern='[A-Za-z]{4}0[A-Za-z0-9]{6}';
+  const toggle=()=>editor.querySelectorAll('input').forEach(x=>{x.disabled=!bank.checked;x.parentElement.hidden=!bank.checked});
+  bank.onchange=toggle;toggle();box.append(editor);area.prepend(box);
+ }
  function orderList(host,rows,refresh,mode){
-  const admin=user().role==='admin',buyer=user().role==='customer';
+  const admin=user().role==='admin',manage=admin&&(!user().access||user().access.orders==='full'),buyer=user().role==='customer';
   const controls=el('div',null,'filters'),filter=el('input'),state=el('select'),from=el('input'),to=el('input'),results=el('div');
   filter.placeholder='Search order or item';filter.type='search';
   state.setAttribute('aria-label','Order status');state.add(new Option('All statuses',''));
@@ -132,12 +175,13 @@
      n.append(summary);
     }else n.append(el('summary',KPMOrderProgress.label(o.status)+' · '+money(o.totalMinor)+' · '+id));
     n.append(KPMOrderProgress.render(o));
-    if(o.fee>0)n.append(line("Delivery and packing · "+money(o.fee)));
+    if(o.fee>0||o.packing!=null)n.append(line(fees(o)));
+    if(admin||buyer)n.append(line('Payment method · '+payLabel(o)));
     if(o.delivery)n.append(line(Object.values(o.delivery).filter(Boolean).join(', ')));
     if(o.returnReason)n.append(line('Return request · '+o.returnReason),line(o.returnNote||''));
     const returns=(label,status,caption)=>n.append(form(label,[['note',caption,'text','',500]],v=>confirm(label+' for order '+id+'?')&&save('returns',{id,status,note:v.note.trim()})));
     if(buyer&&o.status==='delivered'&&!o.returnReason)returns('Request return','return_requested','Reason for return');
-    if(admin&&o.status==='return_requested'){
+    if(manage&&o.status==='return_requested'){
      returns('Confirm goods received','returned','Return inspection note');
      returns('Decline return','delivered','Reason for declining');
     }
@@ -147,7 +191,7 @@
     }
     if(o.tracking)n.append(line('Shipment · '+o.tracking));
     if(o.payment==='verified'&&(buyer||admin))n.append(button('Download payment receipt',()=>receipt(o)));
-    if(o.payment)n.append(line('UPI · '+o.payment+' · '+o.reference));
+    if(o.payment)n.append(line('Payment · '+o.payment+(o.reference?' · '+o.reference:'')));
     for(const i of o.items){
      n.append(line((i.name||i.variantId)+' × '+i.quantity+' · '+money(i.unitPriceMinor*i.quantity)));
      if(buyer&&o.status==='delivered'){
@@ -156,7 +200,7 @@
      }
     }
     async function save(key,v){await api('portal/'+key,v);await refresh()}
-    if(o.status==='requested'&&(buyer||admin)){
+    if(o.status==='requested'&&(buyer||manage)){
      for(const status of (buyer?['cancelled']:['accepted','rejected'])){
       n.append(button(({cancelled:'Cancel order',accepted:'Accept order',rejected:'Reject order'})[status],async()=>{
        if(!confirm('Change order '+id+' to '+status+'?'))return;
@@ -164,19 +208,26 @@
       }));
      }
     }
-    if(buyer&&o.status==='accepted'&&(!o.payment||o.payment==='rejected')){
-     const pay=button('View UPI details',async()=>{
-      const p=await api('portal/upi?order='+encodeURIComponent(id));
-      pay.replaceWith(line(p.merchant+' · '+p.upi+' · '+money(p.total)),line('Pay once using your UPI app. KPM will check your bank reference manually.'),
-       form('Submit payment reference',[['reference','UPI transaction reference','text','',32]],v=>save('payment',{id,reference:v.reference.trim()})));
+    const cod=o.paymentMethod==='cod';
+    if(cod&&!o.payment&&!['rejected','cancelled'].includes(o.status))n.append(line('Due on delivery · '+money(o.totalMinor)));
+    if(buyer&&!cod&&o.status==='accepted'&&(!o.payment||o.payment==='rejected')){
+     const bank=o.paymentMethod==='bank';
+     const pay=button(bank?'View bank details':'View UPI details',async()=>{
+      const p=await api('portal/'+(bank?'bank':'upi')+'?order='+encodeURIComponent(id));
+      pay.replaceWith(line(bank?p.name+' · Account '+p.account+' · IFSC '+p.ifsc+' · '+money(p.total):p.merchant+' · '+p.upi+' · '+money(p.total)),
+       line('Pay once. KPM will verify your reference manually.'),
+       form('Submit payment reference',[['reference',bank?'Bank transfer reference / UTR':'UPI transaction reference','text','',32]],v=>save('payment',{id,reference:v.reference.trim()})));
      });
      n.append(pay);
     }
-    if(admin&&o.payment==='pending')for(const status of ['verified','rejected'])n.append(button(status==='verified'?'Verify bank receipt':'Reject reference',()=>{
+    if(manage&&o.payment==='pending')for(const status of ['verified','rejected'])n.append(button(status==='verified'?'Verify bank receipt':'Reject reference',()=>{
      if(confirm('After checking the bank statement, mark '+money(o.totalMinor)+' for '+o.reference+' as '+status+'?'))return save('payment',{id,reference:o.reference,status});
     }));
     const next={accepted:'packed',packed:'shipped',shipped:'delivered'}[o.status];
-    if(admin&&next&&o.payment==='verified')n.append(form('Mark '+next,next==='shipped'?[['provider','Courier'],['tracking','Tracking ID']]:[],v=>save('dispatch',{id,status:next,...v})));
+    if(manage&&cod&&next==='delivered')n.append(button('Confirm cash collected & delivered',()=>{
+     if(confirm('Confirm the full '+money(o.totalMinor)+' was collected and the order was delivered?'))return save('dispatch',{id,status:next,collected:true});
+    }));
+    else if(manage&&next&&(cod||o.payment==='verified'))n.append(form('Mark '+next,next==='shipped'?[['provider','Courier'],['tracking','Tracking ID']]:[],v=>save('dispatch',{id,status:next,...v})));
     results.append(n);
    }
   }
@@ -197,7 +248,7 @@
   const act=(row,k,id,status)=>row.append(button('Mark '+status,()=>save(k,{id,status})));
   try{
    if(['overview','dashboard','orders','payments','reports','delivery','tracking','analytics','customer'].includes(key)){
-    const orders=await all('orders'+(customer?'?customer='+encodeURIComponent(customer):''));
+    const orders=identity.access?.orders==='none'?[]:await all('orders'+(customer?'?customer='+encodeURIComponent(customer):''));
     if(key==='overview'){
      const [points,addresses]=await Promise.all([all('portal/rewards'),all('portal/addresses')]);
      metrics(area,{'Reward points':points[0]?.points_balance??0,'Saved addresses':addresses.length});
@@ -207,7 +258,7 @@
      const items=await all('inventory');
      metrics(area,{'Active listings':items.filter(x=>x.active&&x.productStatus==='published').length,'Out of stock':items.filter(x=>!x.quantity).length});
     }
-    orderList(area,orders,refresh,key);
+    if(identity.access?.orders!=='none')orderList(area,orders,refresh,key);
     if(customer){
      if(identity.superAdmin){
       const key=crypto.randomUUID();
@@ -227,14 +278,22 @@
    }
    if(key==='addresses'){
     const addresses=await all('portal/addresses');
-    const fields=['name','mobile','pin','address','state','district','village','city','type'];
+    const fields={name:'Recipient name',mobile:'Mobile number',pin:'PIN code',address:'House, street or area',state:'State',district:'District',village:'Village / post office',city:'City (optional)',type:'Label (Home, Work, Other)'};
+    const edit=el('div');
     function editor(item={}){
-     return form('Save address',fields.map(k=>[k,k==='type'?'Address label':k,'text',item[k]||'',180]),v=>save('addresses',{...v,id:item.id}));
+     const f=form(item.id?'Update address':'Save address',Object.entries(fields).map(([k,label])=>[k,label,'text',item[k]||'',180]),v=>save('addresses',{...v,id:item.id}));
+     f.elements.city.required=false;
+     Object.assign(f.elements.mobile,{inputMode:'numeric',pattern:'[6-9][0-9]{9}',maxLength:10});
+     Object.assign(f.elements.pin,{inputMode:'numeric',pattern:'[1-9][0-9]{5}',maxLength:6});
+     f.append(button('Cancel',()=>edit.replaceChildren()));
+     edit.replaceChildren(f);f.elements.namedItem('name').focus();
     }
-    const edit=el('div');edit.append(editor());area.append(edit);
+    area.append(line(addresses.length+' of 20 addresses saved. Choose any saved address at checkout.'));
+    if(addresses.length<20)area.append(button('Add address',()=>editor()));
+    area.append(edit);
     for(const row of addresses){
-     const d=JSON.parse(row.details),n=record(area,d.type,Object.values(d).join(', '));
-     n.append(button('Edit',()=>{edit.replaceChildren(editor({...d,id:row.id}));edit.scrollIntoView()}),button('Remove',()=>confirm('Remove this saved address?')&&save('addresses',{id:row.id},'DELETE')));
+     const d=JSON.parse(row.details),n=record(area,d.type+' · '+d.name,[d.address,d.village,d.city,d.district,d.state,d.pin].filter(Boolean).join(', '),d.mobile);
+     n.append(button('Edit',()=>editor({...d,id:row.id})),button('Remove',()=>confirm('Remove this saved address?')&&save('addresses',{id:row.id},'DELETE')));
     }
    }
    if(key==='settings'){
@@ -272,14 +331,10 @@
     }
    }
    if(key==='delivery'&&admin){
-    area.append(el('h3','Delivery and packing by PIN'),line('One charge per order. Unlisted PINs require manual review.'));
-    if(identity.superAdmin)area.append(form('Save PIN charge',[['id','Six-digit PIN','text','',6],['fee','Charge in paise','number']],v=>confirm('Apply '+money(Number(v.fee))+' to future orders for '+v.id+'?')&&save('rates',{id:v.id,fee:Number(v.fee)})));
-    for(const x of await all('portal/rates')){
-     const row=record(area,x.id,money(x.fee));
-     if(identity.superAdmin)row.append(button('Remove charge',()=>confirm('Return this PIN to manual review?')&&save('rates',{id:x.id},'DELETE')));
-    }
+    const rates=el('div');rateEditor(rates,await all('portal/rates'),save,identity.superAdmin);area.prepend(rates);
    }
    if(key==='payments'&&identity.superAdmin){
+    checkoutEditor(area,await api('portal/checkout-config'),save);
     area.append(el('h3','Partner commission'),line('Rates apply to future orders only.'));
     for(const x of await all('portal/commissions')){
      const row=record(area,x.display_name,x.percent==null?'No rate set':x.percent+'%');
@@ -346,11 +401,15 @@
      if(dataset==='rewards')record(area,x.points_balance+' points',admin?x.customer_id:'Current balance');
     }
    }
+   if(identity.access?.[({campaigns:'offers',listings:'products'})[key]||key]==='view'&&['listings','campaigns','reviews'].includes(key)){
+    area.querySelectorAll('form,.record button').forEach(n=>n.remove());
+   }
    if(user()===identity&&versions.get(host)===rev)notice.replaceWith(area);
   }catch(e){notice.textContent=e.message}
  }
  function show(key){
   if(!user())return;
+  if(document.getElementById('tab-'+key)?.hasAttribute('data-denied'))return;
   const host=document.getElementById('tab-'+key)?.querySelector('[data-live]');
   if(host)load(host,host.dataset.live);
  }

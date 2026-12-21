@@ -69,7 +69,8 @@ async function orders(db,a,url,headers){
  const mine=a.role==="partner"?"AND i.partner_id=?":"";
  const rows=await db.prepare(`WITH selected AS (SELECT o.id,o.status,o.created_at,o.currency,o.customer_id FROM orders o WHERE 1=1 ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?)
  SELECT s.id,s.status,s.created_at AS createdAt,s.currency,i.id itemId,
- (SELECT group_concat(to_status||' · '||created_at,' / ') FROM (SELECT * FROM commerce_order_reviews WHERE order_id=s.id ORDER BY rowid)) timeline,
+ (SELECT json_group_array(json_object('from',from_status,'status',to_status,'at',created_at))
+   FROM (SELECT from_status,to_status,created_at FROM commerce_order_reviews WHERE order_id=s.id ORDER BY rowid)) statusHistory,
  (SELECT provider||' · '||tracking_number FROM shipments WHERE order_id=s.id ORDER BY rowid DESC LIMIT 1) tracking,
  (SELECT moderation_status FROM reviews WHERE order_item_id=i.id LIMIT 1) reviewed,
  ${a.role==="partner"?"":`(SELECT reason FROM portal_returns WHERE order_id=s.id) returnReason,
@@ -83,8 +84,16 @@ async function orders(db,a,url,headers){
  LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN products p ON p.id=v.product_id ORDER BY s.created_at DESC,s.id DESC,i.id`)
  .bind(...bindings,limitOf(url),offsetOf(url),...(a.role==="partner"?[a.partner_id]:[])).all();
  const result=new Map();
- for(const x of rows.results||[]){if(!result.has(x.id))result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:x.fee??0,fee:x.fee,items:[],timeline:x.timeline,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
- const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({itemId:x.itemId,reviewed:x.reviewed,variantId:x.variantId,name:x.name,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
+ for(const x of rows.results||[]){
+  if(!result.has(x.id)){
+   // Return ordered milestones without exposing staff IDs or private notes.
+   const statusHistory=JSON.parse(x.statusHistory);
+   const timeline=statusHistory.map(e=>e.status+' · '+e.at).join(' / ')||null;
+   result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:x.fee??0,fee:x.fee,
+    items:[],statusHistory,timeline,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,
+    customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
+  }
+  const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({itemId:x.itemId,reviewed:x.reviewed,variantId:x.variantId,name:x.name,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
  return json({data:[...result.values()]},200,headers);
 }
 async function requestOrder(req,db,a,headers){

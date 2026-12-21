@@ -169,10 +169,12 @@ async function signIn(role,username="test-"+role){
 }
 
 page.on("pageerror", error => errors.push(error.stack || error.message));
-let submitted, invoiceProfile={version:0,fields:{}};
+let submitted, orderFixtures=[], invoiceProfile={version:0,fields:{}};
 await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
  const r=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  if(r.method()==='OPTIONS')return route.fulfill({status:204,headers});
+ if(r.method()==='GET'&&new URL(r.url()).pathname==='/api/commerce/orders')
+  return route.fulfill({headers,json:{data:orderFixtures}});
  if(r.url().endsWith('/portal/invoice-profile')){
   if(sessions.get(r.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
   if(r.method()==='POST')invoiceProfile={fields:r.postDataJSON().fields,version:invoiceProfile.version+1};
@@ -243,6 +245,41 @@ try {
 
   await page.goto(base+"/customer/",{waitUntil:"domcontentloaded"});
   await signIn("customer");
+  const stages=['accepted','packed','shipped','delivered','return_requested','returned','refunded'];
+  const history=stages.map((status,i)=>({status,at:'2026-12-11 18:'+ (42+i) +':00'}));
+  const order=(id,events)=>({id,status:events.at(-1).status,createdAt:'2026-12-11 18:41:00',
+    items:[],totalMinor:4000,statusHistory:events});
+  orderFixtures=[
+    order('normal',history.slice(0,4)),order('request',history.slice(0,5)),
+    order('processing',history.slice(0,6)),order('completed',history),
+    order('declined',[...history.slice(0,5),{from:'return_requested',status:'delivered',at:'2026-12-12 08:00:00'}]),
+    order('cancelled',[{status:'cancelled',at:'2026-12-11 18:42:00'}])
+  ];
+  await page.locator('button[data-tab="orders"]').click();
+  const cards=page.locator('#tab-orders details');
+  await cards.first().locator('summary').waitFor({timeout:5000});
+  for(const [i,current,count,pending] of [[0,'delivered',4,0],[1,'return_requested',7,2],[2,'returned',7,1],
+    [3,'refunded',7,0],[4,'return_declined',6,0],[5,'cancelled',2,0]]){
+    const card=cards.nth(i);
+    await card.locator('summary').click();
+    const steps=card.locator('.kp-step');
+    if(await steps.count()!==count || await card.locator('[aria-current=step]').getAttribute('data-stage')!==current ||
+       await card.locator('.kp-pending').count()!==pending || await card.locator('.kp-step time').count()!==count-pending ||
+       await card.locator('[data-state=pending] time').count())throw Error('Invalid timeline for '+current);
+    if(i===4 && await card.locator('[data-stage=delivered] time').getAttribute('datetime')!=='2026-12-11T18:45:00.000Z')
+      throw Error('Declined return changed delivery date');
+    if(i===3){
+      if(!/12 Dec 2026\s+12:11 am/.test(await steps.first().locator('time').textContent()))throw Error('Expected IST');
+      const list=card.locator('.kp-steps');
+      if(await list.evaluate(n=>getComputedStyle(n).flexDirection!=='row'))throw Error('Desktop timeline layout');
+      await page.setViewportSize({width:320,height:700});
+      if(await list.evaluate(n=>getComputedStyle(n).flexDirection!=='column'||n.scrollWidth>n.clientWidth))
+        throw Error('Mobile timeline layout');
+      await page.setViewportSize({width:1365,height:900});
+    }
+    await card.locator('summary').click();
+  }
+  orderFixtures=[];
   await page.route("https://api.postalpincode.in/pincode/635207",route=>route.abort());
   await page.goto(base+"/customer/checkout/",{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>document.querySelector("#delivery-pin").value==="635207",null,{timeout:5000});

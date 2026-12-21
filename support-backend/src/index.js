@@ -53,7 +53,14 @@ async function handle(req,env) {
   }
   const access = path==="/api/support/access";
   if(access && !root) return denied();
-  if(admin && !root && !await sql("SELECT 1 FROM support_access WHERE user_id=? AND enabled=1",uid).first()) return denied();
+  if(admin && !root){
+    if(user.access){
+      const chat=user.access.chat;
+      // Only full agents are eligible for new call routing or assignment.
+      await sql("INSERT INTO support_access VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled WHERE enabled<>excluded.enabled",uid,Number(chat==="full")).run();
+      if(chat!=="full" && (chat!=="view" || method!=="GET" || path.startsWith("/api/support/calls") || path==="/api/support/incoming"))return denied();
+    }else if(!await sql("SELECT 1 FROM support_access WHERE user_id=? AND enabled=1",uid).first())return denied();
+  }
   let b={};
   if(["POST","PATCH"].includes(method)&&!path.endsWith("/files") && !path.endsWith("/attachments")){
     if(!req.headers.get("content-type")?.startsWith("application/json")) return fail(415,"JSON required");

@@ -38,7 +38,7 @@
 @media(max-width:520px){.order-detail-grid{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="../assets/customer-site-redesign.css?v=1">
-<link rel="stylesheet" href="../assets/portals.css?v=1"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/order-progress.css?v=55"></head>
+<link rel="stylesheet" href="../assets/portals.css?v=56"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/order-progress.css?v=55"></head>
 <body>
 <header class="top"><a class="brand" href="../">KPM<small>PRIVATE LIMITED</small></a><div style="display:flex;gap:16px;align-items:center"><a class="back" href="login/">Sign in / Create account</a><a class="back" href="../">← Back to marketplace</a></div></header>
 <main class="wrap">
@@ -67,7 +67,7 @@
 </form>
 <div class="detail-grid" style="margin-top:18px"><div class="detail"><small>ACCOUNT STATUS</small><b id="profile-account-status">—</b></div><div class="detail"><small>EMAIL VERIFICATION</small><b id="profile-verification">—</b></div></div>
 <p class="form-note">Your registered details are loaded automatically from your signed-in account. You can update your name here. Username, email and mobile are read-only account identity details.</p>
-</div></section>
+</div><div class="panel"><h2>Saved addresses</h2><div class="live" data-live="addresses" aria-live="polite"></div></div></section>
 <section id="tab-support" class="tab hidden"><div class="panel"><h2>KPM Care</h2><div class="live" data-live="support" aria-live="polite"></div></div></section>
 </div></div><div class="foot">KPM Private Limited · Customer account</div>
 </main>
@@ -132,4 +132,4 @@ document.querySelector('[data-tab="profile"]').addEventListener('click',()=>{if(
 if(identity()?.role==='customer')loadProfile();
 })();
 </script>
-<script src="../assets/kpm-support.js?v=48" defer></script><script src="../assets/kpm-login.js?v=15" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/portals.js?v=55" defer></script></body></html>
+<script src="../assets/kpm-support.js?v=48" defer></script><script src="../assets/kpm-login.js?v=15" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/portals.js?v=56" defer></script></body></html>

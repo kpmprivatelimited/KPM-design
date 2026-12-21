@@ -16,3 +16,9 @@
 .live audio{max-width:100%}
 .tab,.panel,.main,main{min-width:0}
 .layout>.side{min-width:0;max-width:100%}.layout>.side .menu{min-width:0;max-width:100%}
+.live .checkout-settings{padding:18px;background:#f5f9f7;border:1px solid #d8e5dd;border-radius:14px;margin-bottom:18px}
+.live .checkout-settings>label{display:inline-flex;gap:8px;align-items:center;margin:8px 16px 0 0;font-size:14px}
+.live .checkout-settings input[type=checkbox]{width:18px;height:18px;accent-color:#105737}
+.live .checkout-settings label[hidden]{display:none!important}
+.live[data-live=addresses] form{padding:12px;background:#f5f9f7;border-radius:12px}
+.live[data-live=addresses] form input{width:100%;box-sizing:border-box}

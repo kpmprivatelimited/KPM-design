@@ -8,7 +8,7 @@ const sections=['live','history','activity','alerts'];
 let rights=[],owner=false,page=0,rows=[],cols=[],timer=0,epoch=0,accessTimer=0,activeUser=null;
 const user=()=>window.KPMAuth?.getUser();
 const visible=()=>!!user()&&!document.hidden&&panel.classList.contains('active');
-const allowed=k=>rights.includes(k),fmt=v=>v===null||v===undefined||v===''?'—':String(v),date=v=>v?new Date(typeof v==='number'?v*1000:String(v).replace(' ','T')+'Z').toLocaleString('en-IN'):'—';
+const allowed=k=>rights.includes(k),fmt=v=>v===null||v===undefined||v===''?'—':String(v),date=v=>v?new Date(typeof v==='number'?v*1000:String(v).replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}):'—';
 const state=t=>{$('lm-state').textContent=t};
 async function api(path='',method='GET',body){
  const r=await window.KPMAuth.request(path.startsWith('/api/')?path:BASE+path,{method,cache:'no-store',signal:AbortSignal.timeout(15000),...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
@@ -68,15 +68,43 @@ function filtered(){const q=$('lm-search').value.toLowerCase().trim();return row
 function actionButton(host,label,fn){const b=document.createElement('button');b.type='button';b.className='btn light';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){state(e.message)}finally{b.disabled=false}};host.append(b);}
 function render(){
  const view=$('lm-section').value,head=$('lm-head'),body=$('lm-body');head.replaceChildren();body.replaceChildren();
- cols=columns(view);const tr=document.createElement('tr');for(const [name] of cols){const th=document.createElement('th');th.textContent=name;tr.append(th)}
+ cols=columns(view);
+ // Group related fields on screen. Keep individual columns for search and CSV.
+ const groups=[
+  ['Account',['Account','Role','Account status']],['Session',['Status','Session duration','Event','Time']],
+  ['Network',['IPv4 address','IPv6 address','Location']],['Device',['Device model','Browser','Hostname (user-entered)']],
+  ['Activity',['Login / observed','Last active','Ended']],['Sign-in',['Login method','Email TFA','Authenticator']]
+ ];
+ const display=view==='activity'?cols.map(c=>[c[0],[c]]):groups.map(([label,keys])=>
+  [label,keys.map(key=>cols.find(c=>c[0]===key)).filter(Boolean)]).filter(([,group])=>group.length);
+ const tr=document.createElement('tr');
+ for(const [name] of display){const th=document.createElement('th');th.scope='col';th.textContent=name;tr.append(th)}
  const actions=view==='live'&&(allowed('revoke')||allowed('suspend')||allowed('block'));if(actions){const th=document.createElement('th');th.textContent='Actions';tr.append(th)}head.append(tr);
  const data=filtered();
- for(const r of data){const row=body.insertRow();for(const [name,val] of cols){const td=row.insertCell();td.dataset.label=name;td.textContent=fmt(val(r));if(name==='Status'){td.style.color=r.status==='online'?'#24643b':'#778075';td.style.fontWeight='700'}}
+ for(const r of data){const row=body.insertRow();for(const [label,group] of display){
+  const td=row.insertCell();td.dataset.label=label;
+  const content=document.createElement('div');
+  for(const [name,val] of group){
+   const value=val(r);
+   if(!value&&['Hostname (user-entered)','Ended','IPv6 address'].includes(name))continue;
+   if(name==='IPv4 address'&&ipv6(r))continue;
+   if(name==='Hostname (user-entered)'&&!r.hostname)continue;
+   const item=document.createElement('div');
+   if(['Login / observed','Last active','Ended','Email TFA','Authenticator','Hostname (user-entered)'].includes(name)){
+    const caption=document.createElement('small');
+    caption.textContent=(name==='Login / observed'?'Started':name)+' ';item.append(caption);
+   }
+   item.append(fmt(value));
+   if(name==='Status')item.className=r.status==='online'?'lm-online':'lm-offline';
+   content.append(item);
+  }
+  td.append(content);
+ }
  if(actions){const td=row.insertCell();td.dataset.label='Actions';const protectedUser=r.role==='superadmin'||r.user_id===user()?.id||(!owner&&r.role==='admin');if(!protectedUser&&allowed('revoke')&&!r.ended_at&&r.expires_at*1000>Date.now())actionButton(td,'Force logout',async()=>{if(confirm('Terminate this session?')){await api('/revoke','POST',{id:r.id});await refresh();}});
  if(!protectedUser&&allowed('suspend')&&['active','suspended'].includes(r.account_status)){const restore=r.account_status==='suspended';actionButton(td,restore?'Restore':'Suspend',async()=>{if(confirm(restore?'Restore this account?':'Suspend this account and revoke its sessions?')){await api(restore?'/restore':'/suspend','POST',{id:r.user_id});await refresh();}});}
  if(allowed('block')&&allowed('ip')&&r.ip&&r.role!=='superadmin')actionButton(td,'Block IP',async()=>{if(confirm('Block future sign-ins from this IP address? Shared networks may affect several users.')){await api('/blocks','POST',{ip:r.ip,blocked:true});await refresh();}});
  }}
- if(!data.length){const cell=body.insertRow().insertCell();cell.colSpan=cols.length+Number(actions);cell.textContent='No recorded activity matches these filters.';}
+ if(!data.length){const cell=body.insertRow().insertCell();cell.colSpan=display.length+Number(actions);cell.textContent='No recorded activity matches these filters.';}
 }
 async function refresh(){
  clearTimeout(timer);

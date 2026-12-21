@@ -316,6 +316,10 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const session=JSON.parse(sessionStorage.getItem('kpm-account-session-'+user.role)||'null');
     if(!session||session.user.id!==user.id||session.expiresAt<=Date.now())return;
     const staff=user.role==='admin'||user.role==='super_admin'||user.superAdmin===true;
+    if(staff&&user.access?.chat==='none')return;
+    const readOnly=staff&&user.access?.chat==='view';
+    panel.classList.toggle('kc-readonly',readOnly);
+    if(readOnly)form.setAttribute('inert','');else form.removeAttribute('inert');
     const desk=!!(staff&&workspace);
     panel.classList.toggle('kpm-staff',staff);
     panel.dataset.care=staff?'admin':user.role==='partner'?'evergreen':theme;
@@ -356,6 +360,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     const current=()=>active===state && window.KPMAuth.getUser()?.id===user.id;
     async function api(path,method='GET',body){
       if(!current())throw Error('Session changed');
+      if(readOnly&&method!=='GET')throw Error('View-only access.');
       const requestSignal=AbortSignal.any([state.controller.signal,AbortSignal.timeout(12000)]);
       const r=await fetch(supportOrigin+'/api/support/'+path,{
         method,redirect:'error',signal:requestSignal,
@@ -423,7 +428,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     list.addEventListener('click',e=>{const item=e.target.closest('[data-conversation-id]');if(!item||list.disabled)return;selectThread(item.dataset.conversationId,!state.cid);pane('thread');if(!staff)switchInboxPage('chats');refresh().catch(report)});
     let inboxFilter='active',inboxConversations=[],closeChatButton=null,reopenChatButton=null;
     function conversationStatus(c){const values=[c?.ticket_status,c?.status].map(v=>String(v||'').toLowerCase());if(values.includes('closed'))return 'closed';if(values.includes('resolved'))return 'resolved';if(values.includes('pending'))return 'in_progress';return values.find(Boolean)||'open'}
-    function updateChatActions(){const selected=inboxConversations.find(c=>c.id===state.cid);const isClosed=['closed','resolved'].includes(conversationStatus(selected));if(closeChatButton)closeChatButton.hidden=!selected||isClosed;if(reopenChatButton)reopenChatButton.hidden=!selected||!isClosed}
+    function updateChatActions(){const selected=inboxConversations.find(c=>c.id===state.cid);const isClosed=['closed','resolved'].includes(conversationStatus(selected));if(closeChatButton)closeChatButton.hidden=readOnly||!selected||isClosed;if(reopenChatButton)reopenChatButton.hidden=readOnly||!selected||!isClosed}
     const filterBar=document.createElement('div');
     filterBar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px';
     function makeFilter(label,value){
@@ -769,8 +774,8 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       identity.replaceChildren(avatar(name),node('strong','',name));
       profileTicket.textContent=selected?.ticket_id?'Ticket #'+selected.ticket_id.slice(0,12):'No ticket yet';
       subject.textContent=selected?.subject||'';
-      if(state.createTicket)state.createTicket.hidden=!selected||!!selected.ticket_id;
-      if(state.claim)state.claim.hidden=!selected||selected.assigned_to===user.id;
+      if(state.createTicket)state.createTicket.hidden=readOnly||!selected||!!selected.ticket_id;
+      if(state.claim)state.claim.hidden=readOnly||!selected||selected.assigned_to===user.id;
       const key=selected?[selected.id,selected.last_message_at,selected.updated_at,selected.assigned_to,selected.ticket_status].join('|'):'';
       if(key===activityKey)return;
       activityKey=key;
@@ -1531,7 +1536,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     function controls(){
 
       // Keep the call launcher visible; while a call is active its handler safely ignores extra taps.
-      callButton.hidden=false;
+      callButton.hidden=readOnly;
       callButton.title=staff?'Call selected customer or partner':'Call KPM Care';
       callButton.setAttribute('aria-label',callButton.title);
       accept.hidden=!call||call.caller_id===user.id||!!call.pc;
@@ -1602,6 +1607,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       }
     }
     async function pollCall(){
+      if(readOnly)return;
       if(busy||!current())return;
       busy=true;
       try{
@@ -1712,7 +1718,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(assignmentSelect){
         if(document.activeElement!==assignmentSelect)assignmentSelect.replaceChildren(new Option('Assign agent',''),...(agents||[]).map(a=>new Option(a.display_name,a.id)));
         if(document.activeElement!==assignmentSelect)assignmentSelect.value=selected?.assigned_to||'';
-        assignmentSelect.disabled=!selected||!(agents||[]).length;
+        assignmentSelect.disabled=readOnly||!selected||!(agents||[]).length;
       }
       if(staff){
         customerDetails.style.display=selected?'block':'none';
@@ -1734,9 +1740,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           const val=document.createElement('strong');val.textContent=String(value);val.style.cssText='display:block;overflow-wrap:anywhere;font-size:13px';
           cell.append(caption,val);detailGrid.append(cell);
         }
-        detailStatus.disabled=!selected;
+        detailStatus.disabled=readOnly||!selected;
         detailStatus.value=selected?(conversationStatus(selected)==='closed'?'resolved':conversationStatus(selected)):'open';
-        viewCustomerButton.hidden=!selected?.created_by;
+        viewCustomerButton.hidden=user.access?.customers==='none'||!selected?.created_by;
       }
       if(desk)showDetails(selected);
       ticket.textContent=selected?.ticket_id?'Ticket #'+selected.ticket_id.slice(0,8)+' · '+conversationStatus(selected).replaceAll('_',' '):'';
@@ -1803,9 +1809,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       }
       messages.scrollTop=state.lastThread===state.cid&&distance>40?before:messages.scrollHeight;
       state.lastThread=state.cid;
-      note.textContent=state.assigned?'Messages saved · Voice available':staff?'Assign this request to take a call.':'Waiting for an agent to accept.';
+      note.textContent=readOnly?'View-only access':state.assigned?'Messages saved · Voice available':staff?'Assign this request to take a call.':'Waiting for an agent to accept.';
       const seq=data.messages.at(-1)?.seq;
-      if(seq && panel.classList.contains('open') && messages.getClientRects().length && !document.hidden && state.read!==seq){
+      if(!readOnly && seq && panel.classList.contains('open') && messages.getClientRects().length && !document.hidden && state.read!==seq){
         await api(path+'read','POST',{seq});
         state.read=seq;
       }

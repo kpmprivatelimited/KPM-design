@@ -1,6 +1,6 @@
 // Additive username/password + email OTP authentication for the original KPM portals.
 import { scryptSync, timingSafeEqual } from 'node:crypto';
-import { actor } from './commerce.js';
+import { actor, adminRights, rightsFor, permits } from './commerce.js';
 import { handleLoginMonitor, manageMonitorAccess, recordLogin, recordLogout, isLoginBlocked, purgeMonitor } from './login-monitor.js';
 
 const enc = new TextEncoder();
@@ -190,7 +190,7 @@ async function issueSession(db,h,user,role,stamp,verified){
     ?db.prepare('INSERT INTO auth_sessions(token_hash,user_id,created_at,expires_at) SELECT ?,user_id,?,? FROM account_credentials WHERE user_id=? AND updated_at=? RETURNING user_id').bind(hash,stamp,stamp+lifetime,user.id,user.updated_at)
     :db.prepare('INSERT INTO commerce_staff_sessions(token_hash,user_id,role,mfa_verified_at,expires_at) SELECT ?,user_id,?,?,? FROM account_credentials WHERE user_id=? AND updated_at=? RETURNING user_id').bind(hash,role,verified?stamp:0,stamp+lifetime,user.id,user.updated_at);
   if(!await session.first())return invalid(h);
-  return response(h,{token,expiresInSeconds:lifetime,user:{id:user.id,role,username:user.username,name:user.full_name,superAdmin:await isSuperAdmin(db,user.id,role)}});
+  return response(h,{token,expiresInSeconds:lifetime,user:{id:user.id,role,username:user.username,name:user.full_name,access:await rightsFor(db,{id:user.id,role}),superAdmin:await isSuperAdmin(db,user.id,role)}});
 }
 async function matchCode(env,helpers,id,cipher,code){
   if(!codeOK(code))return -1;
@@ -284,10 +284,11 @@ async function manageAdmins(req,env,h,a,helpers,path){
  const roster=` FROM users u JOIN account_credentials c ON c.user_id=u.id JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
  WHERE r.code='admin' AND u.status IN ('active','pending') AND NOT EXISTS(SELECT 1 FROM user_roles z JOIN roles y ON y.id=z.role_id WHERE z.user_id=u.id AND y.code<>'admin')`;
  if(path===base&&req.method==='GET'){
-  const list=await db.prepare('SELECT u.id,u.email,u.status,c.username,c.full_name AS name,c.updated_at AS version,EXISTS(SELECT 1 FROM account_super_admin sa WHERE sa.user_id=u.id) AS super_admin'+roster+' ORDER BY super_admin DESC,c.username').all();
-  return response(h,{data:list.results.map(({super_admin,...x})=>({...x,self:x.id===a.id,superAdmin:!!super_admin}))});
+  const list=await db.prepare('SELECT u.id,u.email,u.status,c.username,c.full_name AS name,c.updated_at AS version,(SELECT rights FROM admin_module_access WHERE user_id=u.id) AS rights,EXISTS(SELECT 1 FROM account_super_admin sa WHERE sa.user_id=u.id) AS super_admin'+roster+' ORDER BY super_admin DESC,c.username').all();
+  return response(h,{data:list.results.map(({super_admin,rights,...x})=>({...x,access:rights?JSON.parse(rights):undefined,self:x.id===a.id,superAdmin:!!super_admin}))});
  }
- const target=path.slice(base.length+1);
+ const accessOnly=req.method==='PATCH'&&path.endsWith('/access');
+ const target=path.slice(base.length+1,accessOnly?-7:undefined);
  const create=path===base&&req.method==='POST',remove=req.method==='DELETE'&&idOK(target),edit=req.method==='PATCH'&&idOK(target);
  if(!create&&target===a.id)return response(h,{error:'SELF_PROTECTED'},403);
  if(!create&&!remove&&!edit)return response(h,{error:'NOT_FOUND'},404);
@@ -304,17 +305,27 @@ async function manageAdmins(req,env,h,a,helpers,path){
  const eventGuard='EXISTS(SELECT 1 FROM audit_logs WHERE id=? AND actor_user_id=? AND entity_id=?)';
  const eventArgs=[event,a.id,id];
  const revoke=()=>['commerce_staff_sessions','auth_sessions'].map(t=>db.prepare("UPDATE "+t+" SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+eventGuard).bind(stamp,id,...eventArgs));
+ const rights=adminRights(b.access??{});
+ const writeRights=()=>db.prepare('INSERT INTO admin_module_access(user_id,rights) SELECT ?,? WHERE '+eventGuard+' ON CONFLICT(user_id) DO UPDATE SET rights=excluded.rights').bind(id,JSON.stringify(rights),...eventArgs);
+ if(accessOnly){
+  if(!rights||!b.access)return response(h,{error:'INVALID_FIELDS'},400);
+  const result=await db.batch([
+   db.prepare(`UPDATE users SET status=status WHERE id=? AND ${targetGuard} RETURNING id`).bind(id,...auth),
+   audit('admin_access_updated'),writeRights(),...revoke()
+  ]);
+  return result[0].results.length?response(h,{ok:true}):invalid(h);
+ }
  if(remove){
   const result=await db.batch([
    db.prepare(`UPDATE users SET status='closed',email=NULL,phone=NULL WHERE id=? AND ${targetGuard} RETURNING id`).bind(id,...auth),
    audit('admin_deleted'),...revoke(),
-   ...['admin_invitations','staff_credentials','account_credentials','user_roles'].map(t=>db.prepare("DELETE FROM "+t+" WHERE user_id=? AND "+eventGuard).bind(id,...eventArgs))
+   ...['admin_module_access','admin_invitations','staff_credentials','account_credentials','user_roles'].map(t=>db.prepare("DELETE FROM "+t+" WHERE user_id=? AND "+eventGuard).bind(id,...eventArgs))
   ]);
   return result[0].results.length?response(h,{ok:true}):invalid(h);
  }
  const name=typeof b.name==='string'?b.name.trim():'',email=normalizeEmail(b.email),username=normalizeUsername(b.username);
  // Only this endpoint can create ordinary administrators; no caller may assign super-admin.
- if(!name||name.length>100||!email||!username||username==='kpm'||b.role!==undefined||b.superAdmin!==undefined||!validPassword(b.newPassword)||b.newPassword!==b.confirmPassword)return response(h,{error:'INVALID_FIELDS'},400);
+ if(!rights||!name||name.length>100||!email||!username||username==='kpm'||b.role!==undefined||b.superAdmin!==undefined||!validPassword(b.newPassword)||b.newPassword!==b.confirmPassword)return response(h,{error:'INVALID_FIELDS'},400);
  const verifier=await passwordHash(b.newPassword,cfg.secret);
  try{
   if(create){
@@ -322,7 +333,7 @@ async function manageAdmins(req,env,h,a,helpers,path){
     db.prepare(`INSERT INTO users(id,email,password_hash,status) SELECT ?,?,'account-auth:external-verifier','active' WHERE ${guard} RETURNING id`).bind(id,email,...auth),
     db.prepare("INSERT INTO user_roles(user_id,role_id) SELECT id,(SELECT id FROM roles WHERE code='admin') FROM users WHERE id=?").bind(id),
     db.prepare("INSERT INTO account_credentials(user_id,username,full_name,password_hash,updated_at) SELECT id,?,?,?,? FROM users WHERE id=?").bind(username,name,verifier,stamp,id),
-    audit('admin_created')
+    audit('admin_created'),writeRights()
    ]);
    if(!result[0].results.length)return invalid(h);
    return response(h,{ok:true},201);
@@ -456,6 +467,7 @@ export async function handleAccount(req,env,h,helpers){
       const row=await env.DB.prepare('SELECT c.password_hash FROM account_credentials c JOIN commerce_staff_sessions s ON s.user_id=c.user_id WHERE c.user_id=? AND s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND s.mfa_verified_at>?').bind(a.id,await digest(helpers.bearer(req)),now(),now()-43200).first();
       return !!row&&await verifyPassword(password,cfg.secret,row.password_hash);
     });
+    if(a.role==='admin'&&/^\/api\/auth\/account\/(customers|partners)(?:\/|$)/.test(path)&&!permits(await rightsFor(env.DB,a),path.split('/')[4],m))return response(h,{error:'FORBIDDEN'},403);
     if(path==='/api/auth/account/customers'||path.startsWith('/api/auth/account/customers/'))return await manageCustomers(req,env,h,a,helpers,path);
     if(path==='/api/auth/account/admins'||path.startsWith('/api/auth/account/admins/'))return await manageAdmins(req,env,h,a,helpers,path);
     if(path==='/api/auth/account/tfa'||path.startsWith('/api/auth/account/tfa/'))return await security(req,env,h,helpers,a,path);
@@ -463,7 +475,7 @@ export async function handleAccount(req,env,h,helpers){
     if(path==='/api/auth/account/me'&&m==='GET'){
       const c=await env.DB.prepare('SELECT username,full_name FROM account_credentials WHERE user_id=?').bind(a.id).first();
       if(!c)return invalid(h);
-      return response(h,{user:{id:a.id,role:a.role,username:c.username,name:c.full_name,superAdmin:await isSuperAdmin(env.DB,a.id,a.role)}});
+      return response(h,{user:{id:a.id,role:a.role,username:c.username,name:c.full_name,access:await rightsFor(env.DB,a),superAdmin:await isSuperAdmin(env.DB,a.id,a.role)}});
     }
     if(path==='/api/auth/account/logout'&&m==='POST'){
       const hash=await digest(helpers.bearer(req));const table=a.role==='customer'?'auth_sessions':'commerce_staff_sessions';

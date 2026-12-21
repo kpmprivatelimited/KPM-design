@@ -1,0 +1,50 @@
+[data-denied],#tab-products.view-access :is(#cat-form,tbody button,a[href="products/add/"]),
+#tab-partners.view-access #partner-save-kyc,.kc-readonly :is(form,.kc-callback,.kpm-header-call){display:none!important}
+#admin-access{border:1px solid #dce7e0;border-radius:15px;margin:16px 0;padding:14px 18px;min-width:0}
+#admin-access legend{font-weight:700;padding:0 6px}
+#admin-access label{display:grid;align-items:center;gap:8px;font-size:14px;color:#1d3d31}
+#admin-access select{font:inherit;min-width:0;width:100%;background:#fff;padding:10px;border:1px solid #cbdcd3;border-radius:9px;color:inherit}
+#access-rows{margin:12px 0}
+#access-rows label{grid-template-columns:1.2fr 1fr;border-top:1px solid #e7eee9;padding:8px 0}
+#admin-access small{color:#50635b}
+#tab-login-monitor .toolbar label{display:grid;gap:6px;min-width:0;font-size:13px;flex:1 1 140px}
+#tab-login-monitor .toolbar label:first-child{flex-basis:200px}
+#tab-login-monitor .toolbar :is(input,select){width:100%;min-width:0;margin:0}
+#tab-login-monitor .toolbar{align-items:end}
+#tab-login-monitor #lm-note{font-size:13px;line-height:1.5}
+#tab-login-monitor .lm-table :is(th,td){vertical-align:top;text-align:left;line-height:1.48;font-size:13px;word-break:normal}
+#tab-login-monitor #lm-body td{overflow-wrap:break-word}
+#lm-body td>div{min-width:0}
+#lm-body td>div>div+div{margin-top:5px;color:#50635c}
+#lm-body td:is([data-label=Account],[data-label=Network],[data-label="Actor ID"],[data-label="Entity ID"])>div{overflow-wrap:anywhere}
+#lm-body td[data-label=Account]>div>:first-child{font-weight:700}
+#lm-body small{display:block;color:#5e7269;font-size:11px}
+#lm-body :is(.lm-online,.lm-offline){display:inline-block;border-radius:20px;padding:3px 9px;font-size:12px;font-weight:700;text-transform:capitalize;background:#eef1f0;color:#50625c}
+#lm-body .lm-online{color:#096244;background:#def5e9}
+#lm-body .btn{font-size:12px;padding:8px;margin:2px;white-space:nowrap}
+@media(min-width:851px){
+ #tab-login-monitor .lm-table{width:100%;min-width:920px!important;table-layout:auto}
+ #tab-login-monitor .lm-table :is(th,td){padding:14px 10px;min-width:105px;max-width:215px}
+ #tab-login-monitor .lm-table td[data-label=Activity]{min-width:154px}
+ #tab-login-monitor .lm-table td[data-label=Network]{min-width:165px}
+ #tab-login-monitor .lm-table td[data-label=Account]{min-width:140px}
+ #tab-login-monitor .lm-table th{white-space:nowrap}
+}
+@media(max-width:850px){
+ #tab-login-monitor #lm-body td[data-label]{text-align:left;width:auto;max-width:none}
+ #tab-login-monitor .lm-table tr{min-width:0}
+ #tab-login-monitor .lm-table tbody{grid-template-columns:minmax(0,1fr)}
+}
+
+#tab-login-monitor .lm-table td[data-label=Actions]{min-width:114px}
+#tab-login-monitor .lm-table td[data-label=Actions] .btn{margin:2px 0;display:block}
+@media(max-width:850px){
+ #tab-login-monitor .lm-table td[data-label=Actions]{display:grid;grid-template-columns:minmax(88px,38%) minmax(0,1fr)}
+ #tab-login-monitor .lm-table td[data-label=Actions] button{grid-column:2;white-space:normal}
+}
+@media(max-width:420px){
+ #admin-confirm{padding:15px!important}
+ #admin-access{padding:12px}
+ #access-rows label{grid-template-columns:minmax(0,1fr) minmax(110px,1fr)}
+ #admin-access select{padding:9px 4px}
+}

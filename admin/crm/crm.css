@@ -2,3 +2,21 @@
 @media(max-width:1200px){.builder{grid-template-columns:175px minmax(220px,1fr) 225px}.palette{grid-template-columns:1fr}.shell{grid-template-columns:190px minmax(0,1fr)}main{padding:18px}}
 @media(max-width:930px){.shell{grid-template-columns:1fr}aside{position:static;height:auto;padding:8px}nav{display:flex;overflow:auto}nav button{white-space:nowrap}.side-label{padding:7px}.builder{grid-template-columns:200px minmax(0,1fr)}.properties{grid-column:1/-1}.palette{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){main{padding:13px}.builder,.formgrid{grid-template-columns:1fr}.properties{grid-column:auto}.pagehead{align-items:start;flex-direction:column}.pagehead h1{font-size:25px}.top{padding:0 12px}.top-right{gap:7px}.brand{font-size:19px}.brand small{letter-spacing:1px}.palette{grid-template-columns:repeat(2,1fr)}}
+/* Google Forms connections */
+.ka-crm .gf-intro{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.ka-crm .gf-icon{background:#f1eaff;color:#6633b0;display:grid;place-items:center;width:54px;height:54px;border-radius:14px;font-size:28px}
+.ka-crm .gf-intro div{flex:1;min-width:min(225px,100%)}
+.ka-crm :is(.gf-intro,.gf-card) :is(h2,h3,p){margin:0 0 5px}
+.ka-crm .gf-card{padding:18px 0 0;border-top:1px solid var(--line);margin-top:20px}
+.ka-crm .gf-state{background:#fff0d0;color:#825211;font-weight:700;padding:6px 12px;border-radius:18px}
+.ka-crm .gf-state.ok{color:#12614c;background:#e3f3ec}
+.ka-crm :is(#gf-editor,.gf-main) summary{color:var(--g);font-weight:600;cursor:pointer;margin:14px 0}
+.ka-crm :is(#gf-editor,.gf-main,.pagehead) .btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:normal}
+.ka-crm .gf-card .panel-head{flex-wrap:wrap}
+.ka-crm #gf-error{color:#a42b3d;margin:12px 0}
+.ka-crm #gf-editor{scroll-margin-top:84px}
+.ka-crm #gf-editor li{margin:9px 0}
+.ka-crm #gf-editor .field{display:flex;flex-direction:column;font-weight:600}
+.ka-crm #gf-editor :is(input,textarea,select){width:100%}
+.ka-crm #gf-editor textarea{font:13px monospace}
+@media(max-width:600px){.ka-crm .gf-intro .btn,.ka-crm #gf-editor .btn{width:100%}.ka-crm #gf-editor .formgrid{grid-template-columns:minmax(0,1fr)}}

@@ -357,6 +357,21 @@ try {
   if(!(await page.locator('#pv-total').innerText()).includes('210.00'))throw Error('Invoice rate was not applied');
   await page.locator('#kind').selectOption('partner');
   if(await page.locator('#gstin').inputValue()||await page.locator('#pv-contact').innerText())throw Error('Partner template retained KPM details');
+  // A saved GSTIN can be cleared without changing other invoice defaults.
+  await page.goto(base+'/admin/#tab-settings',{waitUntil:'domcontentloaded'});
+  await page.locator('#billing-status').filter({hasText:'Shared settings loaded'}).waitFor({timeout:5000});
+  const gstin=page.locator('#bill-gstin');
+  await gstin.fill('short');
+  if(await gstin.evaluate(field=>field.checkValidity()))throw Error('Invalid GSTIN accepted');
+  await gstin.fill('');
+  await page.getByRole('button',{name:'Save invoice details'}).click();
+  await page.locator('#billing-status').filter({hasText:'Saved.'}).waitFor({timeout:5000});
+  await page.getByText('Open Invoice Studio',{exact:true}).click();
+  await page.locator('#pv-contact').filter({hasText:'accounts@example.test'}).waitFor({timeout:5000});
+  if(await page.locator('#gstin').inputValue()||await page.locator('#tax').inputValue()!=='5')throw Error('Optional GSTIN was not cleared independently');
+  await page.locator('#buyergst').fill('   ');
+  await page.locator('#refresh').click();
+  if((await page.locator('#invoice').innerText()).includes('GSTIN:'))throw Error('Blank GSTIN printed');
   await page.goto(base+'/admin/',{waitUntil:'domcontentloaded'});
   await page.getByRole("button",{name:"Logout",exact:true}).waitFor({timeout:7000});
 

@@ -108,6 +108,18 @@ cases("portal checkout, account isolation, manual payment, tracking and moderati
  db.exec("INSERT INTO account_super_admin(user_id) VALUES('admin')");
  await post("returns","admin",{id,status:"refunded",note:"refund1234"});
  assert.equal(db.prepare("SELECT count(*) n FROM refunds").get().n,1);
+ for(const role of ["customer","partner","admin"]){
+  const updated=(await orders(role)).find(o=>o.id===id);
+  assert.equal(updated.status,"refunded");
+  assert.deepEqual(updated.statusHistory.map(e=>e.status),["accepted","packed","shipped","delivered","return_requested","returned","refunded"]);
+  assert.equal(updated.statusHistory[4].from,"delivered");
+  assert.equal(updated.statusHistory[6].from,"returned");
+  for(const event of updated.statusHistory){
+   assert.deepEqual(Object.keys(event).sort(),["at","from","status"]);
+   assert.match(event.at,/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+  }
+  assert.match(updated.timeline,/delivered · .*return_requested · .*refunded · /);
+ }
  const award={id:"customer",key:"reward1",points:10,reason:"Service credit"};
  await post("rewards","admin",award);
  await post("rewards","admin",award,409);

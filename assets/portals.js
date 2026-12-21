@@ -88,7 +88,7 @@
   const controls=el('div',null,'filters'),filter=el('input'),state=el('select'),from=el('input'),to=el('input'),results=el('div');
   filter.placeholder='Search order or item';filter.type='search';
   state.setAttribute('aria-label','Order status');state.add(new Option('All statuses',''));
-  for(const x of new Set(rows.map(r=>r.status)))state.add(new Option(x,x));
+  for(const x of new Set(rows.map(r=>r.status)))state.add(new Option(KPMOrderProgress.label(x),x));
   from.type=to.type='date';from.setAttribute('aria-label','From date');to.setAttribute('aria-label','Through date');
   controls.append(filter,state,from,to);host.append(controls,results);
   const attention=admin&&['payments','delivery'].includes(mode)?el('select'):null;
@@ -125,13 +125,13 @@
     const n=el('details'),id=o.id;
     if(admin){
      const summary=el('summary',null,'ka-order');
-     const badge=el('span',o.status.replaceAll('_',' '),'pill');
+     const badge=el('span',KPMOrderProgress.label(o.status),'pill');
      if(['rejected','cancelled'].includes(o.status))badge.classList.add('ka-negative');
      else if(!['delivered','refunded'].includes(o.status))badge.classList.add('pending');
      summary.append(el('strong','#'+id),el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
      n.append(summary);
-    }else n.append(el('summary',o.status+' · '+money(o.totalMinor)+' · '+id),line(date(o.createdAt)));
-    n.append(line(o.timeline||'Request received'));
+    }else n.append(el('summary',KPMOrderProgress.label(o.status)+' · '+money(o.totalMinor)+' · '+id));
+    n.append(KPMOrderProgress.render(o));
     if(o.fee>0)n.append(line("Delivery and packing · "+money(o.fee)));
     if(o.delivery)n.append(line(Object.values(o.delivery).filter(Boolean).join(', ')));
     if(o.returnReason)n.append(line('Return request · '+o.returnReason),line(o.returnNote||''));

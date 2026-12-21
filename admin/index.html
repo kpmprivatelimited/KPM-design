@@ -300,7 +300,7 @@
 <div class="field"><label for="bill-name">Registered business name</label><input id="bill-name" name="seller" maxlength="160" required></div>
 <div class="field"><label for="bill-email">Billing email</label><input id="bill-email" name="email" type="email" maxlength="254"></div>
 <div class="field"><label for="bill-phone">Business phone</label><input id="bill-phone" name="phone" type="tel" maxlength="25"></div>
-<div class="field"><label for="bill-gstin">GSTIN</label><input id="bill-gstin" name="gstin" maxlength="15" pattern="[A-Za-z0-9]{15}" title="Enter 15 letters and digits" style="text-transform:uppercase"></div>
+<div class="field"><label for="bill-gstin">GSTIN (optional)</label><input id="bill-gstin" name="gstin" maxlength="15" pattern="(?:[A-Za-z0-9]{15}|\s*)" title="Leave blank or enter 15 letters and digits" placeholder="Leave blank if unused" style="text-transform:uppercase"></div>
 <div class="field"><label for="bill-pan">PAN</label><input id="bill-pan" name="pan" maxlength="10" pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" style="text-transform:uppercase"></div>
 <div class="field"><label for="bill-hsn">Default HSN / SAC</label><input id="bill-hsn" name="hsn" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8"></div>
 <div class="field"><label for="bill-tax">Default GST rate (%)</label><input id="bill-tax" name="tax" type="number" min="0" max="100" step="0.01"></div>

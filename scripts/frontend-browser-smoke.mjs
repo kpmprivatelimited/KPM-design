@@ -221,7 +221,7 @@ try {
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
   await page.locator(".location").click();
   await page.locator("#pinValue").fill("635207");
-  await page.locator("#postcode button").click();
+  await page.locator("#postcode .primary").click();
   await page.locator(".add").first().click();
   if ((await page.locator("#cart-count").innerText()).trim() !== "1") throw new Error("Add-to-bag did not update cart count.");
   await page.locator(".cart-drawer").waitFor({ state: "visible" });
@@ -514,6 +514,15 @@ try {
     throw new Error("Checkout PIN field missing. URL=" + page.url() + "; title=" + await page.title() + "; status=" + checkoutResponse?.status() + "; matching fields=" + pinCount + "; body=" + diagnostic.slice(0, 1200));
   }
   await page.locator("#delivery-pin").waitFor({ state: "visible", timeout: 5000 });
+  await page.context().grantPermissions(['geolocation'],{origin:base});
+  await page.context().setGeolocation({latitude:13.09,longitude:80.28});
+  await page.route('https://api.bigdatacloud.net/data/reverse-geocode-client**',route=>route.fulfill({
+    headers:{'access-control-allow-origin':base},json:{countryCode:'IN',postcode:'600001',locality:'Chennai GPO',city:'Chennai'}
+  }));
+  await page.getByRole('button',{name:'Use my location'}).click();
+  await page.getByText("PIN code found", { exact: false }).waitFor({ timeout: 5000 });
+  if(await page.locator('#delivery-pin').inputValue()!=='600001'||await page.locator('#delivery-village').inputValue()!=='Chennai GPO')throw Error('Location lookup did not select the matching PIN and area.');
+  await page.locator('#delivery-pin').fill('');
   await page.locator("#delivery-pin").fill("600001");
   await page.getByText("PIN code found", { exact: false }).waitFor({ state: "visible", timeout: 5000 });
   if (await page.locator("#delivery-state").inputValue() !== "Tamil Nadu") throw new Error("PIN lookup did not populate State.");
@@ -524,7 +533,9 @@ try {
   await page.locator('#delivery-village-manual').fill('Test PO');
   for(const [field,value] of Object.entries({name:'Test',mobile:'9000000000',address:'Street'}))await page.locator('[name="'+field+'"]').fill(value);
   await page.locator('#fee-info').getByText(/Packing .*2.90/).waitFor({timeout:5000});
-  await page.locator('#method').selectOption('bank');
+  await page.locator('#method [value="upi"]').check();
+  if(!await page.getByText('UPI',{exact:true}).first().isVisible())throw Error('Missing UPI choice');
+  await page.locator('#method [value="bank"]').check();
   await page.locator('#place-order').click();
   await page.waitForURL('**/customer/#orders',{timeout:6000});
   if(submitted?.paymentMethod!=='bank'||submitted.fee!==1290||submitted?.delivery?.village!=='Test PO'||submitted.items[0].expectedPrice!==3000||!submitted.requestKey)throw Error('Checkout submission missing');

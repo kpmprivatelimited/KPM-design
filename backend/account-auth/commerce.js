@@ -7,11 +7,12 @@ const idOK=s=>typeof s==="string" && /^[A-Za-z0-9_-]{1,100}$/.test(s);
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const offsetOf=url=>{const n=Number(url.searchParams.get("offset"));return integer(n,0,10000000)?n:0};
 const limitOf=url=>{const n=Number(url.searchParams.get("limit")||30);return integer(n,1,100)?n:30};
-async function body(req,maxBytes=8192){
+async function body(req,maxBytes=8192,raw=false){
  if(!req.headers.get("content-type")?.split(";")[0].trim().toLowerCase().match(/^application\/json$/)||!req.body)return null;
  const reader=req.body.getReader(),decoder=new TextDecoder();let bytes=0,text="";
  try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>maxBytes){await reader.cancel();return null;}text+=decoder.decode(value,{stream:true});}
- const obj=JSON.parse(text+decoder.decode());return obj&&typeof obj==="object"&&!Array.isArray(obj)?obj:null;}catch{return null;}finally{reader.releaseLock();}
+ text+=decoder.decode();if(raw)return text;
+ const obj=JSON.parse(text);return obj&&typeof obj==="object"&&!Array.isArray(obj)?obj:null;}catch{return null;}finally{reader.releaseLock();}
 }
 export async function actor(req,env){
  const token=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization")||"")?.[1];
@@ -38,7 +39,9 @@ export async function actor(req,env){
  AND NOT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code<>s.role)
  AND (s.role='admin' OR (s.role='partner' AND pp.id IS NOT NULL))`).bind(digest,time,time-12*3600,time,time+3600).first();
 }
-const modules=['orders','products','customers','reviews','chat','offers','settings','partners'];
+const originalModules=['orders','products','customers','reviews','chat','offers','settings','partners'];
+const previousGroups={dashboard:'orders',payments:'orders',delivery:'orders',reports:'orders',invoices:'orders',whatsapp:'settings',integrations:'settings',loyalty:'customers'};
+const modules=[...originalModules,...Object.keys(previousGroups)];
 export function adminRights(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!modules.includes(k)))return null;
  const entries=modules.map(k=>[k,Object.hasOwn(input,k)?input[k]:'none']);
@@ -47,18 +50,26 @@ export function adminRights(input){
 export async function rightsFor(db,a){
  if(a.role!=='admin')return;
  const record=await db.prepare("SELECT rights FROM admin_module_access WHERE user_id=? AND NOT EXISTS(SELECT 1 FROM account_super_admin WHERE user_id=?)").bind(a.id,a.id).first();
- if(record)return adminRights(JSON.parse(record.rights))||adminRights({});
+ if(record)return storedAccess(record.rights);
+}
+export function storedAccess(raw){
+ const rights=JSON.parse(raw);
+ // Only complete, previously saved eight-module profiles inherit grouped rights.
+ if(rights&&Object.keys(rights).length===originalModules.length&&originalModules.every(k=>Object.hasOwn(rights,k))){
+  for(const [key,group] of Object.entries(previousGroups))rights[key]=rights[group];
+ }
+ return adminRights(rights)||adminRights({});
 }
 export const permits=(rights,key,method)=>!rights||rights[key]==='full'||method==='GET'&&rights[key]==='view';
 function commerceModule(path){
  const [,section,key]=path.slice('/api/commerce'.length).split('/');
  if(section==='portal')return ({
-  'invoice-profile':'orders',whatsapp:'settings',documents:'partners',document:'partners',
-  discounts:'offers',rates:'orders',commissions:'orders',earnings:'orders',rewards:'customers',
-  logins:'customers',settlements:'orders',campaigns:'offers',listings:'products',reviews:'reviews',
-  payment:'orders',returns:'orders',dispatch:'orders'
+  'invoice-profile':'invoices',whatsapp:'whatsapp',documents:'partners',document:'partners',
+  discounts:'offers',rates:'delivery',commissions:'payments',earnings:'payments',rewards:'loyalty',
+  logins:'customers',settlements:'payments',campaigns:'offers',listings:'products',reviews:'reviews',
+  payment:'payments',returns:'delivery',dispatch:'delivery'
  })[key];
- return ({orders:'orders',monitor:'orders',catalogue:'products',inventory:'products'})[section];
+ return ({orders:'orders',monitor:'dashboard',catalogue:'products',inventory:'products'})[section];
 }
 async function listInventory(db,a,url,headers){
  if(a.role==="customer")return error("FORBIDDEN",403,headers);
@@ -83,7 +94,7 @@ async function adjust(req,db,a,headers){
  return json({variantId:b.variantId,quantity:b.quantity},200,headers);
  }catch(e){if(String(e).includes("COMMERCE_INVENTORY_CONFLICT"))return error("INVENTORY_CONFLICT",409,headers);throw e;}
 }
-async function orders(db,a,url,headers){
+async function orders(db,a,url,headers,rights){
  const customer=a.role==="admin"&&url.searchParams.get("customer");
  const where=customer?"AND o.customer_id=?":a.role==="customer"?"AND o.customer_id=?":a.role==="partner"?"AND EXISTS(SELECT 1 FROM order_items x WHERE x.order_id=o.id AND x.partner_id=?)":"";
  const bindings=customer?[customer]:a.role==="customer"?[a.id]:a.role==="partner"?[a.partner_id]:[];
@@ -118,9 +129,86 @@ async function orders(db,a,url,headers){
     customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
   }
   const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({itemId:x.itemId,reviewed:x.reviewed,variantId:x.variantId,name:x.name,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
+ if(rights)for(const order of result.values()){
+  if(rights.payments==='none')delete order.reference;
+  if(rights.delivery==='none'){delete order.delivery;delete order.returnReason;delete order.returnNote}
+  if(rights.customers==='none')delete order.customerId;
+ }
  return json({data:[...result.values()]},200,headers);
 }
 const upiReady=env=>!!(env.MANUAL_UPI_ENABLED==='true'&&env.MERCHANT_UPI_ID&&env.MERCHANT_UPI_NAME);
+// Optional merchant adapter. The external checkout can submit a reference for
+// manual review. Only the existing payment_claim_decisions workflow verifies it.
+function youpiConfig(env){
+ if(env.YOUPI_ENABLED!=='true'||!upiReady(env)||!env.YOUPI_MERCHANT_ID||!env.YOUPI_MERCHANT_API_KEY||!env.YOUPI_WEBHOOK_SECRET)return null;
+ try{
+  const api=new URL(env.YOUPI_API_URL),checkout=new URL(env.YOUPI_CHECKOUT_URL||env.YOUPI_API_URL);
+  if([api,checkout].some(u=>u.protocol!=='https:'||u.href!==u.origin+'/'))return null;
+  return {api:api.origin,checkout:checkout.origin};
+ }catch{return null}
+}
+async function startYoupi(req,env,a,h){
+ const cfg=youpiConfig(env);
+ if(!cfg||a.role!=='customer')return error('FORBIDDEN',403,h);
+ const orderId=(await body(req))?.id;
+ if(!idOK(orderId))return error('INVALID_ORDER',400,h);
+ const order=await env.DB.prepare(`SELECT o.total_minor AS amount FROM orders o LEFT JOIN portal_order_options opts ON o.id=opts.order_id
+  WHERE o.id=? AND o.status='accepted' AND o.customer_id=? AND o.currency='INR' AND o.total_minor>0
+  AND COALESCE(opts.method,'upi')='upi' AND NOT EXISTS(SELECT 1 FROM payment_claims WHERE order_id=o.id)`).bind(orderId,a.id).first();
+ if(!order)return error('ORDER_UNAVAILABLE',409,h);
+ const amount=(order.amount/100).toFixed(2);
+ try{
+  const result=await fetch(cfg.api+'/api/v1/payments',{
+   method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
+   headers:{'Content-Type':'application/json','X-Merchant-Id':env.YOUPI_MERCHANT_ID,
+    'X-Merchant-Key':env.YOUPI_MERCHANT_API_KEY,'Idempotency-Key':'kpm-'+orderId},
+   body:JSON.stringify({orderId,amount,currency:'INR',method:'MANUAL_UPI',returnUrl:env.ALLOWED_ORIGIN+'/KPM-design/customer/#orders'})
+  });
+  if(!result.ok)throw Error();
+  const session=await result.json();
+  if(session.orderId!==orderId||session.currency!=='INR'||session.amount!==amount||!idOK(session.paymentId)||
+     !['ACTIVE','INITIATED','QUEUED'].includes(session.status)||session.checkoutUrl!==cfg.checkout+'/checkout/'+session.paymentId)throw Error();
+  const saved=await env.DB.prepare(`INSERT INTO portal_youpi_sessions(order_id,payment_id,amount)
+   SELECT id,?,total_minor FROM orders WHERE id=? AND customer_id=? AND status='accepted' AND total_minor=?
+   AND NOT EXISTS(SELECT 1 FROM payment_claims WHERE order_id=orders.id)
+   ON CONFLICT(order_id) DO UPDATE SET payment_id=excluded.payment_id
+   WHERE payment_id=excluded.payment_id AND delivery_id IS NULL RETURNING order_id`).bind(session.paymentId,orderId,a.id,order.amount).first();
+  if(!saved)throw Error();
+  return json({data:{checkoutUrl:session.checkoutUrl}},200,h);
+ }catch{return error('GATEWAY_UNAVAILABLE',502,h)}
+}
+async function youpiWebhook(req,env,h){
+ const deny=()=>error('INVALID_NOTIFICATION',403,h);
+ if(req.method!=='POST'||!youpiConfig(env))return deny();
+ const stamp=req.headers.get('X-Gateway-Timestamp');
+ const sig=/^sha256=([a-f0-9]{64})$/i.exec(req.headers.get('X-Gateway-Signature-V2')||'');
+ if(!sig||!/^\d{13}$/.test(stamp)||Math.abs(Date.now()-Number(stamp))>300000)return deny();
+ const raw=await body(req,16384,true);
+ if(!raw)return deny();
+ const enc=new TextEncoder();
+ const key=await crypto.subtle.importKey('raw',enc.encode(env.YOUPI_WEBHOOK_SECRET),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+ if(!await crypto.subtle.verify('HMAC',key,Uint8Array.from(sig[1].match(/../g),n=>parseInt(n,16)),enc.encode(stamp+'.'+raw)))return deny();
+ let event;
+ try{event=JSON.parse(raw)}catch{return deny()}
+ if(!event||String(event.timestamp)!==stamp||!idOK(event.deliveryId)||!idOK(event.orderId)||!idOK(event.paymentId))return deny();
+ const ack=()=>json({received:true},200,h);
+ if(event.event!=='MANUAL_REVIEW'||event.method!=='MANUAL_UPI')return ack();
+ if(event.currency!=='INR'||!integer(event.amountPaise,1,Number.MAX_SAFE_INTEGER)||typeof event.utr!=='string'||!/^\d{12}$/.test(event.utr))return deny();
+ const db=env.DB;
+ const args=[event.orderId,event.paymentId,event.amountPaise];
+ const session=await db.prepare('SELECT delivery_id FROM portal_youpi_sessions WHERE order_id=? AND payment_id=? AND amount=?').bind(...args).first();
+ if(!session)return deny();
+ if(session.delivery_id)return ack();
+ await db.batch([
+  db.prepare(`INSERT OR IGNORE INTO payment_claims(id,order_id,customer_id,reference,amount_minor,status,created_at,updated_at)
+   SELECT ?,o.id,o.customer_id,?,s.amount,'pending',unixepoch(),unixepoch() FROM orders o
+   JOIN portal_youpi_sessions s ON o.id=s.order_id WHERE o.id=? AND s.payment_id=? AND s.amount=?
+   AND s.delivery_id IS NULL AND o.total_minor=s.amount AND o.status='accepted'`).bind(crypto.randomUUID(),event.utr,...args),
+  db.prepare('UPDATE portal_youpi_sessions SET delivery_id=? WHERE order_id=? AND changes()=1').bind(event.deliveryId,event.orderId)
+ ]);
+ return ack();
+}
+
 async function checkoutConfig(db){
  const row=await db.prepare('SELECT cod,bank,version FROM portal_checkout_config WHERE id=1').first();
  return {cod:row?!!row.cod:true,bank:row?.bank?JSON.parse(row.bank):null,version:row?.version||0};
@@ -349,6 +437,7 @@ export async function handleCommerce(req,env,headers){
  if(env.COMMERCE_ENABLED!=="true"||env.AUTH_ENABLED!=="true"||!env.DB)return error("COMMERCE_UNAVAILABLE",503,headers);
  try{
  const route=new URL(req.url);
+ if(route.pathname==="/api/commerce/youpi/webhook")return await youpiWebhook(req,env,headers);
  if(route.pathname==="/api/commerce/whatsapp/webhook")return await whatsappWebhook(req,env,route);
  if(req.method==="GET"&&route.pathname==="/api/commerce/public"){
    const variant=route.searchParams.get("variant");
@@ -366,13 +455,15 @@ export async function handleCommerce(req,env,headers){
  const url=new URL(req.url),p=url.pathname,m=req.method,db=env.DB;
  const rights=await rightsFor(db,a);
  if(p==='/api/commerce/portal/invoice-profile'&&m!=='GET'&&!permits(rights,'settings',m))return error("FORBIDDEN",403,headers);
- if(!permits(rights,commerceModule(p),m))return error("FORBIDDEN",403,headers);
+ const section=url.searchParams.get('view');
+ const orderView=p==='/api/commerce/orders'&&m==='GET'&&['delivery','payments','reports'].includes(section);
+ if(!permits(rights,orderView?section:commerceModule(p),m))return error("FORBIDDEN",403,headers);
  if(p.startsWith("/api/commerce/portal/"))return await portal(req,env,a,url,headers);
  if(p==="/api/commerce/monitor"&&m==="GET")return await monitor(db,a,url,headers,rights);
  if(p.startsWith("/api/commerce/catalogue"))return await catalogue(req,db,a,p.slice("/api/commerce/catalogue".length),headers);
  if(p==="/api/commerce/inventory"&&m==="GET")return await listInventory(db,a,url,headers);
  if(p==="/api/commerce/inventory"&&m==="PATCH")return await adjust(req,db,a,headers);
- if(p==="/api/commerce/orders"&&m==="GET")return await orders(db,a,url,headers);
+ if(p==="/api/commerce/orders"&&m==="GET")return await orders(db,a,url,headers,rights);
  if(p==="/api/commerce/orders"&&m==="POST")return await requestOrder(req,env,a,headers);
  const match=/^\/api\/commerce\/orders\/([A-Za-z0-9_-]{1,100})$/.exec(p);
  if(match&&m==="PATCH")return await review(req,db,a,match[1],headers);
@@ -424,9 +515,10 @@ async function portal(req,env,a,url,h){
  const denied=()=>error("FORBIDDEN",403,h);
  const uuid=()=>crypto.randomUUID();
  const payReady=upiReady(env);
+ if(key==='youpi'&&buyer&&req.method==='POST')return startYoupi(req,env,a,h);
  if(key==='checkout-config'){
   if(!admin||!await query('SELECT 1 FROM account_super_admin WHERE user_id=?',a.id).first())return denied();
-  if(req.method==='GET')return ok(await checkoutConfig(db));
+  if(req.method==='GET')return ok({...await checkoutConfig(db),upi:payReady?env.MERCHANT_UPI_ID:null,youpi:!!youpiConfig(env)});
   if(req.method!=='POST')return bad();
   const b=await body(req);
   if(!integer(b?.version,0,2147483646)||typeof b.cod!=='boolean')return bad();
@@ -496,7 +588,7 @@ async function portal(req,env,a,url,h){
     WHERE id=? AND customer_id=? AND status='accepted'`,url.searchParams.get("order"),a.id).first();
    if(order?.method!==key)return denied();
    if(key==='bank')return ok({...JSON.parse(order.bank),total:order.total_minor});
-   return payReady?ok({upi:env.MERCHANT_UPI_ID,merchant:env.MERCHANT_UPI_NAME,total:order.total_minor}):denied();
+   return payReady?ok({upi:env.MERCHANT_UPI_ID,merchant:env.MERCHANT_UPI_NAME,total:order.total_minor,youpi:!!youpiConfig(env)}):denied();
   }
   if(key==="rewards"&&!seller)return list("SELECT customer_id,points_balance FROM loyalty_accounts "+(buyer?"WHERE customer_id=? ":"")+"ORDER BY customer_id",...(buyer?[a.id]:[]));
   if(key==="audit"&&admin&&await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first())

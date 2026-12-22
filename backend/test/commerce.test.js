@@ -1,3 +1,4 @@
+import {createHmac} from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -8,7 +9,7 @@ const cases=DatabaseSync?test:test.skip;
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,"0")).join("");
 async function setup(){
  const db=new DatabaseSync(":memory:");
- for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","0007_portals.sql","0008_operations.sql","0009_invoice_profile.sql","0010_checkout.sql","../account-auth/login-monitor.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
+ for(const file of ["0001_initial.sql","0002_marketplace_categories.sql","0003_customer_auth.sql","0004_email_quota.sql","0005_commerce_requests.sql","0006_staff_auth.sql","../account-auth/account-auth.sql","../account-auth/security.sql","0007_portals.sql","0008_operations.sql","0009_invoice_profile.sql","0010_checkout.sql","0011_youpi.sql","../account-auth/login-monitor.sql"])db.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
  const token={customer:"1".repeat(64),other:"2".repeat(64),admin:"3".repeat(64),partner:"4".repeat(64),second:"5".repeat(64),noMFA:"6".repeat(64)};
  const tm=Math.floor(Date.now()/1000);
  for(const [name,role] of Object.entries({customer:"customer",other:"customer",admin:"admin",partner:"partner",second:"partner",noMFA:"admin"})){
@@ -323,4 +324,53 @@ cases("split PIN fees, COD collection and verified bank transfers are order-spec
   }
   for(const order of await check('/orders','partner'))assert.equal(order.paymentMethod,undefined);
  }finally{db.close()}
+});
+
+cases("custom access separates order, payments, reports and delivery views",async()=>{
+ const {db,call}=await setup();
+ try{
+  db.prepare("INSERT INTO admin_module_access VALUES('admin',?)").run(JSON.stringify({orders:'none',delivery:'view',payments:'none',reports:'view',dashboard:'none'}));
+  for(const view of ['', '?view=payments','?view=invalid'])assert.equal((await call('/orders'+view,'admin')).status,403);
+  for(const view of ['delivery','reports'])assert.equal((await call('/orders?view='+view,'admin')).status,200);
+  assert.equal((await call('/portal/dispatch','admin','POST',{})).status,403);
+ }finally{db.close()}
+});
+
+cases("YouPI checks order ownership, amount, redirect and signature and only records one pending claim",async()=>{
+ const {db,env,call,request}=await setup(),original=globalThis.fetch;
+ try{
+  Object.assign(env,{MANUAL_UPI_ENABLED:'true',MERCHANT_UPI_ID:'test@bank',MERCHANT_UPI_NAME:'Test',ALLOWED_ORIGIN:'https://merchant.example'});
+  const {id}=await(await request('youpi-order-request-01',[{variantId:'v1',quantity:1}])).json();
+  const start=(who='customer')=>call('/portal/youpi',who,'POST',{id});
+  assert.equal((await start()).status,403);
+  Object.assign(env,{YOUPI_ENABLED:'true',YOUPI_API_URL:'https://api.example',YOUPI_CHECKOUT_URL:'https://checkout.example',YOUPI_MERCHANT_ID:'test',YOUPI_MERCHANT_API_KEY:'test-only',YOUPI_WEBHOOK_SECRET:'local test secret'});
+  assert.equal((await start()).status,409);
+  assert.equal((await call('/orders/'+id,'admin','PATCH',{status:'accepted'})).status,200);
+  assert.equal((await start('other')).status,409);
+  const session={orderId:id,paymentId:'payment-1',status:'ACTIVE',amount:'5.00',currency:'INR',checkoutUrl:'https://checkout.example/checkout/payment-1'};
+  globalThis.fetch=async()=>Response.json({...session,checkoutUrl:'https://elsewhere.example/'});
+  assert.equal((await start()).status,502);
+  globalThis.fetch=async(url,options)=>{
+   assert.equal(url,'https://api.example/api/v1/payments');
+   assert.equal(options.headers['Idempotency-Key'],'kpm-'+id);
+   assert.equal(JSON.parse(options.body).amount,'5.00');
+   return Response.json(session);
+  };
+  const result=await start();
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).data.checkoutUrl,session.checkoutUrl);
+  async function hook(props={},bad=false){
+   const timestamp=Date.now(),raw=JSON.stringify({timestamp,orderId:id,paymentId:'payment-1',deliveryId:'delivery-1',amountPaise:500,currency:'INR',method:'MANUAL_UPI',event:'MANUAL_REVIEW',utr:'123456789012',...props});
+   const signature=createHmac('sha256',env.YOUPI_WEBHOOK_SECRET).update(timestamp+'.'+raw).digest('hex');
+   return worker.fetch(new Request('https://kpm.test/api/commerce/youpi/webhook',{method:'POST',headers:{'content-type':'application/json','x-gateway-timestamp':String(timestamp),'x-gateway-signature-v2':'sha256='+(bad?'0'.repeat(64):signature)},body:raw}),env);
+  }
+  assert.equal((await hook({},true)).status,403);
+  assert.equal((await hook({amountPaise:501})).status,403);
+  assert.equal((await hook({event:'SUCCESS'})).status,200);
+  assert.equal(db.prepare('SELECT count(*) n FROM payment_claims').get().n,0);
+  for(let i=0;i<2;i++)assert.equal((await hook()).status,200);
+  assert.deepEqual(db.prepare('SELECT status FROM payment_claims').all().map(x=>x.status),['pending']);
+  assert.equal(db.prepare('SELECT count(*) n FROM payments').get().n,0);
+  assert.equal((await call('/portal/dispatch','admin','POST',{id,status:'packed'})).status,409);
+ }finally{globalThis.fetch=original;db.close()}
 });

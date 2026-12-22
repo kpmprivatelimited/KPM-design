@@ -48,3 +48,8 @@
  #access-rows label{grid-template-columns:minmax(0,1fr) minmax(110px,1fr)}
  #admin-access select{padding:9px 4px}
 }
+#access-rows h3{font-size:13px;color:#146143;letter-spacing:.06em;text-transform:uppercase;margin:20px 0 10px}
+#admin-confirm:has(#admin-access:not([hidden])){width:min(630px,94vw)!important}
+#access-rows label{min-height:54px}
+#admin-confirm::backdrop{background:rgba(13,35,28,.48)}
+#identity-admin-rows td:last-child>.btn:first-child{margin-bottom:8px}

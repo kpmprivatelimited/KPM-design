@@ -26,7 +26,7 @@
  #tab-login-monitor .lm-table tbody td[data-label="Actions"] {display:flex;flex-wrap:wrap;align-items:center}
  #tab-login-monitor .lm-table tbody td:last-child {border-bottom:0}
 }
-</style><link rel="stylesheet" href="../assets/portals.css?v=56"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/admin.css?v=49"><link rel="stylesheet" href="../assets/order-progress.css?v=55"><link rel="stylesheet" href="../assets/admin-access.css?v=56"></head><body class="ka-admin">
+</style><link rel="stylesheet" href="../assets/portals.css?v=57"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/admin.css?v=49"><link rel="stylesheet" href="../assets/order-progress.css?v=55"><link rel="stylesheet" href="../assets/admin-access.css?v=57"></head><body class="ka-admin">
 <header class="top">
 <button type="button" class="ka-menu" aria-label="All sections" aria-haspopup="dialog"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Menu"/></svg></button>
 <span class="ka-crumb"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#PanelsTopLeft"/></svg> Administration <svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ChevronRight"/></svg></span><strong id="ka-current">Dashboard</strong>
@@ -272,7 +272,7 @@
 <legend>Admin custom access</legend>
 <label>Start from a template<select id="access-template"><option value="custom">Custom (choose below)</option><option value="support">Support agent</option><option value="sales">Order management</option><option value="catalogue">Catalogue manager</option><option value="viewer">View all modules</option><option value="none">No module access</option></select></label>
 <div id="access-rows"></div>
-<small>Login monitor and CRM have separate permissions. Only the Super Admin can change payment methods, PIN rates and administrator access.</small>
+<small>Login monitor and CRM have separate permissions. Only the Super Admin can change access, payment methods and PIN rates, record refunds or view the audit log.</small>
 </fieldset>
 <div id="admin-edit-fields" hidden style="display:none">
 <div class="field"><label for="admin-edit-name">Full name</label><input id="admin-edit-name" maxlength="100" autocomplete="off"></div>
@@ -409,7 +409,7 @@ document.querySelector('button[data-tab="partners"]').addEventListener('click',l
 window.addEventListener('kpm-signed-in',()=>{if(document.getElementById('tab-partners').classList.contains('active'))load();});
 window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('list-rows').replaceChildren();el('kyc-notes').value='';});
 })();
-</script><script src="../assets/kpm-support.js?v=56" defer></script><script src="../assets/kpm-login.js?v=56" defer></script><script>
+</script><script src="../assets/kpm-support.js?v=56" defer></script><script src="../assets/kpm-login.js?v=57" defer></script><script>
 (function(){
 const $=id=>document.getElementById(id);
 const draftKey='kpm-wa-account-draft-v1';
@@ -449,13 +449,13 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
  function sync(){
   const owner=isOwner();
   const access=window.KPMAuth?.getUser()?.access;
-  const map={dashboard:'orders',delivery:'orders',payments:'orders',reports:'orders',support:'chat',campaigns:'offers',loyalty:'customers',whatsapp:'settings'};
+  const map={support:'chat',campaigns:'offers'};
   for(const item of document.querySelectorAll('[data-tab],[data-go],a[href="invoices/"],a[href="integrations/"]')){
-   const key=item.dataset.tab||item.dataset.go||(item.getAttribute('href')==='invoices/'?'orders':'settings');
+   const key=item.dataset.tab||item.dataset.go||(item.getAttribute('href')==='invoices/'?'invoices':'integrations');
    const level=access?.[map[key]||key];
    const deny=!!access&&(level==='none'||key==='users'||key==='audit');
    item.toggleAttribute('data-denied',deny);
-   if(item.dataset.tab)item.hidden=deny;
+   if(item.dataset.tab||item.tagName==='A')item.hidden=deny;
    const tab=by('tab-'+key);
    if(tab){
     tab.toggleAttribute('data-denied',deny);
@@ -464,8 +464,8 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
   }
   document.querySelectorAll('a[href="products/add/"]').forEach(link=>link.toggleAttribute('data-denied',!!access&&access.products!=='full'));
   const billing=by('billing-profile');
-  billing.closest('section').toggleAttribute('data-denied',access?.orders==='none');
-  billing.toggleAttribute('inert',access?.orders==='view'||access?.settings==='view');
+  billing.closest('section').toggleAttribute('data-denied',access?.invoices==='none');
+  billing.toggleAttribute('inert',access?.invoices==='view'||access?.settings==='view');
   if(access){
    const active=document.querySelector('button.active[data-tab]');
    if(!active||active.hidden){
@@ -486,10 +486,23 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
   return r.json();
  }
  function clearPasswords(){pass.value='';newPass.value='';confirmPass.value='';}
- const modules={orders:'Orders & invoices',products:'Products',customers:'Customers',reviews:'Reviews',chat:'Chat & calls',offers:'Offers & banners',settings:'Settings',partners:'Partners'};
- const templates={support:{chat:'full',customers:'view',orders:'view'},sales:{orders:'full',customers:'view',products:'view'},catalogue:{products:'full',offers:'full',reviews:'view'}};
+ const modules={
+  dashboard:'Dashboard',orders:'Orders',delivery:'Delivery & returns',payments:'Payments',products:'Products',offers:'Offers & banners',
+  customers:'Customers',partners:'Partners',chat:'KPM Care · chat & calls',whatsapp:'WhatsApp',reviews:'Reviews',loyalty:'Loyalty',
+  reports:'Reports',integrations:'Integrations',settings:'Settings',invoices:'Invoice Studio'
+ };
+ const templates={
+  support:{chat:'full',customers:'view',orders:'view',delivery:'view'},
+  sales:{dashboard:'view',orders:'full',delivery:'full',customers:'view',products:'view',invoices:'view'},
+  catalogue:{products:'full',offers:'full',reviews:'view'}
+ };
  const selectors={};
  for(const [key,name] of Object.entries(modules)){
+  if(['dashboard','customers','reports'].includes(key)){
+   const group=document.createElement('h3');
+   group.textContent=({dashboard:'Store',customers:'Relationships',reports:'Administration'})[key];
+   by('access-rows').append(group);
+  }
   const label=document.createElement('label'),select=document.createElement('select');
   select.id='access-'+key;
   select.add(new Option('No access','none'));select.add(new Option('View only','view'));select.add(new Option('Full access','full'));
@@ -536,7 +549,7 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
   try{const {data}=await api();if(seq!==epoch||!isOwner())return;
    for(const p of data){
     const tr=list.insertRow();
-    for(const value of [p.name,p.username,p.email,p.superAdmin?'Super Admin':'Admin',p.status==='pending'?'Password required':'Active'])tr.insertCell().textContent=value;
+    for(const value of [p.name,p.username,p.email,p.superAdmin?'Super Admin':p.access?'Custom admin':'Admin · standard',p.status==='pending'?'Password required':'Active'])tr.insertCell().textContent=value;
     const actions=tr.insertCell();
     if(p.self||p.superAdmin){actions.textContent=p.self?'You':'Protected';continue;}
     const tfa=document.createElement('div');actions.append(tfa);
@@ -544,7 +557,7 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
     const monitorButton=document.createElement('button');monitorButton.type='button';monitorButton.className='btn light';monitorButton.textContent='Login Monitor access';monitorButton.onclick=()=>window.KPMLoginMonitor?.permissions(p);actions.append(monitorButton);
     for(const method of ['ACCESS','PATCH','DELETE']){
       const b=document.createElement('button');b.type='button';b.className='btn light';b.textContent=method==='ACCESS'?'Custom access':method==='DELETE'?'Delete admin':'Edit & set password';
-      b.onclick=()=>ask(method,p);actions.append(b);
+      b.onclick=()=>ask(method,p);if(method==='ACCESS'){b.className='btn';actions.prepend(b)}else actions.append(b);
     }
    }
    by('identity-search').dispatchEvent(new Event('input'));
@@ -675,4 +688,4 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
 })();
 </script>
 <script src="../assets/kpm-category-art.js?v=52" defer></script>
-<script src="../assets/kpm-catalogue.js?v=52" defer></script><script src="../assets/kpm-monitor.js?v=56" defer></script><script src="../assets/kpm-login-monitor.js?v=56" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/portals.js?v=56" defer></script><script src="../assets/invoice-profile.js?v=1" defer></script><script src="../assets/admin.js?v=49" defer></script></body></html>
+<script src="../assets/kpm-catalogue.js?v=52" defer></script><script src="../assets/kpm-monitor.js?v=56" defer></script><script src="../assets/kpm-login-monitor.js?v=56" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/portals.js?v=57" defer></script><script src="../assets/invoice-profile.js?v=1" defer></script><script src="../assets/admin.js?v=49" defer></script></body></html>

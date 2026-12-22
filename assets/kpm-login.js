@@ -1416,9 +1416,14 @@ function enter(){
   if(role==='admin'&&access){
     const path=location.pathname.split('/admin/')[1]?.replace(/index[.]html$/,'');
     if(path==='products/add/'&&access.products!=='full'){location.replace('../../#products');return}
-    if(path==='invoices/'&&access.orders==='none'||path==='integrations/'&&access.settings==='none'){
+    if(path==='invoices/'&&access.invoices==='none'||path==='integrations/'&&access.integrations==='none'){
       location.replace('../');return;
     }
+  }
+  const child=location.pathname.match(/\/admin\/(invoices|integrations)\//)?.[1];
+  if(child){
+    const readOnly=access?.[child]==='view';
+    document.querySelectorAll('main input,main textarea,main select,main button').forEach(n=>n.toggleAttribute('inert',readOnly));
   }
   clearInterval(heartbeatTimer);heartbeatTimer=setInterval(loginHeartbeat,25000);loginHeartbeat();
   clearInterval(otpTimer);unlock();controls?.remove();controls=document.createElement("button");controls.type="button";controls.className="kpm-header-logout";controls.textContent="Logout";controls.onclick=logout;
@@ -1466,7 +1471,7 @@ async function verifyAdminAction(password){
     api("logout",undefined,"POST",current.token).catch(()=>{});
   }finally{dialog.close();dialog.remove();}
 }
-window.KPMAuth=Object.freeze({profileTFA,getUser:()=>session?.user||null,request:async(path,options={})=>{if(!session)throw new Error("Sign in first.");if(typeof path!=="string"||!path.startsWith("/api/")||path.includes("\\")||new URL(origin+path).origin!==origin)throw new Error("Invalid API path.");if(role==="admin"&&session.user.superAdmin&&session.verified!==true&&["POST","PATCH","DELETE"].includes(options.method)&&/^\/api\/auth\/account\/(admins|customers)(\/|$)/.test(path)){
+window.KPMAuth=Object.freeze({drawQR,profileTFA,getUser:()=>session?.user||null,request:async(path,options={})=>{if(!session)throw new Error("Sign in first.");if(typeof path!=="string"||!path.startsWith("/api/")||path.includes("\\")||new URL(origin+path).origin!==origin)throw new Error("Invalid API path.");if(role==="admin"&&session.user.superAdmin&&session.verified!==true&&["POST","PATCH","DELETE"].includes(options.method)&&/^\/api\/auth\/account\/(admins|customers)(\/|$)/.test(path)){
   await verifyAdminAction(JSON.parse(options.body).password);
 }
 return fetch(origin+path,{...options,headers:{...options.headers,Authorization:"Bearer "+session.token}})},logout});

@@ -1,6 +1,6 @@
 // Additive username/password + email OTP authentication for the original KPM portals.
 import { scryptSync, timingSafeEqual } from 'node:crypto';
-import { actor, adminRights, rightsFor, permits } from './commerce.js';
+import { actor, adminRights, storedAccess, rightsFor, permits } from './commerce.js';
 import { handleLoginMonitor, manageMonitorAccess, recordLogin, recordLogout, isLoginBlocked, purgeMonitor } from './login-monitor.js';
 
 const enc = new TextEncoder();
@@ -285,7 +285,7 @@ async function manageAdmins(req,env,h,a,helpers,path){
  WHERE r.code='admin' AND u.status IN ('active','pending') AND NOT EXISTS(SELECT 1 FROM user_roles z JOIN roles y ON y.id=z.role_id WHERE z.user_id=u.id AND y.code<>'admin')`;
  if(path===base&&req.method==='GET'){
   const list=await db.prepare('SELECT u.id,u.email,u.status,c.username,c.full_name AS name,c.updated_at AS version,(SELECT rights FROM admin_module_access WHERE user_id=u.id) AS rights,EXISTS(SELECT 1 FROM account_super_admin sa WHERE sa.user_id=u.id) AS super_admin'+roster+' ORDER BY super_admin DESC,c.username').all();
-  return response(h,{data:list.results.map(({super_admin,rights,...x})=>({...x,access:rights?JSON.parse(rights):undefined,self:x.id===a.id,superAdmin:!!super_admin}))});
+  return response(h,{data:list.results.map(({super_admin,rights,...x})=>({...x,access:rights?storedAccess(rights):undefined,self:x.id===a.id,superAdmin:!!super_admin}))});
  }
  const accessOnly=req.method==='PATCH'&&path.endsWith('/access');
  const target=path.slice(base.length+1,accessOnly?-7:undefined);

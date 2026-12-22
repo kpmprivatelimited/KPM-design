@@ -498,6 +498,11 @@
       );
       const input = $("#pinValue");
       if (/^[1-9]\d{5}$/.test($("#pin").textContent)) input.value = $("#pin").textContent;
+      const status=$("#postcode small");
+      status.setAttribute('role','status');
+      const address=KPMAddress.attach(input,status,()=>{});
+      input.before(address.tools);
+      if(input.value)address.lookup();
       $("#postcode").onsubmit = (e) => {
         e.preventDefault();
         try {

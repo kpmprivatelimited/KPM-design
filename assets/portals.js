@@ -110,12 +110,36 @@
    }),button('Remove PIN',()=>confirm('Remove both charges for '+x.id+' and return it to manual review?')&&save('rates',{id:x.id},'DELETE')));
   }
  }
+ function upiPanel(p,id){
+  const panel=el('div',null,'upi-panel');
+  const params={pa:p.upi,pn:p.merchant,tr:id.replaceAll('-',''),tn:'KPM '+id.slice(0,8),am:(p.total/100).toFixed(2),cu:'INR'};
+  const uri='upi://pay?'+Object.entries(params).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+  const controls=el('div'),link=el('a','Open UPI app');
+  link.href=uri;
+  controls.append(el('h3',money(p.total)+' · '+p.merchant),el('strong',p.upi),line('Check the recipient and amount in your UPI app. Pay only once.'),link,
+   button('Copy UPI ID',async()=>{
+    try{await navigator.clipboard.writeText(p.upi);copyNote.textContent='UPI ID copied.'}
+    catch{copyNote.textContent='Select and copy the UPI ID above.'}
+   }));
+  const copyNote=line('');copyNote.setAttribute('role','status');controls.append(copyNote);
+  try{
+   const qr=KPMAuth.drawQR(uri);qr.setAttribute('aria-label','Scan to pay '+money(p.total)+' to '+p.upi);
+   panel.append(qr);
+  }catch{controls.append(line('QR unavailable. Use the UPI ID or payment link.'))}
+  if(p.youpi)controls.append(button('Open YouPI checkout',async()=>{
+   const session=await api('portal/youpi',{id});
+   location.assign(session.checkoutUrl);
+  }));
+  panel.append(controls);return panel;
+ }
  function checkoutEditor(area,cfg,save){
   const box=el('div',null,'checkout-settings');
   const enabled=(text,value)=>{
    const label=el('label'),input=el('input');input.type='checkbox';input.checked=!!value;label.append(input,' '+text);box.append(label);return input;
   };
-  box.append(el('h3','Checkout payment methods'),line('UPI uses your configured merchant account. Bank details are shown to buyers after order acceptance. Changes apply to new orders.'));
+  box.append(el('h3','Checkout payment methods'),el('strong',cfg.upi?'UPI enabled · '+cfg.upi:'UPI unavailable'),
+   line('UPI payments require bank verification. '+(cfg.youpi?'YouPI manual checkout enabled.':'YouPI hosted checkout is off.')),
+   line('Customers see payment details after order acceptance. Changes apply to new orders.'));
   const cod=enabled('Cash on delivery',cfg.cod),bank=enabled('Bank transfer',cfg.bank);
   const editor=form('Save payment methods',[['name','Account holder','text',cfg.bank?.name],['account','Account number','text',cfg.bank?.account,24],['ifsc','IFSC','text',cfg.bank?.ifsc,11]],v=>{
    const details=bank.checked?{name:v.name.trim(),account:v.account,ifsc:v.ifsc.toUpperCase()}:null;
@@ -127,7 +151,8 @@
   bank.onchange=toggle;toggle();box.append(editor);area.prepend(box);
  }
  function orderList(host,rows,refresh,mode){
-  const admin=user().role==='admin',manage=admin&&(!user().access||user().access.orders==='full'),buyer=user().role==='customer';
+  const admin=user().role==='admin',can=key=>admin&&(!user().access||user().access[key]==='full');
+  const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer';
   const controls=el('div',null,'filters'),filter=el('input'),state=el('select'),from=el('input'),to=el('input'),results=el('div');
   filter.placeholder='Search order or item';filter.type='search';
   state.setAttribute('aria-label','Order status');state.add(new Option('All statuses',''));
@@ -144,7 +169,7 @@
    controls.append(attention);
   }
   let shown=[];
-  if(mode==='reports')controls.append(button('Export CSV',()=>download(shown)));
+  if(mode==='reports'&&can('reports'))controls.append(button('Export CSV',()=>download(shown)));
   function render(){
    shown=rows.filter(o=>{
     if(attention?.value==='review'&&(mode==='payments'?o.payment!=='pending':o.status!=='return_requested'))return false;
@@ -181,7 +206,7 @@
     if(o.returnReason)n.append(line('Return request · '+o.returnReason),line(o.returnNote||''));
     const returns=(label,status,caption)=>n.append(form(label,[['note',caption,'text','',500]],v=>confirm(label+' for order '+id+'?')&&save('returns',{id,status,note:v.note.trim()})));
     if(buyer&&o.status==='delivered'&&!o.returnReason)returns('Request return','return_requested','Reason for return');
-    if(manage&&o.status==='return_requested'){
+    if(dispatch&&o.status==='return_requested'){
      returns('Confirm goods received','returned','Return inspection note');
      returns('Decline return','delivered','Reason for declining');
     }
@@ -190,7 +215,7 @@
      returns('Record completed refund','refunded','Bank refund reference');
     }
     if(o.tracking)n.append(line('Shipment · '+o.tracking));
-    if(o.payment==='verified'&&(buyer||admin))n.append(button('Download payment receipt',()=>receipt(o)));
+    if(o.payment==='verified'&&(buyer||admin&&user().access?.payments!=='none'))n.append(button('Download payment receipt',()=>receipt(o)));
     if(o.payment)n.append(line('Payment · '+o.payment+(o.reference?' · '+o.reference:'')));
     for(const i of o.items){
      n.append(line((i.name||i.variantId)+' × '+i.quantity+' · '+money(i.unitPriceMinor*i.quantity)));
@@ -210,24 +235,25 @@
     }
     const cod=o.paymentMethod==='cod';
     if(cod&&!o.payment&&!['rejected','cancelled'].includes(o.status))n.append(line('Due on delivery · '+money(o.totalMinor)));
+    if(buyer&&!cod&&o.status==='requested')n.append(line('Payment details will appear here after KPM confirms your order.'));
     if(buyer&&!cod&&o.status==='accepted'&&(!o.payment||o.payment==='rejected')){
      const bank=o.paymentMethod==='bank';
      const pay=button(bank?'View bank details':'View UPI details',async()=>{
       const p=await api('portal/'+(bank?'bank':'upi')+'?order='+encodeURIComponent(id));
-      pay.replaceWith(line(bank?p.name+' · Account '+p.account+' · IFSC '+p.ifsc+' · '+money(p.total):p.merchant+' · '+p.upi+' · '+money(p.total)),
+      pay.replaceWith(bank?line(p.name+' · Account '+p.account+' · IFSC '+p.ifsc+' · '+money(p.total)):upiPanel(p,id),
        line('Pay once. KPM will verify your reference manually.'),
        form('Submit payment reference',[['reference',bank?'Bank transfer reference / UTR':'UPI transaction reference','text','',32]],v=>save('payment',{id,reference:v.reference.trim()})));
      });
      n.append(pay);
     }
-    if(manage&&o.payment==='pending')for(const status of ['verified','rejected'])n.append(button(status==='verified'?'Verify bank receipt':'Reject reference',()=>{
+    if(can('payments')&&o.payment==='pending')for(const status of ['verified','rejected'])n.append(button(status==='verified'?'Verify bank receipt':'Reject reference',()=>{
      if(confirm('After checking the bank statement, mark '+money(o.totalMinor)+' for '+o.reference+' as '+status+'?'))return save('payment',{id,reference:o.reference,status});
     }));
     const next={accepted:'packed',packed:'shipped',shipped:'delivered'}[o.status];
-    if(manage&&cod&&next==='delivered')n.append(button('Confirm cash collected & delivered',()=>{
+    if(dispatch&&cod&&next==='delivered')n.append(button('Confirm cash collected & delivered',()=>{
      if(confirm('Confirm the full '+money(o.totalMinor)+' was collected and the order was delivered?'))return save('dispatch',{id,status:next,collected:true});
     }));
-    else if(manage&&next&&(cod||o.payment==='verified'))n.append(form('Mark '+next,next==='shipped'?[['provider','Courier'],['tracking','Tracking ID']]:[],v=>save('dispatch',{id,status:next,...v})));
+    else if(dispatch&&next&&(cod||o.payment==='verified'))n.append(form('Mark '+next,next==='shipped'?[['provider','Courier'],['tracking','Tracking ID']]:[],v=>save('dispatch',{id,status:next,...v})));
     results.append(n);
    }
   }
@@ -248,7 +274,9 @@
   const act=(row,k,id,status)=>row.append(button('Mark '+status,()=>save(k,{id,status})));
   try{
    if(['overview','dashboard','orders','payments','reports','delivery','tracking','analytics','customer'].includes(key)){
-    const orders=identity.access?.orders==='none'?[]:await all('orders'+(customer?'?customer='+encodeURIComponent(customer):''));
+    const section=admin&&['payments','delivery','reports'].includes(key)?key:'orders';
+    const canList=identity.access?.[section]!=='none';
+    const orders=canList?await all('orders'+(customer?'?customer='+encodeURIComponent(customer):section!=='orders'?'?view='+section:'')):[];
     if(key==='overview'){
      const [points,addresses]=await Promise.all([all('portal/rewards'),all('portal/addresses')]);
      metrics(area,{'Reward points':points[0]?.points_balance??0,'Saved addresses':addresses.length});
@@ -258,7 +286,7 @@
      const items=await all('inventory');
      metrics(area,{'Active listings':items.filter(x=>x.active&&x.productStatus==='published').length,'Out of stock':items.filter(x=>!x.quantity).length});
     }
-    if(identity.access?.orders!=='none')orderList(area,orders,refresh,key);
+    if(canList)orderList(area,orders,refresh,key);
     if(customer){
      if(identity.superAdmin){
       const key=crypto.randomUUID();
@@ -286,7 +314,7 @@
      Object.assign(f.elements.mobile,{inputMode:'numeric',pattern:'[6-9][0-9]{9}',maxLength:10});
      Object.assign(f.elements.pin,{inputMode:'numeric',pattern:'[1-9][0-9]{5}',maxLength:6});
      f.append(button('Cancel',()=>edit.replaceChildren()));
-     edit.replaceChildren(f);f.elements.namedItem('name').focus();
+     edit.replaceChildren(f);KPMAddress.addressForm(f);f.elements.namedItem('name').focus();
     }
     area.append(line(addresses.length+' of 20 addresses saved. Choose any saved address at checkout.'));
     if(addresses.length<20)area.append(button('Add address',()=>editor()));

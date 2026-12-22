@@ -163,4 +163,4 @@ body{font:13px Arial;margin:35px;color:#20291f}.brandmark{max-width:170px;max-he
 </style></head><body><section id="invoice" class="paper ${$('invoice').className.replace('paper','').trim()}">${$('invoice').innerHTML}</section></body></html>`;const blob=new Blob([html],{type:'text/html'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='KPM-invoice-'+Date.now()+'.html';a.click();URL.revokeObjectURL(url);});
 $('date').value=new Date(Date.now()+330*60000).toISOString().slice(0,10);applyDesign();readLogo();update();window.addEventListener('storage',e=>{if(e.key===logoKey)readLogo();});
 })();
-</script><script src="../../assets/kpm-login.js?v=56" defer></script><script src="../../assets/invoice-profile.js?v=1" defer></script></body></html>
+</script><script src="../../assets/kpm-login.js?v=57" defer></script><script src="../../assets/invoice-profile.js?v=1" defer></script></body></html>

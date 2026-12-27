@@ -58,7 +58,7 @@
   const n=el('div',null,'record');n.append(el('strong',title),...lines.filter(Boolean).map(line));host.append(n);return n;
  };
  function download(rows){
-  const cols=['id','createdAt','status','customerId','totalMinor','packing','courier','paymentMethod','payment','reference','tracking'];
+  const cols=['id','createdAt','status','customerId','totalMinor','rewardDiscount','packing','courier','paymentMethod','payment','reference','tracking'];
   const cell=v=>'"'+String(v??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
   const csv=[cols,...rows.map(o=>cols.map(k=>o[k]))].map(row=>row.map(cell).join(',')).join('\r\n');
   const a=el('a');a.download='KPM-orders.csv';a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
@@ -76,7 +76,7 @@
   sheet.head.append(css);
   sheet.body.append(el('h1','KPM Private Limited'),el('h2','Payment receipt'),line('Order '+o.id),
    line('Ordered '+date(o.createdAt)+' IST'),line(delivery.name||''),items,
-   line(fees(o)),el('h2','Verified payment · '+money(o.totalMinor)),
+   line(fees(o)),...(o.rewardDiscount?[line('KPM Rewards discount −'+money(o.rewardDiscount))]:[]),el('h2','Verified payment · '+money(o.totalMinor)),
    line(payLabel(o)+(o.reference?' reference · '+o.reference:'')),line('Order status at download · '+o.status),
    line('For a tax invoice, contact KPM. This receipt confirms the recorded payment only.'));
   const a=el('a');a.download='KPM-receipt-'+o.id+'.html';
@@ -455,6 +455,7 @@
     }else n.append(el('summary',KPMOrderProgress.label(o.status)+' · '+money(o.totalMinor)+' · '+id));
     n.append(KPMOrderProgress.render(o));
     if(o.fee>0||o.packing!=null)n.append(line(fees(o)));
+    if(o.rewardDiscount)n.append(line('KPM Rewards discount −'+money(o.rewardDiscount)));
     if(admin||buyer)n.append(line('Payment method · '+payLabel(o)));
     if(o.delivery)n.append(line(Object.values(o.delivery).filter(Boolean).join(', ')));
     if(o.returnReason)n.append(line('Return request · '+o.returnReason),line(o.returnNote||''));
@@ -544,7 +545,7 @@
     const orders=canList?await all('orders'+(customer?'?customer='+encodeURIComponent(customer):section!=='orders'?'?view='+section:'')):[];
     if(key==='overview'){
      const [points,addresses]=await Promise.all([all('portal/rewards'),all('portal/addresses')]);
-     metrics(area,{'Reward points':points[0]?.points_balance??0,'Saved addresses':addresses.length});
+     metrics(area,{'Reward points':points[0]?.available_points??Math.max(0,points[0]?.points_balance??0),'Saved addresses':addresses.length});
      area.append(button('Shop now',()=>location.assign('../')));
     }
     if(key==='dashboard'){
@@ -708,7 +709,12 @@
      }
      if(dataset==='settlements')record(area,money(x.amount_minor),x.status,x.partner_id,[x.period_start,x.period_end].filter(Boolean).join(' – '));
      if(dataset==='audit')record(area,x.action,date(x.created_at),x.entity_type,x.entity_id,x.actor_user_id);
-     if(dataset==='rewards')record(area,x.points_balance+' points',admin?x.customer_id:'Current balance');
+     if(dataset==='rewards'){
+      const available=x.available_points??Math.max(0,x.points_balance),delivered=x.delivered_orders??0;
+      const n=record(area,(admin?x.points_balance:available)+' points',admin?x.customer_id:'Available balance',delivered+' qualifying delivered orders',x.points_balance<0?'Points reversal debt: '+(-x.points_balance)+' points; future earnings will offset it.':'');
+      n.append(line('Earn 5 points for every 2 delivered orders. Redeem 20 points for ₹20 off at checkout.'));
+      if(!admin)n.append(line(available>=20?'Coupon unlocked — select KPM Rewards at checkout.':(20-available)+' more points to unlock your coupon.'),button('Shop now',()=>location.assign('../')));
+     }
     }
    }
    if(identity.access?.[({campaigns:'offers',listings:'products'})[key]||key]==='view'&&['listings','campaigns','reviews'].includes(key)){

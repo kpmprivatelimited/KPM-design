@@ -418,3 +418,75 @@ cases('only Super Admin can change the per-customer cap, unlimited by default',a
   assert.equal((await request('open-order-number-4',items)).status,201);
  }finally{db.close()}
 });
+
+cases("KPM rewards earn at each two deliveries, redeem atomically and reverse exactly once",async()=>{
+ const {db,call,env}=await setup();
+ try{
+  db.exec("UPDATE inventory SET quantity=100; INSERT INTO account_super_admin(user_id) VALUES('admin')");
+  const delivery={name:"Test",address:"1 Street",pin:"600001",mobile:"9000000000",state:"TN",district:"City",village:"PO",type:"Home"};
+  const post=(key,data,who='admin')=>call('/portal/'+key,who,'POST',data);
+  const reward=async(who='customer')=>(await (await call('/portal/rewards',who)).json()).data[0];
+  const payload=(n,redeemRewards=false)=>({requestKey:'loyalty-order-'+String(n).padStart(8,'0'),checkoutVersion:2,items:[{variantId:'v3',quantity:3,expectedPrice:900}],delivery,fee:null,paymentMethod:'cod',redeemRewards});
+  const create=(n,redeem=false,who='customer')=>call('/orders',who,'POST',payload(n,redeem));
+  const deliver=async id=>{
+   assert.equal((await call('/orders/'+id,'admin','PATCH',{status:'accepted'})).status,200);
+   for(const status of ['packed','shipped','delivered'])assert.equal((await post('dispatch',{id,status,provider:'Test',tracking:'TRACK',collected:true})).status,200);
+  };
+  assert.equal((await reward()).available_points,0);
+  const insufficient=await create(0,true);
+  assert.equal(insufficient.status,409);assert.equal((await insufficient.json()).error,'REWARDS_UNAVAILABLE');
+  assert.equal(db.prepare('SELECT quantity FROM inventory WHERE variant_id=?').get('v3').quantity,100);
+  const completed=[];
+  for(let n=1;n<=8;n++){
+   const r=await create(n);assert.equal(r.status,201);
+   const {id}=await r.json();await deliver(id);completed.push(id);
+   assert.equal((await reward()).available_points,5*Math.floor(n/2));
+  }
+  assert.equal((await reward('other')).available_points,0);
+  assert.equal((await create(20,true,'other')).status,409);
+  const tooSmall=await call('/orders','customer','POST',{...payload(21,true),items:[{variantId:'v3',quantity:1,expectedPrice:900}]});
+  assert.equal((await tooSmall.json()).error,'REWARDS_UNAVAILABLE');
+  assert.equal((await reward()).points_balance,20);
+  const claimed=await create(9,true);assert.equal(claimed.status,201);
+  const {id,totalMinor}=await claimed.json();assert.equal(totalMinor,700);
+  assert.equal((await reward()).available_points,0);
+  const replay=await create(9,true);assert.equal(replay.status,200);assert.equal((await replay.json()).id,id);
+  assert.equal((await create(9,false)).status,409);
+  assert.equal((await create(10,true)).status,409);
+  const records=(await (await call('/orders','customer')).json()).data;
+  assert.equal(records.find(o=>o.id===id).totalMinor,700);
+  assert.equal(records.find(o=>o.id===id).rewardDiscount,2000);
+  // Return request alone is not a completed return; accepting it reverses
+  // the milestone even if the customer already spent the points.
+  assert.equal((await post('returns',{id:completed[0],status:'return_requested',note:'Return'},'customer')).status,200);
+  assert.equal((await reward()).points_balance,0);
+  assert.equal((await post('returns',{id:completed[0],status:'returned',note:'Received'})).status,200);
+  assert.equal((await reward()).points_balance,-5);assert.equal((await reward()).available_points,0);
+  assert.equal((await post('returns',{id:completed[0],status:'returned',note:'Again'})).status,409);
+  assert.equal((await reward()).points_balance,-5);
+  assert.equal((await call('/orders/'+id,'customer','PATCH',{status:'cancelled'})).status,200);
+  assert.equal((await reward()).points_balance,15);
+  assert.equal((await call('/orders/'+id,'customer','PATCH',{status:'cancelled'})).status,409);
+  assert.equal((await reward()).points_balance,15);
+  assert.equal((await post('rewards',{id:'customer',key:'manual-credit',points:5,reason:'Goodwill'})).status,200);
+  assert.equal((await reward()).points_balance,20);
+  const next=await create(11,true);assert.equal(next.status,201);const other=(await next.json()).id;
+  await deliver(other);
+  assert.equal((await reward()).points_balance,5);
+  assert.equal((await post('returns',{id:other,status:'return_requested',note:'Return'},'customer')).status,200);
+  assert.equal((await post('returns',{id:other,status:'returned',note:'Received'})).status,200);
+  assert.equal((await reward()).points_balance,20);
+  assert.equal(db.prepare("SELECT count(*) n FROM loyalty_redemptions WHERE released=1").get().n,2);
+  assert.equal(db.prepare("SELECT sum(points_delta) n FROM loyalty_transactions WHERE customer_id='customer'").get().n,20);
+  Object.assign(env,{MANUAL_UPI_ENABLED:'true',MERCHANT_UPI_ID:'mohaneng0011@oksbi',MERCHANT_UPI_NAME:'KPM'});
+  db.exec("INSERT INTO portal_rates(id,fee,actor) VALUES('600001',100,'admin')");
+  const pending=await call('/orders','customer','POST',{...payload(12,true),fee:100,paymentMethod:'upi'});
+  assert.equal(pending.status,200);const pendingOrder=await pending.json();
+  assert.equal(pendingOrder.total,800);assert.equal((await reward()).points_balance,0);
+  db.prepare("UPDATE orders SET created_at=datetime('now','-3 minutes') WHERE id=?").run(pendingOrder.id);
+  const expired=await post('payment-status',{id:pendingOrder.id},'customer');
+  assert.equal((await expired.json()).data.state,'failed');assert.equal((await reward()).points_balance,20);
+  await post('payment-status',{id:pendingOrder.id},'customer');
+  assert.equal((await reward()).points_balance,20);
+ }finally{db.close()}
+});

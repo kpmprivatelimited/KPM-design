@@ -320,9 +320,9 @@ try {
     }
     await card.locator('summary').click();
   }
-  deliveredForReview=true;
   orderFixtures[0].items=[{itemId:'item-1',name:'Fresh Coconut',quantity:1,unitPriceMinor:4000}];
   await page.locator('button[data-tab="orders"]').click();
+  deliveredForReview=true;
   const popup=page.locator('dialog.kpm-review');
   await popup.waitFor({timeout:5000});
   await popup.getByText('Maybe later').click();

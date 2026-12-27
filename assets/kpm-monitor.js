@@ -76,8 +76,8 @@ function fill(id,rows){
 }
 function renderOrders(){
  const q=$("dashboard-order-search").value.trim().toLowerCase();
- filtered=data.filter(o=>(!status.value||o.stage===status.value)&&("#"+o.id+" "+o.customer).toLowerCase().includes(q));
- fill("dashboard-order-rows",filtered.map(o=>["#"+o.id,o.day,o.customer,money(o.amount,o.currency),o.stage,o.tracking]));
+ filtered=data.filter(o=>(!status.value||o.stage===status.value)&&("#"+(o.orderNumber||o.id)+" "+o.id+" "+o.customer).toLowerCase().includes(q));
+ fill("dashboard-order-rows",filtered.map(o=>["#"+(o.orderNumber||o.id),o.day,o.customer,money(o.amount,o.currency),o.stage,o.tracking]));
  $("dashboard-order-empty").hidden=!!filtered.length||!last;
  $("export-order-report").disabled=!filtered.length;
 }
@@ -102,13 +102,13 @@ function render(items,counts){
   const ret=["Return requested","Returned"].includes(o.stage)?o.stage:"—";
   if(!o.refunds.length&&(ret!=="—"||["Refund pending","Refunded"].includes(o.stage))){
    if(o.stage==="Refund pending")pending++;
-   cases.push(["—",o.id,o.day,"—",ret,ret==="—"?o.stage:"—"]);
+   cases.push(["—",o.orderNumber||o.id,o.day,"—",ret,ret==="—"?o.stage:"—"]);
   }
   for(const r of o.refunds){
    const state=label(r.status);
    if(["Pending","Processing","Requested","Placed","Refund pending","Initiated"].includes(state))pending++;
    if(["Paid","Processed","Completed","Refunded","Succeeded","Success"].includes(state))paid.push({...r,currency:o.currency});
-   cases.push([r.id,o.id,o.day,money(r.amount,o.currency),ret,state]);
+   cases.push([r.id,o.orderNumber||o.id,o.day,money(r.amount,o.currency),ret,state]);
   }
  }
  const returns=numbers.get("Return requested");
@@ -175,7 +175,7 @@ $("apply-order-period").onclick=apply;$("monitor-refresh").onclick=apply;
 $("dashboard-order-search").oninput=renderOrders;status.onchange=renderOrders;
 $("export-order-report").onclick=()=>{
  if(!visible()||!filtered.length)return;
- const rows=[["Order ID","Order date (IST)","Customer","Amount","Currency","Status","Tracking"],...filtered.map(o=>[o.id,o.day,o.customer,(o.amount/100).toFixed(2),o.currency,o.stage,o.tracking])];
+ const rows=[["Order number","Internal order ID","Order date (IST)","Customer","Amount","Currency","Status","Tracking"],...filtered.map(o=>[o.orderNumber||o.id,o.id,o.day,o.customer,(o.amount/100).toFixed(2),o.currency,o.stage,o.tracking])];
  const escape=value=>{const s=String(value);return '"'+(/^\s*[=+@-]/.test(s)?"'":"")+s.replaceAll('"','""')+'"';};
  const csv=rows.map(r=>r.map(escape).join(",")).join("\r\n");
  const link=document.createElement("a");link.download="KPM-orders-"+range.slice(0,10)+".csv";

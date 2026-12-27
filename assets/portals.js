@@ -58,18 +58,77 @@
   const n=el('div',null,'record');n.append(el('strong',title),...lines.filter(Boolean).map(line));host.append(n);return n;
  };
  function download(rows){
-  const cols=['id','createdAt','status','customerId','totalMinor','rewardDiscount','packing','courier','paymentMethod','payment','reference','tracking'];
+  const cols=['orderNumber','id','createdAt','status','customerId','totalMinor','rewardDiscount','packing','courier','paymentMethod','payment','reference','tracking'];
   const cell=v=>'"'+String(v??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
-  const csv=[cols,...rows.map(o=>cols.map(k=>o[k]))].map(row=>row.map(cell).join(',')).join('\r\n');
+  const csv=[cols,...rows.map(o=>cols.map(k=>k==='orderNumber'?o.orderNumber||o.id:o[k]))].map(row=>row.map(cell).join(',')).join('\r\n');
   const a=el('a');a.download='KPM-orders.csv';a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ }
+ function receiptFilename(o,kind){
+  return 'KPM-'+kind+'-'+String(kind==='invoice'?o.invoiceNumber:(o.orderNumber||o.id)).replace(/[^A-Za-z0-9_-]/g,'_')+'.pdf';
+ }
+ function saveReceipt(blob,o,kind){
+  const a=el('a');a.download=receiptFilename(o,kind);a.href=URL.createObjectURL(blob);
+  document.body.append(a);a.click();a.remove();
+  const revoke=()=>{clearTimeout(timer);URL.revokeObjectURL(a.href);window.removeEventListener('kpm-signed-out',revoke)};
+  const timer=setTimeout(revoke,30000);window.addEventListener('kpm-signed-out',revoke,{once:true});
  }
  async function receipt(o,kind='receipt'){
   const account=user();
   const blob=await KPMPaymentReceipt.create(o,{date:date(o.createdAt),method:payLabel(o)},kind);
   if(account!==user())throw Error('Session changed.');
-  const a=el('a');a.download='KPM-'+kind+'-'+String(kind==='invoice'?o.invoiceNumber:o.id).replace(/[^A-Za-z0-9_-]/g,'_')+'.pdf';
-  a.href=URL.createObjectURL(blob);
-  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  saveReceipt(blob,o,kind);
+ }
+ let activeBillingPreview=null,billingPreviewGeneration=0;
+ async function viewReceipt(o,kind='receipt'){
+  const account=user(),locationAtStart=location.href,generation=++billingPreviewGeneration,opener=document.activeElement;
+  activeBillingPreview?.();
+  const rendered=await KPMPaymentReceipt.preview(o,{date:date(o.createdAt),method:payLabel(o)},kind);
+  if(account!==user()||locationAtStart!==location.href||generation!==billingPreviewGeneration)throw Error('Session or page changed.');
+  // Use the exact rendered PDF pages as images. This is reliable on mobile
+  // browsers which cannot embed PDFs, and keeps the document entirely local.
+  const dialog=el('dialog',null,'kpm-billing-preview');
+  dialog.setAttribute('aria-labelledby','kpm-billing-preview-title');
+  Object.assign(dialog.style,{width:'min(850px,94vw)',maxHeight:'92vh',boxSizing:'border-box',padding:'16px',border:'1px solid #c8d6ca',borderRadius:'12px',background:'#fff',color:'#222',overflow:'auto'});
+  const toolbar=el('div');Object.assign(toolbar.style,{display:'flex',alignItems:'center',gap:'12px',flexWrap:'wrap',position:'sticky',top:'0',background:'#fff',padding:'8px 0',zIndex:'1'});
+  const title=el('h2',kind==='invoice'?'Invoice preview':'Payment receipt preview');title.id='kpm-billing-preview-title';title.style.margin='0 auto 0 0';
+  const close=el('button','Back to orders'),download=el('button','Download PDF');close.type=download.type='button';
+  toolbar.append(title,download,close);dialog.append(toolbar);
+  const urls=rendered.pages.map(page=>URL.createObjectURL(page));
+  urls.forEach((url,i)=>{
+   const img=el('img');img.src=url;img.alt=(kind==='invoice'?'Invoice':'Payment receipt')+' page '+(i+1)+' of '+urls.length;
+   Object.assign(img.style,{display:'block',width:'100%',height:'auto',border:'1px solid #d6e1da',boxSizing:'border-box',margin:'10px 0'});
+   dialog.append(img);
+  });
+  const marker='kpm-billing-preview-'+Date.now()+'-'+Math.random();
+  let closed=false,historyAdded=false;
+  function cleanup(back=false){
+   if(closed)return;closed=true;
+   window.removeEventListener('kpm-signed-out',closePreview);
+   window.removeEventListener('kpm-signed-in',closePreview);
+   window.removeEventListener('popstate',onBack);
+   window.removeEventListener('pagehide',onHide);
+   urls.forEach(url=>URL.revokeObjectURL(url));
+   if(dialog.open)dialog.close();dialog.remove();if(activeBillingPreview===closePreview)activeBillingPreview=null;
+   if(account===user()&&opener?.isConnected)opener.focus();
+   if(back&&historyAdded&&history.state?.kpmBillingPreview===marker)history.back();
+  }
+  function closePreview(){cleanup(true)}
+  function onBack(){cleanup(false)}
+  function onHide(){cleanup(false)}
+  close.onclick=closePreview;dialog.addEventListener('cancel',e=>{e.preventDefault();closePreview()});
+  dialog.addEventListener('close',closePreview);
+  download.onclick=()=>{if(account!==user()){closePreview();return}saveReceipt(rendered.blob,o,kind)};
+  window.addEventListener('kpm-signed-out',closePreview);
+  window.addEventListener('kpm-signed-in',closePreview);
+  window.addEventListener('popstate',onBack);
+  window.addEventListener('pagehide',onHide);
+  activeBillingPreview=closePreview;document.body.append(dialog);
+  try{
+   // Preserve the current order route. Browser/device Back dismisses the
+   // preview rather than leaving the customer's orders page.
+   history.pushState({...history.state,kpmBillingPreview:marker},'',location.href);historyAdded=true;
+   dialog.showModal();close.focus();
+  }catch(error){cleanup(true);throw error}
  }
  const payLabel=o=>({upi:'UPI',netbanking:'NetBanking',bank:'Bank transfer (legacy)',cod:'Cash on delivery'})[o.paymentMethod]||'UPI';
  const fees=o=>o.packing!=null?'Packing '+money(o.packing)+' · Courier '+money(o.courier):'Delivery and packing '+money(o.fee||0);
@@ -358,7 +417,7 @@
   body.oninput=()=>body.setCustomValidity('');
   label.append(body);message.setAttribute('role','status');
   later.type='button';send.type='submit';actions.append(later,send);
-  const product=el('div',null,'review-item');product.append(name,el('small','Order '+item.orderId));
+  const product=el('div',null,'review-item');product.append(name,el('small','Order '+(item.orderNumber||item.orderId)));
   const attachment=reviewAttachments(send,message);
   form.append(el('small','DELIVERED'),heading,product,rating,label,attachment.box,
    el('small','Your review and photos will be public after approval. Leave out personal details and shipping labels.'),message,actions);
@@ -432,15 +491,15 @@
     results.append(labels);
    }
    for(const o of shown){
-    const n=el('details'),id=o.id;
+    const n=el('details'),id=o.id,orderNumber=o.orderNumber||id;
     if(admin){
      const summary=el('summary',null,'ka-order');
      const badge=el('span',KPMOrderProgress.label(o.status),'pill');
      if(['rejected','cancelled'].includes(o.status))badge.classList.add('ka-negative');
      else if(!['delivered','refunded'].includes(o.status))badge.classList.add('pending');
-     summary.append(el('strong','#'+id),el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
+     summary.append(el('strong','#'+orderNumber),el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
      n.append(summary);
-    }else n.append(el('summary',KPMOrderProgress.label(o.status)+' · '+money(o.totalMinor)+' · '+id));
+    }else n.append(el('summary',KPMOrderProgress.label(o.status)+' · '+money(o.totalMinor)+' · '+orderNumber));
     n.append(KPMOrderProgress.render(o));
     if(o.fee>0||o.packing!=null)n.append(line(fees(o)));
     if(o.rewardDiscount)n.append(line('KPM Rewards discount −'+money(o.rewardDiscount)));
@@ -462,16 +521,21 @@
     if(admin&&user().access?.invoices!=='none'&&window.KPMInvoiceDraft)n.append(button('Create invoice draft',()=>{
      const d=o.delivery||{},packing=o.packing??0;
      const status=o.status==='refunded'?'Refunded':['cancelled','rejected'].includes(o.status)?'Cancelled':o.payment==='verified'?'Paid':o.payment==='pending'?'Under verification':o.paymentMethod==='cod'?'Cash on delivery':'Awaiting payment';
-     KPMInvoiceDraft.open({source:'Marketplace order',reference:o.id,invoiceNumber:o.invoiceNumber,date:o.invoiceDate||new Date(Date.parse(o.createdAt.replace(' ','T')+'Z')+19800000).toISOString().slice(0,10),buyer:d.name,buyerphone:d.mobile,buyeraddr:[d.address,d.village,d.city,d.district,d.state,d.pin].filter(Boolean).join(', '),items:o.items.map(i=>({name:i.name||i.variantId,qty:i.quantity,price:i.unitPriceMinor/100,category:i.category,sku:i.sku,image:i.productId&&i.hasPhoto!==false?'https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/photos/'+encodeURIComponent(i.productId)+'/0':undefined})),packing:packing/100,courier:(o.courier??Math.max(0,(o.fee??0)-packing))/100,discount:(o.rewardDiscount??0)/100,tax:0,payment:payLabel(o),paymentstatus:status});
+     KPMInvoiceDraft.open({source:'Marketplace order',reference:orderNumber,invoiceNumber:o.invoiceNumber,date:o.invoiceDate||new Date(Date.parse(o.createdAt.replace(' ','T')+'Z')+19800000).toISOString().slice(0,10),buyer:d.name,buyerphone:d.mobile,buyeraddr:[d.address,d.village,d.city,d.district,d.state,d.pin].filter(Boolean).join(', '),items:o.items.map(i=>({name:i.name||i.variantId,qty:i.quantity,price:i.unitPriceMinor/100,category:i.category,sku:i.sku,image:i.productId&&i.hasPhoto!==false?'https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/photos/'+encodeURIComponent(i.productId)+'/0':undefined})),packing:packing/100,courier:(o.courier??Math.max(0,(o.fee??0)-packing))/100,discount:(o.rewardDiscount??0)/100,tax:0,payment:payLabel(o),paymentstatus:status});
     }));
-    if(o.payment==='verified'&&(buyer||admin&&user().access?.payments!=='none'))n.append(button('Download payment receipt',()=>receipt(o)));
-    if(buyer&&o.invoiceNumber&&o.invoiceDate&&['delivered','return_requested','returned','refunded'].includes(o.status))n.append(button('Download invoice PDF',()=>receipt(o,'invoice')));
+    if(o.payment==='verified'&&(buyer||admin&&user().access?.payments!=='none')){
+     n.append(button('View payment receipt',()=>viewReceipt(o)));
+     n.append(button('Download payment receipt',()=>receipt(o)));
+    }
+    if((buyer||admin&&user().access?.invoices!=='none')&&o.invoiceNumber&&o.invoiceDate&&['delivered','return_requested','returned','refunded'].includes(o.status)){
+     n.append(button('View invoice',()=>viewReceipt(o,'invoice')),button('Download invoice PDF',()=>receipt(o,'invoice')));
+    }
     if(o.payment)n.append(line('Payment · '+(o.payment==='pending'?'Under review':o.payment)+(o.reference?' · '+o.reference:'')));
     for(const i of o.items){
      n.append(line((i.name||i.variantId)+' × '+i.quantity+' · '+money(i.unitPriceMinor*i.quantity)));
      if(buyer&&o.status==='delivered'){
       if(i.reviewed)n.append(line('Review · '+(i.reviewed==='pending'?'Awaiting approval':i.reviewed)));
-      else n.append(button('Review product',()=>reviewProduct({...i,orderId:o.id})));
+      else n.append(button('Review product',()=>reviewProduct({...i,orderId:o.id,orderNumber:o.orderNumber})));
      }
     }
     async function save(key,v){await api('portal/'+key,v);await refresh()}
@@ -689,7 +753,7 @@
      if(dataset==='reviews'){
       const n=record(area,x.name,x.rating+' / 5 · '+x.moderation_status,x.body);
       if(admin){
-       if(x.orderId)n.append(line('Order '+x.orderId));
+       if(x.orderId)n.append(line('Order '+(x.orderNumber||x.orderId)));
        let approve;
        const controls=el('div');
        for(const status of ['approved','rejected']){

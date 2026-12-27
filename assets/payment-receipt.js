@@ -41,7 +41,7 @@
    img.src=url;
   });
  }
- async function create(order,labels,kind='receipt'){
+ async function render(order,labels,kind='receipt'){
   if(kind==='receipt'&&order.payment!=='verified')throw Error('Payment has not been verified.');
   if(kind==='invoice'&&(!order.invoiceNumber||!order.invoiceDate||!['delivered','return_requested','returned','refunded'].includes(order.status)))throw Error('Invoice has not been issued.');
   if(!['receipt','invoice'].includes(kind))throw Error('Unknown document type.');
@@ -84,16 +84,23 @@
    if(!ctx)throw Error('PDF generation is unavailable in this browser.');
    ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);band();
    const first=!pages.length;
-   fitImage(logo,margin,22,83,58);
-   const sellerY=logo?92:45;
-   text('KPM Private Limited',margin,sellerY,{size:19,bold:true,color:green,maxWidth:270});
+   const sellerName='KPM Private Limited',sellerSize=19,logoSize=64;
+   ctx.font='600 '+sellerSize+'px '+font;
+   const sellerWidth=Math.min(270,ctx.measureText(sellerName).width);
+   // Keep the name and contact details left-aligned; center the emblem above
+   // the name's real text width, with a dedicated 29-point baseline gap.
+   const logoTop=20,logoBottom=logoTop+logoSize;
+   if(logo)fitImage(logo,margin+(sellerWidth-logoSize)/2,logoTop,logoSize,logoSize);
+   const sellerY=logo?logoBottom+29:45;
+   text(sellerName,margin,sellerY,{size:sellerSize,bold:true,color:green,maxWidth:270});
    text('kpmprivatelimited@gmail.com',margin,sellerY+15,{size:10});
    text('WhatsApp: +91 90259 45243',margin,sellerY+28,{size:10});
    text('GSTIN: NA',margin,sellerY+41,{size:10});
    text(invoice?'INVOICE':'PAYMENT RECEIPT',right,46,{size:22,bold:true,color:green,align:'right',maxWidth:230});
    let metaY=65;
-   for(const value of [order.invoiceNumber?'Invoice No: '+order.invoiceNumber:'',order.invoiceDate?'Date: '+order.invoiceDate:'','Order No: '+order.id,'Ordered: '+labels.date+' IST'].filter(Boolean)){
-    for(const line of wrap(value,215,10)){text(line,right,metaY,{align:'right',bold:value.startsWith('Invoice No')});metaY+=13}
+   for(const value of [order.invoiceNumber?'Invoice No: '+order.invoiceNumber:'',order.invoiceDate?'Date: '+order.invoiceDate:'','Order No: '+(order.orderNumber||order.id),'Ordered: '+labels.date+' IST'].filter(Boolean)){
+    const orderID=value.startsWith('Order No:'),size=orderID?8.5:10,bold=value.startsWith('Invoice No');
+    for(const line of wrap(value,215,size,bold)){text(line,right,metaY,{size,align:'right',bold});metaY+=size+3}
    }
    const at=Math.max(sellerY+53,metaY+3);rule(at);y=at+14;
    if(first){
@@ -159,7 +166,8 @@
   if(order.reference)paragraph('Payment reference: '+order.reference);
   paragraph('Order status: '+order.status);
   if(!invoice)paragraph('This receipt confirms recorded payment only. Contact KPM for tax documentation.',{size:9,color:muted});
-  finish(true);return pdf(pages);
+  finish(true);return {blob:pdf(pages),pages:pages.map(p=>new Blob([p.data],{type:'image/jpeg'}))};
  }
- window.KPMPaymentReceipt={create};
+ async function create(order,labels,kind='receipt'){return (await render(order,labels,kind)).blob}
+ window.KPMPaymentReceipt={create,preview:render};
 })();

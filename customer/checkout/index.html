@@ -160,7 +160,7 @@ const panel=document.querySelector('#payment-status'),again=panel.querySelector(
 let timer;
 const pendingKey=u=>'kpm-pending-'+u.id;
 const requestKeyFor=u=>'kpm-order-request-'+u.id;
-function finish(user,id,state){
+function finish(user,id,state,orderNumber){
  clearTimeout(timer);panel.querySelector('form')?.remove();again.hidden=false;
  const pending=JSON.parse(sessionStorage.getItem(pendingKey(user))||'null');
  if(pending?.id===id){
@@ -171,7 +171,7 @@ function finish(user,id,state){
  history.replaceState(null,'',location.pathname);
  if(state==='placed'){location.replace('../#orders');return}
  panel.querySelector('h2').textContent='Payment failed or timed out';
- message.textContent='Order '+id+' was cancelled. Your cart is saved. If money was debited, do not pay again. Contact KPM at +91 90259 45243 with your transaction ID.';
+ message.textContent='Order '+(orderNumber||pending?.orderNumber||id)+' was cancelled. Your cart is saved. If money was debited, do not pay again. Contact KPM at +91 90259 45243 with your transaction ID.';
  again.disabled=false;again.textContent='Return to checkout';again.onclick=()=>location.reload();
 }
 async function compress(file){
@@ -192,7 +192,7 @@ async function compress(file){
 function manual(user,data){
  clearTimeout(timer);form.classList.add('hidden');empty.classList.add('hidden');panel.hidden=false;
  panel.querySelector('h2').textContent='Pay with UPI';
- message.textContent='Scan or open your app. Pay only once.';
+ message.textContent='Order '+(data.orderNumber||data.id)+' · Scan or open your app. Pay only once.';
  again.hidden=true;panel.querySelector('form')?.remove();
  again.before(document.querySelector('#upi-screen').content.cloneNode(true));
  const f=panel.querySelector('form'),btn=f.querySelector('button'),err=f.querySelector('[role=alert]');
@@ -222,7 +222,7 @@ function manual(user,data){
    if(user!==KPMAuth.getUser())return;
    if(r.status===409)throw Error('This transaction ID is already in use. Check My orders before retrying.');
    if(!r.ok||!['placed','failed'].includes(reply.data?.state))throw Error('Unable to confirm submission. Retry with the same ID. Do not pay again.');
-   return finish(user,data.id,reply.data.state);
+   return finish(user,data.id,reply.data.state,reply.data.orderNumber||data.orderNumber);
   }catch(e){err.textContent=e.message;btn.disabled=false;clearTimeout(timer);tick()}
  };
 }
@@ -235,10 +235,10 @@ async function verify(user,id,count=0){
   const {data}=await r.json();
   if(user!==KPMAuth.getUser())return;
   if(r.ok&&data?.id===id&&data.state==='upi')return manual(user,data);
-  if(r.ok&&data?.id===id&&['failed','placed'].includes(data.state))return finish(user,id,data.state);
+  if(r.ok&&data?.id===id&&['failed','placed'].includes(data.state))return finish(user,id,data.state,data.orderNumber);
  }catch{}
  if(user!==KPMAuth.getUser())return;
- message.textContent='Payment not confirmed for '+id+'. Please do not pay again. We will keep checking.';
+ message.textContent='Payment not confirmed for '+(JSON.parse(sessionStorage.getItem(pendingKey(user))||'null')?.orderNumber||id)+'. Please do not pay again. We will keep checking.';
  again.disabled=false;again.onclick=()=>verify(user,id);
  if(count<12)timer=setTimeout(()=>verify(user,id,count+1),5000);
 }
@@ -314,9 +314,9 @@ form.onsubmit=async event=>{
    throw Error(({400:'Check the address and quantities.',409:'Stock or pricing changed. Return to the store and review your bag.',429:'Please wait a moment and try again.'})[response.status]||'Could not submit. Check My orders before retrying.');
   }
   if(data.state){
-   sessionStorage.setItem(pendingKey(user),JSON.stringify({id:data.id,bag:sessionStorage.getItem('kpm-bag')}));
+   sessionStorage.setItem(pendingKey(user),JSON.stringify({id:data.id,orderNumber:data.orderNumber,bag:sessionStorage.getItem('kpm-bag')}));
    if(data.state==='upi')return manual(user,data);
-   if(data.state!=='pending')return finish(user,data.id,data.state);
+   if(data.state!=='pending')return finish(user,data.id,data.state,data.orderNumber);
    form.classList.add('hidden');
    if(data.session)try{await redirect(data)}catch{}
    if(user===KPMAuth.getUser())return verify(user,data.id);

@@ -5,10 +5,12 @@ const file=n=>readFileSync(new URL(n,import.meta.url),'utf8');
 const sqlite=new DatabaseSync(':memory:');
 sqlite.exec(file('schema.sql')+file('security.sql')+file('catalogue-fixture.sql')+file('catalogue.sql')+`
 CREATE TABLE orders(id TEXT PRIMARY KEY,customer_id TEXT NOT NULL REFERENCES users(id),status TEXT NOT NULL,total_minor INTEGER NOT NULL CHECK(total_minor>=0),currency TEXT NOT NULL DEFAULT 'INR',delivery_mode TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE commerce_order_requests(order_id TEXT PRIMARY KEY REFERENCES orders(id),customer_id TEXT NOT NULL REFERENCES users(id),request_key TEXT NOT NULL,request_fingerprint TEXT NOT NULL,UNIQUE(customer_id,request_key));
 CREATE TABLE payments(id TEXT PRIMARY KEY,order_id TEXT NOT NULL REFERENCES orders(id),provider TEXT NOT NULL,provider_reference TEXT,amount_minor INTEGER NOT NULL,status TEXT NOT NULL,verified_at TEXT);
 CREATE TABLE refunds(id TEXT PRIMARY KEY,payment_id TEXT NOT NULL REFERENCES payments(id),amount_minor INTEGER NOT NULL,status TEXT NOT NULL,provider_reference TEXT);
 CREATE TABLE shipments(id TEXT PRIMARY KEY,order_id TEXT NOT NULL REFERENCES orders(id),provider TEXT,tracking_number TEXT,status TEXT NOT NULL,delivery_mode TEXT NOT NULL);
 `);
+sqlite.exec(file('../migrations/0019_order_display_numbers.sql'));
 class Stmt{
  constructor(q,args=[]){this.q=q;this.args=args;}
  bind(...args){return new Stmt(this.q,args)}

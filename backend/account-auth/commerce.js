@@ -102,7 +102,7 @@ async function orders(db,a,url,headers,rights){
  // Partner sees only its own lines and subtotal; no customer identity, other seller data or address.
  const mine=a.role==="partner"?"AND i.partner_id=?":"";
  const rows=await db.prepare(`WITH selected AS (SELECT o.id,o.status,o.created_at,o.currency,o.customer_id,o.total_minor FROM orders o WHERE o.delivery_mode NOT GLOB 'awaiting_*' ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?)
- SELECT s.id,s.status,s.created_at AS createdAt,s.currency,i.id itemId,
+ SELECT s.id,(SELECT order_number FROM commerce_order_display_numbers WHERE order_id=s.id) orderNumber,s.status,s.created_at AS createdAt,s.currency,i.id itemId,
  (SELECT json_group_array(json_object('from',from_status,'status',to_status,'at',created_at))
    FROM (SELECT from_status,to_status,created_at FROM commerce_order_reviews WHERE order_id=s.id ORDER BY rowid)) statusHistory,
  (SELECT provider||' · '||tracking_number FROM shipments WHERE order_id=s.id ORDER BY rowid DESC LIMIT 1) tracking,
@@ -130,7 +130,7 @@ async function orders(db,a,url,headers,rights){
    // Return ordered milestones without exposing staff IDs or private notes.
    const statusHistory=JSON.parse(x.statusHistory);
    const timeline=statusHistory.map(e=>e.status+' · '+e.at).join(' / ')||null;
-   result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:x.fee??0,fee:x.fee,
+   result.set(x.id,{id:x.id,orderNumber:x.orderNumber??undefined,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:x.fee??0,fee:x.fee,
     items:[],invoiceNumber:x.invoiceNumber??undefined,invoiceDate:x.invoiceDate??undefined,rewardDiscount:x.rewardDiscount,orderTotal:x.orderTotal,statusHistory,timeline,paymentMethod:x.paymentMethod,packing:x.packing,courier:x.courier,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,
     customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
   }
@@ -249,11 +249,11 @@ async function requestOrder(req,env,a,headers){
  const fp=await hash(JSON.stringify(delivery?{items,delivery,...(modern?{method,checkoutVersion:2}:method==='upi'?{}:{method}),...(fee===null?{}:{fee}),...(redeem?{redeemRewards:true}:{})}:items));
  const open=async order=>{
   if(!online)return json(order,200,headers);
-  try{return json(await checkPayment(env,order.id,a.id,true),200,headers)}
-  catch{return json({id:order.id,state:'pending'},202,headers)}
+  try{return json({...await checkPayment(env,order.id,a.id,true),orderNumber:order.orderNumber},200,headers)}
+  catch{return json({id:order.id,orderNumber:order.orderNumber,state:'pending'},202,headers)}
  };
- const previous=()=>db.prepare("SELECT r.order_id AS id,r.request_fingerprint AS fingerprint,o.status,o.total_minor AS totalMinor FROM commerce_order_requests r JOIN orders o ON o.id=r.order_id WHERE r.customer_id=? AND r.request_key=?").bind(a.id,b.requestKey).first();
- const replay=old=>old.fingerprint===fp?open({id:old.id,status:old.status,totalMinor:old.totalMinor}):error("IDEMPOTENCY_CONFLICT",409,headers);
+ const previous=()=>db.prepare("SELECT r.order_id AS id,(SELECT order_number FROM commerce_order_display_numbers WHERE order_id=r.order_id) orderNumber,r.request_fingerprint AS fingerprint,o.status,o.total_minor AS totalMinor FROM commerce_order_requests r JOIN orders o ON o.id=r.order_id WHERE r.customer_id=? AND r.request_key=?").bind(a.id,b.requestKey).first();
+ const replay=old=>old.fingerprint===fp?open({id:old.id,orderNumber:old.orderNumber,status:old.status,totalMinor:old.totalMinor}):error("IDEMPOTENCY_CONFLICT",409,headers);
  await expireUPI(db);
  const old=await previous();if(old)return replay(old);
  const id=crypto.randomUUID();
@@ -289,7 +289,7 @@ async function requestOrder(req,env,a,headers){
  }catch(e){const retry=await previous();if(retry)return replay(retry);if(String(e).includes('LOYALTY_COUPON_UNAVAILABLE'))return error('REWARDS_UNAVAILABLE',409,headers);if(String(e).includes("COMMERCE_ORDER_LIMIT"))return json({error:"ORDER_LIMIT",openOrderLimit:await openOrderLimit(db)},429,headers);if(/COMMERCE_STOCK_OR_PRODUCT_UNAVAILABLE|NOT NULL constraint failed|FOREIGN KEY constraint failed/.test(String(e)))return error("STOCK_UNAVAILABLE",409,headers);throw e;}
  const created=await previous();
  if(online)return open(created);
- return json({id:created.id,status:created.status,totalMinor:created.totalMinor},201,headers);
+ return json({id:created.id,orderNumber:created.orderNumber,status:created.status,totalMinor:created.totalMinor},201,headers);
 }
 async function review(req,db,a,id,headers){
  const b=await body(req);
@@ -448,7 +448,7 @@ async function monitor(db,a,url,h,rights){
  const day=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
  if(!day(from)||!day(to)||from>to||after.length>160)return error("INVALID_PERIOD",400,h);
  // Order dates are stored in UTC. The end of the IST reporting period is inclusive.
- const rows=await db.prepare(`SELECT o.id,date(o.created_at,'+330 minutes') AS day,o.status,o.currency,o.total_minor AS amount,
+ const rows=await db.prepare(`SELECT o.id,(SELECT order_number FROM commerce_order_display_numbers WHERE order_id=o.id) orderNumber,date(o.created_at,'+330 minutes') AS day,o.status,o.currency,o.total_minor AS amount,
    coalesce(nullif(trim(ac.full_name),''),ac.username,'Unavailable') customer,
    (SELECT json_group_array(json_object('tracking',s.tracking_number,'status',s.status))
       FROM shipments s WHERE s.order_id=o.id) shipments,
@@ -583,7 +583,7 @@ async function portal(req,env,a,url,h){
   const data=await body(req,701000);
   if(!idOK(data?.id)||typeof data.reference!=='string'||!await submitUPI(db,a.id,data))return bad();
   const status=await checkPayment(env,data.id,a.id);
-  return status?ok(status):denied();
+  return status?ok({...status,orderNumber:(await query("SELECT order_number FROM commerce_order_display_numbers WHERE order_id=?",status.id).first())?.order_number}):denied();
  }
  if(key==='upi-receipt'&&admin&&req.method==='GET'){
   const row=await query('SELECT r.jpeg FROM checkout_receipts r JOIN payment_claims c ON c.order_id=r.order_id AND c.reference=r.reference WHERE r.order_id=?',url.searchParams.get('id')).first();
@@ -594,7 +594,7 @@ async function portal(req,env,a,url,h){
   const id=(await body(req))?.id;
   if(!idOK(id))return bad();
   const status=await checkPayment(env,id,a.id);
-  return status?ok(status):denied();
+  return status?ok({...status,orderNumber:(await query("SELECT order_number FROM commerce_order_display_numbers WHERE order_id=?",status.id).first())?.order_number}):denied();
  }
  if(key==='youpi'&&buyer&&req.method==='POST')return startYoupi(req,env,a,h);
  if(key==='checkout-config'){
@@ -713,12 +713,12 @@ async function portal(req,env,a,url,h){
    const row=await query("SELECT jpeg FROM review_photos WHERE review_id=? AND position=?",id,Number(pos)).first();
    return row?ok(row.jpeg):error("NOT_FOUND",404,h);
   }
-  if(key==="review-requests"&&buyer)return list(`SELECT i.id itemId,o.id orderId,i.variant_id variantId,p.name
+  if(key==="review-requests"&&buyer)return list(`SELECT i.id itemId,o.id orderId,(SELECT order_number FROM commerce_order_display_numbers WHERE order_id=o.id) orderNumber,i.variant_id variantId,p.name
    FROM orders o JOIN order_items i ON i.order_id=o.id JOIN product_variants v ON v.id=i.variant_id
    JOIN products p ON p.id=v.product_id
    WHERE o.customer_id=? AND o.status='delivered' AND NOT EXISTS(SELECT 1 FROM reviews r WHERE r.order_item_id=i.id)
    ORDER BY (SELECT MAX(rowid) FROM commerce_order_reviews WHERE order_id=o.id AND to_status='delivered') DESC,i.rowid`,a.id);
-  if(key==="reviews"&&!buyer)return list(`SELECT r.id,p.name,r.rating,r.body,r.moderation_status,(SELECT COUNT(*) FROM review_photos WHERE review_id=r.id) photoCount ${admin?",i.order_id orderId":""} FROM reviews r JOIN order_items i ON i.id=r.order_item_id JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
+  if(key==="reviews"&&!buyer)return list(`SELECT r.id,p.name,r.rating,r.body,r.moderation_status,(SELECT COUNT(*) FROM review_photos WHERE review_id=r.id) photoCount ${admin?",i.order_id orderId,(SELECT order_number FROM commerce_order_display_numbers WHERE order_id=i.order_id) orderNumber":""} FROM reviews r JOIN order_items i ON i.id=r.order_item_id JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
    ${seller?"WHERE i.partner_id=? AND r.moderation_status='approved'":""} ORDER BY (r.moderation_status='pending') DESC,r.rowid DESC`,...(seller?[a.partner_id]:[]));
   return denied();
  }

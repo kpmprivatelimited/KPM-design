@@ -227,11 +227,13 @@ async function requestOrder(req,env,a,headers){
  if(b.delivery!==undefined&&!delivery)return error("INVALID_ADDRESS",400,headers);
  const fee=b.fee??null;
  if(fee!==null&&(!delivery||!integer(fee,0,10000000)))return error("INVALID_ORDER",400,headers);
- const method=b.paymentMethod;
- const online=['upi','netbanking'].includes(method);
- if(!delivery||(!online&&method!=='cod'))return error("INVALID_PAYMENT_METHOD",400,headers);
+ // Older clients can still submit manual review requests. Only v2 reserves a timed checkout.
+ const modern=b.checkoutVersion===2;
+ const method=modern?b.paymentMethod:(b.paymentMethod??'upi');
+ const online=modern&&['upi','netbanking'].includes(method);
+ if(modern?(!delivery||(!online&&method!=='cod')):(!['upi','bank','cod'].includes(method)||(!delivery&&method!=='upi')))return error("INVALID_PAYMENT_METHOD",400,headers);
  if(online&&(!(method==="upi"?manualReady(env):gateway(env))||fee===null||items.some(i=>!i.expectedPrice)))return error('METHOD_UNAVAILABLE',409,headers);
- const fp=await hash(JSON.stringify({items,delivery,method,...(fee===null?{}:{fee})}));
+ const fp=await hash(JSON.stringify(delivery?{items,delivery,...(modern?{method,checkoutVersion:2}:method==='upi'?{}:{method}),...(fee===null?{}:{fee})}:items));
  const open=async order=>{
   if(!online)return json(order,200,headers);
   try{return json(await checkPayment(env,order.id,a.id,true),200,headers)}
@@ -244,10 +246,10 @@ async function requestOrder(req,env,a,headers){
  const id=crypto.randomUUID();
  if(delivery){
   const cfg=await checkoutConfig(db);
-  if(method==='cod'&&!cfg.cod)return error('METHOD_UNAVAILABLE',409,headers);
+  if(method==='cod'&&!cfg.cod||method==='bank'&&!cfg.bank||!modern&&b.paymentMethod==='upi'&&!upiReady(env))return error('METHOD_UNAVAILABLE',409,headers);
  }
  try{
- const batch=[db.prepare("INSERT INTO orders(id,customer_id,status,total_minor,currency,delivery_mode) VALUES(?,?,'requested',0,'INR',?)").bind(id,a.id,method==='upi'?'awaiting_manual':online?'awaiting_'+env.CASHFREE_MODE+'_'+method:'pending_review'),
+ const batch=[db.prepare("INSERT INTO orders(id,customer_id,status,total_minor,currency,delivery_mode) VALUES(?,?,'requested',0,'INR',?)").bind(id,a.id,online&&method==='upi'?'awaiting_manual':online?'awaiting_'+env.CASHFREE_MODE+'_'+method:'pending_review'),
  db.prepare("INSERT INTO commerce_order_requests(order_id,customer_id,request_key,request_fingerprint) VALUES(?,?,?,?)").bind(id,a.id,b.requestKey,fp)];
  if(delivery)batch.push(db.prepare("INSERT INTO portal_delivery(order_id,details) VALUES(?,?)").bind(id,JSON.stringify(delivery)));
  // Compare the displayed PIN quote and unit prices in the same transaction as stock reservation.
@@ -256,7 +258,7 @@ async function requestOrder(req,env,a,headers){
  .bind(id,delivery.pin,fee,fee??0));
  if(delivery)batch.push(db.prepare(`INSERT INTO portal_order_options(order_id,method,packing,courier,bank)
  SELECT ?,CASE WHEN ?='cod' AND COALESCE(cfg.cod,1)=0 THEN NULL ELSE ? END,parts.packing,parts.courier,
- CASE WHEN ?='netbanking' THEN '{"gateway":"netbanking"}' END FROM (SELECT 1)
+ CASE ? WHEN 'netbanking' THEN '{"gateway":"netbanking"}' WHEN 'bank' THEN cfg.bank END FROM (SELECT 1)
  LEFT JOIN portal_rate_parts parts ON parts.pin=? LEFT JOIN portal_checkout_config cfg ON cfg.id=1`)
  .bind(id,method,method==="netbanking"?"bank":method,method,delivery.pin));
  for(const x of items)batch.push(db.prepare(`INSERT INTO order_items(id,order_id,variant_id,partner_id,quantity,unit_price_minor)
@@ -556,7 +558,7 @@ async function portal(req,env,a,url,h){
    if(typeof name!=='string'||!name.trim()||name.length>100||typeof account!=='string'||!/^\d{6,24}$/.test(account)||typeof ifsc!=='string'||!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))return bad();
    bank=JSON.stringify({name:name.trim(),account,ifsc});
   }
-  if(!payReady&&!gateway(env)&&!b.cod)return bad();
+  if(!payReady&&!gateway(env)&&!bank&&!b.cod)return bad();
   const [saved]=await db.batch([
    query(`INSERT INTO portal_checkout_config(id,cod,bank,version,actor)
     SELECT 1,?,?,?+1,? WHERE COALESCE((SELECT version FROM portal_checkout_config WHERE id=1),0)=?
@@ -597,7 +599,7 @@ async function portal(req,env,a,url,h){
    if(!/^[1-9]\d{5}$/.test(pin))return bad();
    const rate=await query("SELECT fee,packing,courier FROM portal_rates LEFT JOIN portal_rate_parts ON pin=id WHERE id=?",pin).first();
    const cfg=await checkoutConfig(db);
-   return ok({fee:rate?.fee??null,packing:rate?.packing,courier:rate?.courier,manualUPI:manualReady(env),methods:{upi:manualReady(env)&&!!rate,cod:cfg.cod,netbanking:!!gateway(env)&&!!rate},gateway:gateway(env)?env.CASHFREE_MODE:null});
+   return ok({fee:rate?.fee??null,packing:rate?.packing,courier:rate?.courier,manualUPI:manualReady(env),methods:{upi:manualReady(env)&&!!rate,cod:cfg.cod,bank:!!cfg.bank,netbanking:!!gateway(env)&&!!rate},gateway:gateway(env)?env.CASHFREE_MODE:null});
   }
   if(key==="discounts"&&admin)return list("SELECT v.id,p.name,v.price_minor,d.percent,prices.net FROM product_variants v JOIN products p ON p.id=v.product_id LEFT JOIN portal_discounts d ON d.id=v.id JOIN portal_prices prices ON prices.id=v.id WHERE p.ownership_type='kpm' AND v.is_active=1 ORDER BY p.name,v.id");
   if(key==="rates"&&admin)return list("SELECT id,fee,packing,courier FROM portal_rates LEFT JOIN portal_rate_parts ON pin=id ORDER BY id");

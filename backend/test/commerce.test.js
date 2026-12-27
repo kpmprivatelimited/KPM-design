@@ -355,3 +355,28 @@ cases("YouPI checks order ownership, amount, redirect and signature and only rec
   assert.equal((await call('/portal/dispatch','admin','POST',{id,status:'packed'})).status,409);
  }finally{globalThis.fetch=original;db.close()}
 });
+
+cases("timed UPI checkout reserves once and requires manual verification",async()=>{
+ const {db,env,call,qty}=await setup();
+ try{
+  Object.assign(env,{MANUAL_UPI_ENABLED:'true',MERCHANT_UPI_ID:'mohaneng0011@oksbi',MERCHANT_UPI_NAME:'KPM Private Limited'});
+  db.exec("INSERT INTO portal_rates(id,fee,actor) VALUES('635207',500,'admin')");
+  const delivery={name:'Test',address:'1 Street',pin:'635207',mobile:'9000000000',state:'TN',district:'City',village:'PO',type:'Home'};
+  const payload={checkoutVersion:2,delivery,requestKey:crypto.randomUUID(),items:[{variantId:'v1',quantity:2,expectedPrice:500}],fee:500,paymentMethod:'upi'};
+  const create=async()=> (await call('/orders','customer','POST',payload)).json();
+  const {id,state,total}=await create();
+  assert.equal(state,'upi');assert.equal(total,1500);
+  assert.equal((await create()).id,id);assert.equal(qty('v1'),3);
+  assert.equal((await (await call('/orders','customer')).json()).data.length,0);
+  const proof={id,reference:'123456789000',receipt:''};
+  assert.equal((await call('/portal/upi-proof','other','POST',proof)).status,403);
+  for(let i=0;i<2;i++)assert.equal((await (await call('/portal/upi-proof','customer','POST',proof)).json()).data.state,'placed');
+  assert.equal(db.prepare('SELECT status FROM payment_claims').get().status,'pending');
+  assert.equal(db.prepare('SELECT count(*) n FROM payments').get().n,0);
+  payload.requestKey=crypto.randomUUID();
+  const second=await create();
+  db.prepare("UPDATE orders SET created_at=datetime('now','-121 seconds') WHERE id=?").run(second.id);
+  const failed=await call('/portal/payment-status','customer','POST',{id:second.id});
+  assert.equal((await failed.json()).data.state,'failed');assert.equal(qty('v1'),3);
+ }finally{db.close()}
+});

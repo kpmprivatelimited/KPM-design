@@ -279,7 +279,7 @@ form.onsubmit=async event=>{
   const key=requestKeyFor(user);
   const requestKey=sessionStorage.getItem(key)||crypto.randomUUID();
   sessionStorage.setItem(key,requestKey);
-  const response=await KPMAuth.request('/api/commerce/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey,items,delivery,fee,paymentMethod:payment()}),signal:AbortSignal.timeout(20000)});
+  const response=await KPMAuth.request('/api/commerce/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({checkoutVersion:2,requestKey,items,delivery,fee,paymentMethod:payment()}),signal:AbortSignal.timeout(20000)});
   const data=await response.json();if(user!==KPMAuth.getUser())return;
   if(!response.ok||!data.id){
    if(data.error==='METHOD_UNAVAILABLE'){await quote();throw Error('Choose an available payment method.')}

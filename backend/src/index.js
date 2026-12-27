@@ -190,7 +190,7 @@ async function listPublicProducts(url, env, headers) {
 }
 
 export default {
-  async scheduled(_controller, env) { if(_controller.cron==="*/5 * * * *")return reconcile(env); await purgeExpiredAuth(env); await purgeExpiredStaff(env); },
+  async scheduled(_controller, env) { if(_controller?.cron==="*/5 * * * *")return reconcile(env); await purgeExpiredAuth(env); await purgeExpiredStaff(env); },
   async fetch(request, env) {
     const headers = cors(request, env);
 

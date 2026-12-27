@@ -4,12 +4,41 @@ KPM uses manual UPI by default. Customers open My orders after acceptance, pay o
 
 [YouPI-PG's security audit](https://github.com/youpi-pg/YouPI-PG/blob/main/SECURITY_AUDIT.md) classifies the project as experimental. Keep this integration in a test environment with synthetic orders and a separate database.
 
+## Try the online sandbox
+
+Open [KPM YouPI sandbox](https://kpm-youpi-sandbox.kpmprivatelimited.workers.dev/) on your phone or computer. No sign-in or installation is required.
+
+1. Select **Create ₹5 test checkout**.
+2. Select **Submit test reference**. The app generates the reference and displays **Pending review**.
+3. Select **Repeat notification**. **Checks passed** means one pending record remains.
+4. Use **Start over** or **Clear test** to delete this test session.
+
+This public demo uses the pinned YouPI session repository, manual UTR transition, webhook payload generator and signature helper. It delivers the notification internally to an isolated copy of KPM's webhook verifier. The web UI is KPM's own. The demo does not run YouPI's full Node server or connect to a real merchant. It cannot collect money, take an actual UTR, verify a payment or release a shipment. The full API check below exercises the Node server separately.
+
+Only the **LAB** SQLite Durable Object is bound to the sandbox Worker. A random ID in the browser links to one synthetic order. Sessions expire after 24 hours, with hourly cleanup. A shared cap of 120 new test orders per UTC day limits writes. Cloudflare account quotas also apply.
+
+### Maintainers
+
+The sandbox deploys separately from the marketplace. From `backend/sandbox/online` on Linux with Node 24, prepare a private bundle as follows.
+
+```bash
+tmp=$(mktemp -d)
+git init -q "$tmp/youpi"
+git -C "$tmp/youpi" fetch --depth=1 https://github.com/youpi-pg/YouPI-PG.git 405327c27d78ae9d0dccdb1e2d2426cefc359477
+git -C "$tmp/youpi" checkout --detach FETCH_HEAD
+npm install --prefix "$tmp/tools" --no-audit --no-fund --ignore-scripts esbuild@0.28.2
+node build.mjs "$tmp/youpi" "$tmp/tools" dist/worker.mjs
+node check.mjs dist/worker.mjs
+```
+
+After tests pass, use the included Wrangler configuration with the authorised sandbox account and `wrangler deploy --no-bundle`. Never commit the generated bundle. Keep the production database and merchant bindings separate.
+
 ## Run the isolated test
 
 1. Open [KPM YouPI sandbox](https://github.com/kpmprivatelimited/KPM-design/actions/workflows/youpi-sandbox.yml) in GitHub Actions.
 2. Select **Run workflow**, choose **main** and select **Run workflow** again.
 3. Open the run, select **sandbox**, then expand **Test YouPI checkout and signed delivery with a synthetic order**.
-4. Look for **PASS 4/4** and a green check. No bank login, Gmail, SMS access, UPI PIN or API key is required. GitHub Actions usage counts toward your account allowance.
+4. Look for **PASS 4/4** and a green check. No bank login, Gmail, SMS access, UPI PIN or API key is required. This workflow uses a standard GitHub-hosted Linux runner in a public repository.
 
 In a Linux terminal or GitHub Codespace, open the updated KPM-design repository and run the following commands.
 
@@ -30,7 +59,7 @@ The script downloads [a pinned YouPI revision](https://github.com/youpi-pg/YouPI
 
 The script exits and removes its temporary directory. This checks the API integration only. It does not test browser login at a hosted checkout, real UPI settlement, merchant approval or public webhook delivery.
 
-## Optional hosted sandbox
+## Optional separate full Node deployment
 
 Use a separate test storefront, API and database. The Worker named `kpm-marketplace-api-preview` serves the live storefront. Leave its hosted checkout disabled. Do not send customer data or real money through this sandbox.
 

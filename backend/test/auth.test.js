@@ -116,6 +116,9 @@ cases("Brevo uses email only, authenticates requests, and enforces a daily cap",
    assert.equal(payload.sender.email,"sender@example.test");
    assert.equal(payload.to[0].email,"customer@example.test");
    assert.match(payload.textContent,/\d{6}/);
+   assert.ok(payload.htmlContent.includes(payload.textContent.match(/\d{6}/)[0]));
+   assert.match(payload.htmlContent,/Sign-in verification/);
+   assert.match(payload.htmlContent,/5 minutes/);
    s.sent.push(payload);
    return new Response(null,{status:201});
   };

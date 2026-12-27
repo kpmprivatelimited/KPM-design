@@ -297,6 +297,8 @@ try {
     order('declined',[...history.slice(0,5),{from:'return_requested',status:'delivered',at:'2026-12-12 08:00:00'}]),
     order('cancelled',[{status:'cancelled',at:'2026-12-11 18:42:00'}])
   ];
+  Object.assign(orderFixtures[0],{payment:'verified',paymentMethod:'upi',reference:'TEST12345678',
+    delivery:{name:'Test customer தமிழ்'},items:[{itemId:'item-1',name:'Fresh Coconut',quantity:1,unitPriceMinor:4000}]});
   await page.locator('button[data-tab="orders"]').click();
   const cards=page.locator('#tab-orders details');
   await cards.first().locator('summary').waitFor({timeout:5000});
@@ -304,6 +306,13 @@ try {
     [3,'refunded',7,0],[4,'return_declined',6,0],[5,'cancelled',2,0]]){
     const card=cards.nth(i);
     await card.locator('summary').click();
+    if(i===0){
+      const receipt=await Promise.all([page.waitForEvent('download',{timeout:5000}),card.getByRole('button',{name:'Download payment receipt'}).click()]).then(v=>v[0]);
+      if(receipt.suggestedFilename()!=='KPM-receipt-normal.pdf')throw Error('Receipt filename is not PDF');
+      const chunks=[];for await(const chunk of await receipt.createReadStream())chunks.push(chunk);
+      const bytes=Buffer.concat(chunks);
+      if(!bytes.subarray(0,8).equals(Buffer.from('%PDF-1.4'))||!bytes.subarray(-6).equals(Buffer.from('%%EOF\n'))||!bytes.includes(Buffer.from('/Type /Page ')))throw Error('Receipt is not an actual PDF');
+    }else if(await card.getByRole('button',{name:'Download payment receipt'}).count())throw Error('Unverified payment receipt exposed');
     const steps=card.locator('.kp-step');
     if(await steps.count()!==count || await card.locator('[aria-current=step]').getAttribute('data-stage')!==current ||
        await card.locator('.kp-pending').count()!==pending || await card.locator('.kp-step time').count()!==count-pending ||

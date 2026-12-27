@@ -64,24 +64,10 @@
   const a=el('a');a.download='KPM-orders.csv';a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  }
  function receipt(o){
-  const sheet=document.implementation.createHTMLDocument('KPM payment receipt');
-  const delivery=o.delivery||{};
-  const items=el('table');
-  for(const fields of [['Item','Quantity','Price','Amount'],...o.items.map(i=>[i.name||i.variantId,i.quantity,money(i.unitPriceMinor),money(i.unitPriceMinor*i.quantity)])]){
-   const row=el('tr');
-   for(const field of fields)row.append(el('td',field));
-   items.append(row);
-  }
-  const css=el('style','body{max-width:720px;margin:48px auto;font:16px/1.6 system-ui;padding:20px;color:#173729}table{width:100%;border-collapse:collapse}td{padding:10px;border-bottom:1px solid #ccc}tr:first-child{background:#edf5ee;font-weight:bold}td:last-child{text-align:right}');
-  sheet.head.append(css);
-  sheet.body.append(el('h1','KPM Private Limited'),el('h2','Payment receipt'),line('Order '+o.id),
-   line('Ordered '+date(o.createdAt)+' IST'),line(delivery.name||''),items,
-   line(fees(o)),...(o.rewardDiscount?[line('KPM Rewards discount −'+money(o.rewardDiscount))]:[]),el('h2','Verified payment · '+money(o.totalMinor)),
-   line(payLabel(o)+(o.reference?' reference · '+o.reference:'')),line('Order status at download · '+o.status),
-   line('For a tax invoice, contact KPM. This receipt confirms the recorded payment only.'));
-  const a=el('a');a.download='KPM-receipt-'+o.id+'.html';
-  a.href=URL.createObjectURL(new Blob(['<!doctype html>',sheet.documentElement.outerHTML],{type:'text/html;charset=utf-8'}));
-  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  const blob=KPMPaymentReceipt.create(o,{date:date(o.createdAt),fees:fees(o),method:payLabel(o)});
+  const a=el('a');a.download='KPM-receipt-'+String(o.id).replace(/[^A-Za-z0-9_-]/g,'_')+'.pdf';
+  a.href=URL.createObjectURL(blob);
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  }
  const payLabel=o=>({upi:'UPI',netbanking:'NetBanking',bank:'Bank transfer (legacy)',cod:'Cash on delivery'})[o.paymentMethod]||'UPI';
  const fees=o=>o.packing!=null?'Packing '+money(o.packing)+' · Courier '+money(o.courier):'Delivery and packing '+money(o.fee||0);

@@ -323,7 +323,9 @@ try {
   }
   deliveredForReview=true;
   orderFixtures[0].items=[{itemId:'item-1',name:'Fresh Coconut',quantity:1,unitPriceMinor:4000}];
-  await page.locator('button[data-tab="orders"]').click();
+  // The automatic review prompt can appear while the tab is already active.
+  // Trigger the refresh only if it has not arrived yet, without racing a modal overlay.
+  await page.evaluate(()=>{if(!document.querySelector('dialog.kpm-review[open]'))document.querySelector('button[data-tab="orders"]').click()});
   const popup=page.locator('dialog.kpm-review');
   await popup.waitFor({timeout:5000});
   await popup.getByText('Maybe later').click();

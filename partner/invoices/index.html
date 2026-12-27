@@ -65,40 +65,101 @@
 
 @media(max-width:850px){.layout{grid-template-columns:1fr}.head{align-items:flex-start;flex-direction:column}}@media(max-width:520px){.paper{padding:16px}.invoice-head{flex-direction:column}.invoice-title{text-align:left}.meta,.parties{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
 @media print{body{background:#fff}.top,.panel,.head,.notice{display:none!important}.wrap{margin:0;padding:0;max-width:none}.layout{display:block;margin:0}.paper{border:0;box-shadow:none;padding:12mm;min-height:0}.invoice-head{break-inside:avoid}.items{break-inside:auto}}
+
+/* KPM reference invoice: white paper, green wordmark/title, fine grid, compact totals. */
+#invoice.tpl-reference{background:white;color:#222;font:13px Arial,sans-serif;padding:40px;border:0;box-shadow:0 5px 22px #243b2410;min-height:700px}
+#invoice.tpl-reference .invoice-head{padding-bottom:16px;border-bottom:2px solid #165638;margin-bottom:16px;align-items:flex-start}
+#invoice.tpl-reference .company{font:bold 21px Arial,sans-serif;color:#165638;margin:6px 0 2px}
+#invoice.tpl-reference .brandmark{max-width:88px;max-height:80px;object-fit:contain}
+#invoice.tpl-reference .invoice-title{font:bold 30px Arial,sans-serif;color:#165638;text-align:right;margin-bottom:14px}
+#invoice.tpl-reference .recipient-copy{display:none}
+#invoice.tpl-reference .muted,#invoice.tpl-reference .value{color:#222;font-weight:normal;line-height:1.35}
+#invoice.tpl-reference #pv-no{margin-top:0!important;font-weight:bold}
+#invoice.tpl-reference .parties{display:block;margin:15px 0}
+#invoice.tpl-reference .parties>div{background:transparent;border:0;padding:0;border-radius:0}
+#invoice.tpl-reference .parties .seller-duplicate{display:none}
+#invoice.tpl-reference .label{font:bold 13px Arial,sans-serif;letter-spacing:0;text-transform:none;color:#222}
+#invoice.tpl-reference .value{margin-top:1px;white-space:pre-line}
+#invoice.tpl-reference .items{border-collapse:collapse;width:100%;table-layout:auto;margin:16px 0 20px}
+#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{border:1px solid #c8c8c8;padding:8px;font:13px Arial,sans-serif;color:#222;background:white;text-align:left}
+#invoice.tpl-reference .items th{font-weight:bold;color:#666}
+#invoice.tpl-reference .items .numeric{text-align:right;white-space:nowrap}
+#invoice.tpl-reference .item-picture{width:54px;height:54px;object-fit:contain;display:block}
+#invoice.tpl-reference .item-picture[hidden]{display:none}.invoice-extra{border-top:1px solid #d7dfd7;margin-top:10px;padding:9px 0}.invoice-extra label{display:block;font-size:11px;margin:4px 0}.invoice-extra input{width:100%;padding:8px;border:1px solid #d7dfd7;border-radius:6px}
+#invoice.tpl-reference .totals{width:min(280px,100%);margin-left:auto}
+#invoice.tpl-reference .totals div{padding:5px 0;border:0}
+#invoice.tpl-reference .totals div[hidden]{display:none}
+#invoice.tpl-reference .totals .grand{font:bold 14px Arial,sans-serif;color:#222;border:0}
+#invoice.tpl-reference .totals b{font-weight:normal}#invoice.tpl-reference .totals .grand b{font-weight:bold}
+#invoice.tpl-reference .meta{display:block;margin:24px 0 0}
+#invoice.tpl-reference .meta>div{margin:8px 0}
+#invoice.tpl-reference .meta .label{display:inline}
+#invoice.tpl-reference .meta .muted{display:inline;white-space:pre-line}
+#invoice.tpl-reference .foot{border:0;text-align:center;color:#165638;font:13px Arial;margin-top:26px}
+#invoice.tpl-reference .reference-note{color:#555;display:block;margin:10px 0}
+#invoice:not(.tpl-reference) .reference-only{display:none}
+#invoice.tpl-reference.reference-no-hsn .hsn-column{display:none}
+#invoice.tpl-reference .reference-footer{display:block}
+#invoice:not(.tpl-reference) .reference-footer{display:none}
+#invoice.tpl-reference .legacy-footer{display:none}
+@media(max-width:620px){#invoice.tpl-reference{padding:16px;font-size:12px;min-height:520px}#invoice.tpl-reference .invoice-head{flex-direction:row;gap:10px}#invoice.tpl-reference .company{font-size:17px}#invoice.tpl-reference .invoice-title{font-size:22px}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{padding:5px;font-size:11px;overflow-wrap:anywhere}#invoice.tpl-reference .item-picture{width:36px;height:36px}}
+@media print{#invoice.tpl-reference{padding:12mm;box-shadow:none;min-height:0}#invoice.tpl-reference .invoice-head{flex-direction:row}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{font-size:11pt}#invoice.tpl-reference .items tr{break-inside:avoid}#invoice.tpl-reference .totals,#invoice.tpl-reference .meta{break-inside:avoid}}
 </style></head><body>
 <header class="top"><b>KPM · PARTNER INVOICE STUDIO</b><a href="../">← Back to portal</a></header>
 <div class="wrap"><div class="head"><div><div class="label">BILLING DOCUMENT WORKSPACE</div><h1 id="page-title">Business Partner Invoice</h1><div class="muted">Create a branded invoice, review it, then print or save as PDF.</div></div><span class="tag">EDITABLE TEMPLATE · PREVIEW</span></div>
 <div class="layout"><section class="panel"><h2>Invoice details</h2>
 <div class="field"><label>Invoice template</label><select id="kind"><option value="partner" selected>Business Partner</option></select></div>
-<div class="field"><label>Invoice design format · 10 styles</label><select id="design"><option value="classic">1. Classic business</option><option value="minimal">2. Modern minimal</option><option value="corporate">3. Green corporate</option><option value="premium">4. Gold premium</option><option value="blue">5. Professional blue</option><option value="compact">6. Compact one-page</option><option value="sidebar">7. Sidebar details</option><option value="bold">8. Bold header</option><option value="elegant">9. Elegant serif</option><option value="retail">10. Retail detailed</option></select><small style="display:block;color:var(--muted);margin-top:5px">Choose a visual layout; invoice details and logo remain unchanged.</small></div>
+<div class="field"><label>Invoice design format · 11 styles</label><select id="design"><option value="reference" selected>KPM reference invoice</option><option value="classic">1. Classic business</option><option value="minimal">2. Modern minimal</option><option value="corporate">3. Green corporate</option><option value="premium">4. Gold premium</option><option value="blue">5. Professional blue</option><option value="compact">6. Compact one-page</option><option value="sidebar">7. Sidebar details</option><option value="bold">8. Bold header</option><option value="elegant">9. Elegant serif</option><option value="retail">10. Retail detailed</option></select><small style="display:block;color:var(--muted);margin-top:5px">Choose a visual layout; invoice details and logo remain unchanged.</small></div>
 <div class="field"><label>Invoice number</label><input id="invno" value=""></div><div class="grid2"><div class="field"><label>Invoice date</label><input id="date" type="date"></div><div class="field"><label>Due date</label><input id="due" type="date"></div></div>
 <div class="field"><label>Seller / business name</label><input id="seller" value=""></div><div class="field"><label>Seller address</label><textarea id="selleraddr" placeholder="Registered office address"></textarea></div><div class="grid2"><div class="field"><label for="gstin">Seller GSTIN (optional)</label><input id="gstin" placeholder="Leave blank if unused"></div><div class="field"><label>PAN</label><input id="pan" placeholder="Enter PAN"></div></div>
-<div class="field"><label>Bill to · Customer / buyer</label><input id="buyer" placeholder="Customer or business name"></div><div class="field"><label>Buyer address</label><textarea id="buyeraddr" placeholder="Billing address"></textarea></div><div class="grid2"><div class="field"><label for="buyergst">Buyer GSTIN (optional)</label><input id="buyergst" placeholder="Leave blank if unused"></div><div class="field"><label>Place of supply</label><input id="place" placeholder="State"></div></div>
+<div class="field"><label>Bill to · Customer / buyer</label><input id="buyer" placeholder="Customer or business name"></div><div class="field"><label>Buyer address</label><textarea id="buyeraddr" placeholder="Billing address"></textarea></div><div class="grid2"><div class="field"><label>Buyer phone</label><input id="buyerphone" type="tel" maxlength="25"></div><div class="field"><label>Buyer email</label><input id="buyeremail" type="email" maxlength="254"></div></div><div class="grid2"><div class="field"><label for="buyergst">Buyer GSTIN (optional)</label><input id="buyergst" placeholder="Leave blank if unused"></div><div class="field"><label>Place of supply</label><input id="place" placeholder="State"></div></div>
 <div class="field"><label>Item / service description</label><input id="item" value=""></div><div class="grid2"><div class="field"><label>HSN / SAC</label><input id="hsn" placeholder="HSN / SAC"></div><div class="field"><label>Quantity</label><input id="qty" type="number" min="0" step="0.01" value="1"></div></div><div class="grid2"><div class="field"><label>Unit price (₹)</label><input id="price" type="number" min="0" step="0.01" value=""></div><div class="field"><label>GST rate (%)</label><input id="tax" type="number" min="0" max="100" step="0.01" value=""></div></div>
-<div class="field"><label>Payment / bank details</label><textarea id="payment" placeholder="Bank name, account name, last digits, UPI ID or payment reference"></textarea></div><div class="field"><label>Terms & notes</label><textarea id="terms" placeholder="Payment terms, return policy and notes"></textarea></div>
+<div id="extra-items"></div><button type="button" class="btn alt" id="add-line">+ Add another item</button><div class="field"><label>Optional first product image</label><input id="itemphoto" type="file" accept="image/png,image/jpeg,image/webp"><small id="photo-status"></small></div><div class="grid2"><div class="field"><label>Packing charge (₹)</label><input id="packing" type="number" min="0" step=".01" value="0"></div><div class="field"><label>Courier charge (₹)</label><input id="courier" type="number" min="0" step=".01" value="0"></div></div><div class="field"><label>Discount (₹)</label><input id="discount" type="number" min="0" step=".01" value="0"></div><div class="field"><label>Payment status</label><select id="paymentstatus"><option value="">Not specified</option><option>Awaiting payment</option><option>Under verification</option><option>Partially paid</option><option>Cancelled</option><option>Paid</option><option>Cash on delivery</option><option>Refunded</option></select></div><div class="field"><label>Payment / bank details</label><textarea id="payment" placeholder="Bank name, account name, last digits, UPI ID or payment reference"></textarea></div><div class="field"><label>Terms & notes</label><textarea id="terms" placeholder="Payment terms, return policy and notes"></textarea></div>
 <div class="actions"><button class="btn" id="refresh">Update preview</button><button class="btn alt" id="print">Print / Save PDF</button><button class="btn alt" id="download">Download HTML</button></div>
 <div class="notice">The KPM logo is loaded from the same-browser Admin Settings logo upload. This template is a draft tool, not a GST-compliance validator or accounting system. Confirm legal entity details, GST treatment, invoice numbering and statutory wording with your accountant before issuing tax invoices.</div></section>
-<section class="paper" id="invoice"><div class="invoice-head"><div><img id="logo" class="brandmark" alt="KPM logo" hidden><h2 class="company" id="pv-seller">KPM Private Limited</h2><div class="muted" id="pv-selleraddr"></div><div class="muted" id="pv-gst"></div></div><div><div class="invoice-title">TAX INVOICE</div><div class="muted" style="text-align:right">Original for recipient</div><div class="value" id="pv-no" style="text-align:right;margin-top:12px"></div><div class="muted" id="pv-date" style="text-align:right"></div><div class="muted" id="pv-due" style="text-align:right"></div></div></div>
-<div class="parties"><div><div class="label">BILL FROM</div><div class="value" id="pv-from"></div><div class="muted" id="pv-pan"></div></div><div><div class="label">BILL TO</div><div class="value" id="pv-buyer"></div><div class="muted" id="pv-buyergst"></div><div class="muted" id="pv-place"></div></div></div>
-<table class="items"><thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th>Qty</th><th>Rate</th><th>Taxable</th></tr></thead><tbody><tr><td>1</td><td id="pv-item"></td><td id="pv-hsn"></td><td id="pv-qty">1</td><td id="pv-price">—</td><td id="pv-sub">—</td></tr></tbody></table>
-<div class="totals"><div><span>Taxable amount</span><b id="pv-taxable"></b></div><div><span>GST</span><b id="pv-tax"></b></div><div class="grand"><span>Invoice total</span><b id="pv-total"></b></div></div>
-<div class="meta"><div><div class="label">PAYMENT DETAILS</div><div class="muted" id="pv-payment"></div></div><div><div class="label">TERMS & NOTES</div><div class="muted" id="pv-terms"></div></div></div>
-<div class="foot">This invoice was generated using the KPM Invoice Studio template. Please verify all information before issue. For KPM marketplace partner transactions, clearly identify the actual supplier and the party responsible for collecting payment and issuing the tax invoice.</div></section></div></div>
+<section class="paper" id="invoice"><div class="invoice-head"><div><img id="logo" class="brandmark" alt="KPM logo" hidden><h2 class="company" id="pv-seller">KPM Private Limited</h2><div class="muted" id="pv-selleraddr"></div><div class="muted" id="pv-gst"></div></div><div><div class="invoice-title" id="pv-title">INVOICE</div><div class="muted recipient-copy" style="text-align:right">Original for recipient</div><div class="value" id="pv-no" style="text-align:right;margin-top:12px"></div><div class="muted" id="pv-date" style="text-align:right"></div><div class="muted" id="pv-due" style="text-align:right"></div></div></div>
+<div class="parties"><div class="seller-duplicate"><div class="label">BILL FROM</div><div class="value" id="pv-from"></div><div class="muted" id="pv-pan"></div></div><div><div class="label">Bill to</div><div class="value" id="pv-buyer"></div><div class="muted" id="pv-buyergst"></div><div class="muted" id="pv-place"></div></div></div>
+<table class="items"><thead><tr><th>#</th><th class="reference-only" aria-label="Product image"></th><th>Item</th><th class="hsn-column">HSN/SAC</th><th class="numeric">Qty</th><th class="numeric">Rate</th><th class="numeric">Amount</th></tr></thead><tbody id="pv-lines"><tr><td>1</td><td class="reference-only"><img id="pv-itemphoto" class="item-picture" alt="Product" hidden></td><td id="pv-item"></td><td id="pv-hsn" class="hsn-column"></td><td id="pv-qty" class="numeric">1</td><td id="pv-price" class="numeric">—</td><td id="pv-sub" class="numeric">—</td></tr></tbody></table>
+<div class="totals"><div><span>Items total</span><b id="pv-taxable"></b></div><div id="pv-packing-row" hidden><span>Packing charge</span><b id="pv-packing"></b></div><div id="pv-courier-row" hidden><span>Courier charge</span><b id="pv-courier"></b></div><div id="pv-discount-row" hidden><span>Discount</span><b id="pv-discount"></b></div><div id="pv-tax-row"><span>GST</span><b id="pv-tax"></b></div><div class="grand"><span>Total</span><b id="pv-total"></b></div></div>
+<div class="meta"><div><div class="label">Payment: </div><div class="muted" id="pv-payment"></div></div><div id="pv-terms-row"><div class="label">Terms &amp; notes: </div><div class="muted" id="pv-terms"></div></div></div>
+<div class="foot"><span class="reference-footer" id="pv-thanks">Thank you for shopping with KPM Private Limited!</span><span class="legacy-footer">This invoice was generated using the KPM Invoice Studio template. Please verify all information before issue. For KPM marketplace partner transactions, clearly identify the actual supplier and the party responsible for collecting payment and issuing the tax invoice.</span></div></section></div></div>
 <script>
 (function(){
 const $=id=>document.getElementById(id),logoKey='kpm-admin-portal-logo-v1';
-const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money=n=>($('design').value==='reference'?'Rs. ':'₹')+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 function readLogo(){try{const src=localStorage.getItem(logoKey)||'';$('logo').src=src;$('logo').hidden=!src;}catch{$('logo').hidden=true;}}
-function applyDesign(){const v=$('design').value;$('invoice').className='paper tpl-'+v;}
+function applyDesign(){const v=$('design').value;$('invoice').className='paper tpl-'+v; }
+const positive=id=>Math.max(0,Number($(id).value)||0);
+const round=n=>Math.round((n+Number.EPSILON)*100)/100;
+function showCharge(id,amount,negative=false){$(id+'-row').hidden=!(amount>0);$(id).textContent=(negative?'−':'')+money(amount)}
+$('itemphoto').addEventListener('change',()=>{const f=$('itemphoto').files[0],img=$('pv-itemphoto');img.removeAttribute('src');img.hidden=true;$('photo-status').textContent='';if(!f)return;if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>2*1024*1024){$('photo-status').textContent='Choose a JPG, PNG or WebP under 2 MB.';return}const r=new FileReader();r.onload=()=>{img.src=String(r.result);img.hidden=false};r.readAsDataURL(f)});
+
+function extraLine(values={}){
+ const row=document.createElement('div');row.className='invoice-extra';
+ for(const [key,label,type] of [['name','Item description','text'],['hsn','HSN / SAC','text'],['qty','Quantity','number'],['price','Unit price (₹)','number']]){
+  const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type=type;input.dataset.key=key;input.value=values[key]??(key==='qty'?1:'');if(type==='number'){input.min=0;input.step='.01'}l.append(input);row.append(l);
+ }
+ const remove=document.createElement('button');remove.type='button';remove.className='btn alt';remove.textContent='Remove item';remove.onclick=()=>{row.remove();update()};row.append(remove);row.addEventListener('input',update);$('extra-items').append(row);
+}
+$('add-line').onclick=()=>extraLine();
+const extraValues=()=>[...$('extra-items').children].map(row=>Object.fromEntries([...row.querySelectorAll('input')].map(i=>[i.dataset.key,i.value])));
+function renderExtra(lines){
+ for(const tr of $('pv-lines').querySelectorAll('.extra-preview'))tr.remove();
+ for(const [i,line] of lines.entries()){
+  const tr=document.createElement('tr');tr.className='extra-preview';
+  const cells=[String(i+2),'',line.name,line.hsn,Math.max(0,Number(line.qty)||0),money(line.price),money(round(Math.max(0,Number(line.qty)||0)*Math.max(0,Number(line.price)||0)))];
+  for(const [n,value] of cells.entries()){const td=document.createElement('td');td.textContent=value;if(n===1)td.className='reference-only';if(n===3)td.className='hsn-column';if(n>3)td.className='numeric';tr.append(td)}$('pv-lines').append(tr);
+ }
+}
 function update(){
 const gstin=$('gstin').value.trim(),buyerGstin=$('buyergst').value.trim(),pan=$('pan').value.trim();
-const kind=$('kind').value, seller=$('seller').value.trim()||'Seller name', qty=Math.max(0,Number($('qty').value)||0), price=Math.max(0,Number($('price').value)||0), rate=Math.max(0,Number($('tax').value)||0), sub=qty*price, tax=sub*rate/100;
-$('page-title').textContent=kind==='kpm'?'KPM Private Limited Invoice':'Business Partner Invoice';
+const kind=$('kind').value, seller=$('seller').value.trim()||'Seller name', qty=Math.max(0,Number($('qty').value)||0), price=Math.max(0,Number($('price').value)||0), rate=Math.max(0,Number($('tax').value)||0), firstSub=round(qty*price),extra=extraValues(),sub=round(firstSub+extra.reduce((n,l)=>n+round(Math.max(0,Number(l.qty)||0)*Math.max(0,Number(l.price)||0)),0)), packing=positive('packing'),courier=positive('courier'),discount=Math.min(sub,positive('discount')),tax=round((sub-discount)*rate/100);
+$('page-title').textContent=kind==='kpm'?'KPM Private Limited Invoice':'Business Partner Invoice';$('pv-thanks').textContent=kind==='kpm'?'Thank you for shopping with KPM Private Limited!':'Thank you for your business!';
 $('pv-seller').textContent=seller;$('pv-selleraddr').textContent=$('selleraddr').value;$('pv-gst').textContent=gstin?'GSTIN: '+gstin:'';$('pv-no').textContent='Invoice No: '+$('invno').value;$('pv-date').textContent='Date: '+$('date').value;$('pv-due').textContent=$('due').value?'Due: '+$('due').value:'';
 $('pv-from').textContent=seller+'\n'+$('selleraddr').value;$('pv-pan').textContent=[pan&&'PAN: '+pan,gstin&&'GSTIN: '+gstin].filter(Boolean).join(' · ');
-$('pv-buyer').textContent=$('buyer').value+'\n'+$('buyeraddr').value;$('pv-buyergst').textContent=buyerGstin?'GSTIN: '+buyerGstin:'';$('pv-place').textContent=$('place').value?'Place of supply: '+$('place').value:'';
-$('pv-item').textContent=$('item').value;$('pv-hsn').textContent=$('hsn').value;$('pv-qty').textContent=qty;$('pv-price').textContent=money(price);$('pv-sub').textContent=money(sub);$('pv-taxable').textContent=money(sub);$('pv-tax').textContent=money(tax)+' ('+rate+'%)';$('pv-total').textContent=money(sub+tax);
-$('pv-payment').textContent=$('payment').value;$('pv-terms').textContent=$('terms').value;readLogo();
+$('pv-buyer').textContent=[$('buyer').value,$('buyeraddr').value,$('buyerphone').value&&'Phone: '+$('buyerphone').value,$('buyeremail').value].filter(Boolean).join('\n');$('pv-buyergst').textContent=buyerGstin?'GSTIN: '+buyerGstin:'';$('pv-place').textContent=$('place').value?'Place of supply: '+$('place').value:'';
+$('pv-item').textContent=$('item').value;$('pv-hsn').textContent=$('hsn').value;$('pv-qty').textContent=qty;$('pv-price').textContent=money(price);$('pv-sub').textContent=money(firstSub);renderExtra(extra);$('pv-taxable').textContent=money(sub);$('pv-tax').textContent=money(tax)+' ('+rate+'%)';$('pv-tax-row').hidden=$('design').value==='reference'&&!rate;$('pv-total').textContent=money(round(sub+packing+courier-discount+tax));showCharge('pv-packing',packing);showCharge('pv-courier',courier);showCharge('pv-discount',discount,true);$('pv-title').textContent=gstin&&rate?'TAX INVOICE':'INVOICE';$('invoice').classList.toggle('reference-no-hsn',!$('hsn').value.trim()&&!extra.some(l=>l.hsn?.trim()));
+$('pv-payment').textContent=[$('payment').value.trim(),$('paymentstatus').value].filter(Boolean).join(' – ');$('pv-terms').textContent=$('terms').value;$('pv-terms-row').hidden=!$('terms').value.trim();readLogo();
 }
 $('kind').addEventListener('change',()=>{if($('kind').value==='kpm'){$('seller').value='KPM Private Limited';$('invno').value='';}else{$('seller').value='';$('invno').value='';}update();});
 $('design').addEventListener('change',()=>{applyDesign();update();});
@@ -152,6 +213,45 @@ $('download').addEventListener('click',()=>{update();const html=`<!doctype html>
 .paper.tpl-retail .items th{background:#263b30}.paper.tpl-retail .totals{background:#edf3ed;padding:12px;border-radius:8px}
 .paper.tpl-retail .totals .grand{background:#dfeade;padding:12px;border-radius:5px}
 @media(max-width:620px){.paper.tpl-sidebar{display:block}.paper.tpl-sidebar .parties{display:grid;grid-template-columns:1fr 1fr}}
+
+/* KPM reference invoice: white paper, green wordmark/title, fine grid, compact totals. */
+#invoice.tpl-reference{background:white;color:#222;font:13px Arial,sans-serif;padding:40px;border:0;box-shadow:0 5px 22px #243b2410;min-height:700px}
+#invoice.tpl-reference .invoice-head{padding-bottom:16px;border-bottom:2px solid #165638;margin-bottom:16px;align-items:flex-start}
+#invoice.tpl-reference .company{font:bold 21px Arial,sans-serif;color:#165638;margin:6px 0 2px}
+#invoice.tpl-reference .brandmark{max-width:88px;max-height:80px;object-fit:contain}
+#invoice.tpl-reference .invoice-title{font:bold 30px Arial,sans-serif;color:#165638;text-align:right;margin-bottom:14px}
+#invoice.tpl-reference .recipient-copy{display:none}
+#invoice.tpl-reference .muted,#invoice.tpl-reference .value{color:#222;font-weight:normal;line-height:1.35}
+#invoice.tpl-reference #pv-no{margin-top:0!important;font-weight:bold}
+#invoice.tpl-reference .parties{display:block;margin:15px 0}
+#invoice.tpl-reference .parties>div{background:transparent;border:0;padding:0;border-radius:0}
+#invoice.tpl-reference .parties .seller-duplicate{display:none}
+#invoice.tpl-reference .label{font:bold 13px Arial,sans-serif;letter-spacing:0;text-transform:none;color:#222}
+#invoice.tpl-reference .value{margin-top:1px;white-space:pre-line}
+#invoice.tpl-reference .items{border-collapse:collapse;width:100%;table-layout:auto;margin:16px 0 20px}
+#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{border:1px solid #c8c8c8;padding:8px;font:13px Arial,sans-serif;color:#222;background:white;text-align:left}
+#invoice.tpl-reference .items th{font-weight:bold;color:#666}
+#invoice.tpl-reference .items .numeric{text-align:right;white-space:nowrap}
+#invoice.tpl-reference .item-picture{width:54px;height:54px;object-fit:contain;display:block}
+#invoice.tpl-reference .item-picture[hidden]{display:none}.invoice-extra{border-top:1px solid #d7dfd7;margin-top:10px;padding:9px 0}.invoice-extra label{display:block;font-size:11px;margin:4px 0}.invoice-extra input{width:100%;padding:8px;border:1px solid #d7dfd7;border-radius:6px}
+#invoice.tpl-reference .totals{width:min(280px,100%);margin-left:auto}
+#invoice.tpl-reference .totals div{padding:5px 0;border:0}
+#invoice.tpl-reference .totals div[hidden]{display:none}
+#invoice.tpl-reference .totals .grand{font:bold 14px Arial,sans-serif;color:#222;border:0}
+#invoice.tpl-reference .totals b{font-weight:normal}#invoice.tpl-reference .totals .grand b{font-weight:bold}
+#invoice.tpl-reference .meta{display:block;margin:24px 0 0}
+#invoice.tpl-reference .meta>div{margin:8px 0}
+#invoice.tpl-reference .meta .label{display:inline}
+#invoice.tpl-reference .meta .muted{display:inline;white-space:pre-line}
+#invoice.tpl-reference .foot{border:0;text-align:center;color:#165638;font:13px Arial;margin-top:26px}
+#invoice.tpl-reference .reference-note{color:#555;display:block;margin:10px 0}
+#invoice:not(.tpl-reference) .reference-only{display:none}
+#invoice.tpl-reference.reference-no-hsn .hsn-column{display:none}
+#invoice.tpl-reference .reference-footer{display:block}
+#invoice:not(.tpl-reference) .reference-footer{display:none}
+#invoice.tpl-reference .legacy-footer{display:none}
+@media(max-width:620px){#invoice.tpl-reference{padding:16px;font-size:12px;min-height:520px}#invoice.tpl-reference .invoice-head{flex-direction:row;gap:10px}#invoice.tpl-reference .company{font-size:17px}#invoice.tpl-reference .invoice-title{font-size:22px}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{padding:5px;font-size:11px;overflow-wrap:anywhere}#invoice.tpl-reference .item-picture{width:36px;height:36px}}
+@media print{#invoice.tpl-reference{padding:12mm;box-shadow:none;min-height:0}#invoice.tpl-reference .invoice-head{flex-direction:row}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{font-size:11pt}#invoice.tpl-reference .items tr{break-inside:avoid}#invoice.tpl-reference .totals,#invoice.tpl-reference .meta{break-inside:avoid}}
 </style></head><body><section id="invoice" class="paper ${$('invoice').className.replace('paper','').trim()}">${$('invoice').innerHTML}</section></body></html>`;const blob=new Blob([html],{type:'text/html'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='KPM-invoice-'+Date.now()+'.html';a.click();URL.revokeObjectURL(url);});
 $('date').value=new Date().toISOString().slice(0,10);applyDesign();readLogo();update();window.addEventListener('storage',e=>{if(e.key===logoKey)readLogo();});
 })();

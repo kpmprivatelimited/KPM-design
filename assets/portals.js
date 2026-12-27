@@ -470,6 +470,11 @@
      returns('Record completed refund','refunded','Bank refund reference');
     }
     if(o.tracking)n.append(line('Shipment · '+o.tracking));
+    if(admin&&user().access?.invoices!=='none'&&window.KPMInvoiceDraft)n.append(button('Create invoice draft',()=>{
+     const d=o.delivery||{},packing=o.packing??0;
+     const status=o.status==='refunded'?'Refunded':['cancelled','rejected'].includes(o.status)?'Cancelled':o.payment==='verified'?'Paid':o.payment==='pending'?'Under verification':o.paymentMethod==='cod'?'Cash on delivery':'Awaiting payment';
+     KPMInvoiceDraft.open({source:'Marketplace order',reference:o.id,date:new Date(Date.parse(o.createdAt.replace(' ','T')+'Z')+19800000).toISOString().slice(0,10),buyer:d.name,buyerphone:d.mobile,buyeraddr:[d.address,d.village,d.city,d.district,d.state,d.pin].filter(Boolean).join(', '),items:o.items.map(i=>({name:i.name||i.variantId,qty:i.quantity,price:i.unitPriceMinor/100})),packing:packing/100,courier:(o.courier??Math.max(0,(o.fee??0)-packing))/100,discount:(o.rewardDiscount??0)/100,tax:0,payment:payLabel(o),paymentstatus:status});
+    }));
     if(o.payment==='verified'&&(buyer||admin&&user().access?.payments!=='none'))n.append(button('Download payment receipt',()=>receipt(o)));
     if(o.payment)n.append(line('Payment · '+(o.payment==='pending'?'Under review':o.payment)+(o.reference?' · '+o.reference:'')));
     for(const i of o.items){

@@ -105,6 +105,11 @@ if($("tab-products")){
      row.cells[0].replaceChildren(input,photo.box,msg);cell.replaceChildren(submit," ",cancel);input.select();
     };
     cell.append(edit);
+    if(!cat&&item.price!=null&&window.KPMAuth?.getUser()?.access?.invoices!=='none'&&!(item.status==='archived')){
+     const invoice=document.createElement('button');invoice.type='button';invoice.className='btn light';invoice.textContent='Invoice draft';
+     invoice.onclick=()=>KPMInvoiceDraft.open({source:'Inventory product',items:[{name:item.name,qty:1,price:item.price/100}]});
+     cell.append(invoice);
+    }
     function action(label,method,body){
      const btn=document.createElement("button");btn.className="btn light";btn.type="button";btn.textContent=label;
      btn.style.margin="3px";if(method==="DELETE")btn.style.color="#a33728";

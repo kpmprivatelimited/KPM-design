@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 const file=n=>readFileSync(new URL(n,import.meta.url),'utf8');
 const sqlite=new DatabaseSync(':memory:');
-sqlite.exec(file('schema.sql')+file('security.sql')+file('catalogue-fixture.sql')+file('catalogue.sql'));
+sqlite.exec(file('schema.sql')+file('security.sql')+file('catalogue-fixture.sql')+file('catalogue.sql')+file('../migrations/0013_category_images.sql'));
 class Stmt{
  constructor(q,args=[]){this.q=q;this.args=args;}
  bind(...args){return new Stmt(this.q,args)}

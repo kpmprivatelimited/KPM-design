@@ -358,7 +358,7 @@ async function catalogue(req,db,a,path,h){
          sql(`INSERT INTO kpm_category_images(category_id,revision,jpeg) SELECT ?,?,? WHERE changes()=1
           ON CONFLICT(category_id) DO UPDATE SET revision=excluded.revision,jpeg=excluded.jpeg`,id,crypto.randomUUID(),b.image));
        const [updated]=await db.batch(batch);
-       return updated.meta.changes?ok({id,name},editing?200:201):error("CATEGORY_CONFLICT",409,h);
+       return updated.results.length?ok({id,name},editing?200:201):error("CATEGORY_CONFLICT",409,h);
      }else{
        if(!idOK(b.category)||!["draft","published",...(editing?["archived"]:[])].includes(b.status)||!integer(b.price,1,1000000000)||!integer(b.mrp,b.price,1000000000)||!integer(b.stock,0,1000000)||!clean(b.description,2000))return bad();
        const photos=b.photos||[];

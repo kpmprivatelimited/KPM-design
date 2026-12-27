@@ -283,6 +283,69 @@
    finally{if(account===user())checkReviewsLater()}
   },delay);
  }
+ async function reviewJPEG(file){
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>3*1024*1024)throw Error('Choose a JPG, PNG or WebP up to 3 MB.');
+  const bitmap=await createImageBitmap(file);
+  try{
+   const canvas=el('canvas');
+   for(const size of [1280,960,720,480]){
+    const ratio=Math.min(1,size/Math.max(bitmap.width,bitmap.height));
+    canvas.width=Math.max(1,Math.round(bitmap.width*ratio));
+    canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    const data=canvas.toDataURL('image/jpeg',.82).split(',')[1];
+    if(data&&data.length<=320000)return data;
+   }
+   throw Error('Choose a smaller image.');
+  }finally{bitmap.close()}
+ }
+ function reviewAttachments(send,message){
+  const box=el('div',null,'review-files'),label=el('label','Add photos (optional)'),file=el('input'),strip=el('div',null,'review-strip');
+  const photos=[];
+  Object.assign(file,{type:'file',multiple:true,accept:'image/jpeg,image/png,image/webp'});
+  label.append(file);box.append(label,el('small','Up to 3 photos · JPG, PNG or WebP · 3 MB each'),strip);
+  function render(){
+   strip.replaceChildren();
+   photos.forEach((data,index)=>{
+    const tile=el('div'),img=el('img'),remove=el('button','Remove');
+    img.src='data:image/jpeg;base64,'+data;img.alt='Photo '+(index+1);
+    remove.type='button';remove.setAttribute('aria-label','Remove photo '+(index+1));
+    remove.onclick=()=>{if(!send.disabled){photos.splice(index,1);render();message.textContent=''}};
+    tile.append(img,remove);strip.append(tile);
+   });
+  }
+  file.onchange=async()=>{
+   const files=Array.from(file.files);file.value='';
+   if(files.length+photos.length>3){message.textContent='You can attach up to three photos.';return}
+   file.disabled=send.disabled=true;message.textContent='Preparing photos…';
+   try{
+    const next=[];
+    for(const f of files)next.push(await reviewJPEG(f));
+    photos.push(...next);render();message.textContent='';
+   }catch(e){message.textContent=e.name==='Error'?e.message:'Could not open this image. Try another photo.'}
+   finally{file.disabled=send.disabled=false}
+  };
+  return {box,photos,file};
+ }
+ function moderationPhotos(host,review,approve){
+  const strip=el('div',null,'review-strip');
+  const view=button('View photos ('+review.photoCount+')',async()=>{
+   const urls=await Promise.all(Array.from({length:review.photoCount},(_,position)=>
+    api('portal/review-photo?id='+encodeURIComponent(review.id)+'&position='+position)));
+   const pictures=urls.map((data,index)=>{
+    const img=el('img');img.alt='Review photo '+(index+1);img.src='data:image/jpeg;base64,'+data;
+    const toggle=el('button');toggle.type='button';toggle.append(img);toggle.setAttribute('aria-expanded','false');
+    toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+    return toggle;
+   });
+   await Promise.all(pictures.map(b=>b.firstChild.decode()));
+   strip.replaceChildren(...pictures);view.remove();if(approve)approve.disabled=false;
+  });
+  if(approve)approve.disabled=true;
+  host.append(view,strip);
+ }
  function reviewProduct(item){
   if(reviewDialog||reviewBusy||user()?.role!=='customer')return;
   const account=user(),dialog=reviewDialog=el('dialog',null,'kpm-review'),form=el('form');
@@ -308,8 +371,9 @@
   label.append(body);message.setAttribute('role','status');
   later.type='button';send.type='submit';actions.append(later,send);
   const product=el('div',null,'review-item');product.append(name,el('small','Order '+item.orderId));
-  form.append(el('small','DELIVERED'),heading,product,rating,label,
-   el('small','Your rating and review will appear after approval. Please leave out personal details.'),message,actions);
+  const attachment=reviewAttachments(send,message);
+  form.append(el('small','DELIVERED'),heading,product,rating,label,attachment.box,
+   el('small','Your review and photos will be public after approval. Leave out personal details and shipping labels.'),message,actions);
   dialog.append(form);document.body.append(dialog);
   later.onclick=()=>dialog.close();
   dialog.oncancel=e=>{if(send.disabled)e.preventDefault()};
@@ -320,12 +384,12 @@
   };
   form.onsubmit=async e=>{
    e.preventDefault();
-   if(reviewBusy||account!==user())return;
+   if(reviewBusy||send.disabled||account!==user())return;
    if(!body.value.trim()){body.setCustomValidity('Please enter your review.');body.reportValidity();return}
-   reviewBusy=send.disabled=later.disabled=true;
+   reviewBusy=attachment.file.disabled=send.disabled=later.disabled=true;
    message.textContent='Submitting…';
    try{
-    await api('portal/reviews',{id:item.itemId,rating:Number(form.elements.rating.value),body:body.value.trim()});
+    await api('portal/reviews',{id:item.itemId,rating:Number(form.elements.rating.value),body:body.value.trim(),photos:attachment.photos});
     if(user()!==account||!dialog.open)return;
     skipped.add(item.itemId);
     const done=el('button','Done');done.type='button';done.onclick=()=>dialog.close();
@@ -334,7 +398,7 @@
     done.focus();
     show(document.querySelector('[data-tab].active')?.dataset.tab);
    }catch(err){message.textContent=err.message}
-   finally{reviewBusy=send.disabled=later.disabled=false}
+   finally{reviewBusy=attachment.file.disabled=send.disabled=later.disabled=false}
   };
   dialog.showModal();
  }
@@ -630,10 +694,16 @@
       const n=record(area,x.name,x.rating+' / 5 · '+x.moderation_status,x.body);
       if(admin){
        if(x.orderId)n.append(line('Order '+x.orderId));
+       let approve;
+       const controls=el('div');
        for(const status of ['approved','rejected']){
         if(status===x.moderation_status)continue;
-        n.append(button(status==='approved'?'Approve':'Reject',()=>save('reviews',{id:x.id,status,previous:x.moderation_status})));
+        const decision=button(status==='approved'?'Approve':'Reject',()=>save('reviews',{id:x.id,status,previous:x.moderation_status}));
+        if(status==='approved')approve=decision;
+        controls.append(decision);
        }
+       if(x.photoCount)moderationPhotos(n,x,approve);
+       n.append(controls);
       }
      }
      if(dataset==='settlements')record(area,money(x.amount_minor),x.status,x.partner_id,[x.period_start,x.period_end].filter(Boolean).join(' – '));

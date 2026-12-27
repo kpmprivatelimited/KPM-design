@@ -27,7 +27,7 @@ await page.route(apiBase+'/commerce/monitor**',route=>{
 });
 const storeHeaders={'access-control-allow-origin':base};
 await page.route(apiBase+'/categories**',route=>route.fulfill({headers:storeHeaders,json:{data:[{id:'naturals',name:'Naturals',productCount:1}]}}));
-await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':base},json:{data:[{id:'one',name:'Fresh Coconut',ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
+await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':base},json:{data:[{id:'one',name:'Fresh Coconut',...(customerReview?.moderation_status==='approved'?{averageRating:5,reviewCount:1}:{}),ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
 await page.route(apiBase+'/commerce/catalogue**',route=>{
  const req=route.request(),method=req.method(),path=new URL(req.url()).pathname;
  const headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'content-type,authorization'};
@@ -169,6 +169,7 @@ async function signIn(role,username="test-"+role){
   await page.getByRole("button",{name:"Logout",exact:true}).waitFor();
 }
 
+await page.route(apiBase+'/commerce/review-photos/**',route=>route.fulfill({headers:storeHeaders,contentType:'image/jpeg',body:Buffer.from(customerReview.photos[0],'base64')}));
 page.on("pageerror", error => errors.push(error.stack || error.message));
 let deliveredForReview=false,customerReview,postedPromotion, submitted, orderFixtures=[], invoiceProfile={version:0,fields:{}};
 await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
@@ -176,12 +177,13 @@ await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
  if(r.method()==='OPTIONS')return route.fulfill({status:204,headers});
  if(r.method()==='GET'&&new URL(r.url()).pathname==='/api/commerce/orders')
   return route.fulfill({headers,json:{data:orderFixtures}});
+ if(r.url().includes('/portal/review-photo?'))return route.fulfill({headers,json:{data:customerReview.photos[0]}});
  if(r.url().endsWith('/portal/review-requests'))return route.fulfill({headers,json:{data:deliveredForReview&&!customerReview?[{orderId:'normal',itemId:'item-1',name:'Fresh Coconut'}]:[]}});
  if(r.url().includes('/portal/reviews')){
   if(r.method()==='POST'){
    const payload=r.postDataJSON();
    if(payload.status)customerReview.moderation_status=payload.status;
-   else customerReview={...payload,id:'review-1',name:'Fresh Coconut',orderId:'normal',moderation_status:'pending'};
+   else customerReview={...payload,photoCount:payload.photos?.length||0,id:'review-1',name:'Fresh Coconut',orderId:'normal',moderation_status:'pending'};
    return route.fulfill({headers,json:{data:{id:'review-1'}}});
   }
   return route.fulfill({headers,json:{data:customerReview?[customerReview]:[]}});
@@ -328,6 +330,8 @@ try {
   await cards.first().getByText('Review product').click();
   await popup.getByRole('radio',{name:'5 stars'}).check({timeout:5000});
   await popup.locator('textarea').fill('Very fresh coconut');
+  await popup.locator('input[type=file]').setInputFiles({name:'review.jpg',mimeType:'image/jpeg',buffer:customImage});
+  await popup.locator('.review-strip img').waitFor({timeout:5000});
   await popup.getByText('Submit review').click();
   await popup.getByText(/awaiting approval/).waitFor({timeout:5000});
   await popup.getByText('Done').click();
@@ -456,6 +460,8 @@ try {
   if(await page.locator("#partner-save-kyc").isEnabled()||await page.locator("#partner-kyc-notes").inputValue()!=="Checked test profile")throw Error("Partner decision did not persist");
   await page.locator('button[data-tab="reviews"]').click();
   await page.locator('#tab-reviews').getByText('Very fresh coconut').waitFor({timeout:5000});
+  await page.locator('#tab-reviews').getByRole('button',{name:'View photos (1)'}).click({timeout:5000});
+  await page.locator('#tab-reviews .review-strip img').waitFor({timeout:5000});
   await page.locator('#tab-reviews').getByRole('button',{name:'Approve',exact:true}).click();
   await page.locator('#tab-reviews').getByText(/5 \/ 5 · approved/).waitFor({timeout:5000});
   await page.locator('button[data-tab="campaigns"]').click();
@@ -630,8 +636,14 @@ try {
     if (errors.length) throw new Error("Mobile browser JavaScript error on " + route + ": " + errors.join(" | "));
   }
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+  await page.locator('.product .rating-point').filter({hasText:'5.0'}).first().waitFor({timeout:5000});
   await page.locator('.product .open').first().click({timeout:5000});
   await page.locator('#inside .reviews').getByText(/Very fresh coconut/).waitFor({timeout:5000});
+  await page.locator('#inside .detailArt .rating-point').filter({hasText:'5.0'}).waitFor({timeout:5000});
+  const photo=page.locator('#inside .reviews .review-strip img');
+  await photo.scrollIntoViewIfNeeded({timeout:5000});
+  await photo.evaluate(img=>img.decode());
+  await photo.click();
   console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");
 } finally {
   await browser.close();

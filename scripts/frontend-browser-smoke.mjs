@@ -394,7 +394,7 @@ try {
   await signIn("admin");
   orderFixtures=[billingFixture];
   await page.locator('button[data-tab="orders"]').click();
-  const adminOrder=page.locator('#tab-orders details').filter({hasText:'normal'});
+  const adminOrder=page.locator('#tab-orders details').filter({hasText:'26121200001'});
   await adminOrder.locator('summary').click({timeout:5000});
   await adminOrder.getByRole('button',{name:'View invoice',exact:true}).click();
   const adminPreview=page.locator('.kpm-billing-preview[open]');

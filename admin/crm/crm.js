@@ -20,7 +20,7 @@ async function api(path,method='GET',data){
  const res=await r.json();if(!r.ok)throw Error(res.error||'CRM request failed.');return res;
 }
 function nav(){if(!cfg)return;const button=(id,name,g)=>'<button type="button" data-view="'+esc(id)+'" class="'+(view===id?'active':'')+'"><span>'+g+'</span>'+esc(name)+'</button>';
- $('nav').innerHTML=button('dashboard','Dashboard','⌂')+cfg.modules.filter(m=>!m.archived).map(m=>button('module:'+m.id,m.name,'▤')).join('');
+ $('nav').innerHTML=button('dashboard','Dashboard','⌂')+cfg.modules.filter(m=>!m.archived).map(m=>button('module:'+m.id,m.name,'▤')).join('')+(window.KPMAuth?.getUser()?.access?.invoices==='none'?'':'<a class="btn light" href="../invoices/">🧾 Invoice templates ↗</a>');
  $('settings-nav').innerHTML=cfg.superAdmin?button('integrations','Integrations','↗')+button('settings','Modules & Fields','⚙')+button('audit','Audit History','◷'):'';
  document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>go(b.dataset.view));
 }
@@ -59,11 +59,19 @@ async function openRecord(m,id){
  else{el=document.createElement(['Multiple Lines','Notes','Description','Address'].includes(f.type)?'textarea':'input');el.id='record-'+f.id;el.dataset.field=f.id;if(el.tagName==='INPUT'){el.type=({'Email':'email','Phone Number':'tel','Number':'number','Currency':'number','Date':'date','Date & Time':'datetime-local','Checkbox':'checkbox','URL':'url'})[f.type]||'text';if(['Number','Currency'].includes(f.type))el.step='any';}if(f.type==='Checkbox')el.checked=val===true;else el.value=val??'';el.required=f.required;}
  container.append(el);if(f.type==='Attachment'&&val?.data){const download=document.createElement('button');download.className='btn light';download.type='button';download.textContent='Download '+val.name;download.onclick=()=>{const bytes=Uint8Array.from(atob(val.data),x=>x.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=document.createElement('a');a.href=url;a.download=val.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};container.append(download);}
  $('record-inputs').append(container);}
- $('record-save').hidden=!canSave;$('record-dialog').showModal();
+ $('record-save').hidden=!canSave;
+ $('crm-invoice-draft')?.remove();
+ if(record&&m.id==='invoices'&&window.KPMAuth?.getUser()?.access?.invoices!=='none'){
+  const print=document.createElement('button');print.type='button';print.id='crm-invoice-draft';print.className='btn light';print.textContent='Open saved invoice draft';
+  print.onclick=()=>{const v=record.values,status=String(v.status??'');const paymentstatus=({'Unpaid':'Awaiting payment','Partially paid':'Partially paid','Paid':'Paid','Void':'Cancelled'})[status]||'';
+   KPMInvoiceDraft.open({source:'CRM invoice record',reference:v.number,date:v.date,due:v.due,buyer:v.customer,buyeremail:v.email,buyeraddr:v.address,buyerphone:v.phone,items:[{name:v.item,qty:v.qty,price:v.price}],tax:v.tax,packing:v.packing,courier:v.courier,discount:v.discount,paymentstatus},'../invoices/');};
+  $('record-save').after(print);
+ }
+ $('record-dialog').showModal();
  }catch(e){alert(e.message);}
 }
 $('record-close').onclick=()=>$('record-dialog').close();
-$('record-dialog').onclose=()=>{record=null;recordModule=null;attachments={};$('record-inputs').replaceChildren()};
+$('record-dialog').onclose=()=>{record=null;recordModule=null;attachments={};$('crm-invoice-draft')?.remove();$('record-inputs').replaceChildren()};
 $('record-form').onsubmit=async e=>{e.preventDefault();const m=recordModule;if(!m||$('record-save').disabled)return;const values={};for(const el of $('record-inputs').querySelectorAll('[data-field]')){if(el.disabled)continue;const f=m.fields.find(f=>f.id===el.dataset.field);values[f.id]=el.type==='checkbox'?el.checked:el.multiple?[...el.selectedOptions].map(o=>o.value):['Number','Currency'].includes(f.type)?(el.value===''?null:Number(el.value)):el.value;}Object.assign(values,attachments);$('record-save').disabled=true;try{await api('/records/'+m.id+(record?'/'+record.id:''),record?'PUT':'POST',{values,updated:record?.updated,revision:cfg.revision});$('record-dialog').close();await list();}catch(err){$('record-error').textContent=err.message;}finally{$('record-save').disabled=false;}};
 function renderSettings(){
  if(!dmodule())selectedModule=draft[0]?.id;if(!dfield())selectedField=dmodule()?.fields[0]?.id||null;

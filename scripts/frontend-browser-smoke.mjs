@@ -502,7 +502,7 @@ try {
   await page.locator('#cat-groups').getByRole('button',{name:'Save'}).click();
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
   await checkCategoryImage('#cat-groups img[src$="21-kpm-naturals.webp"]');
-  await page.locator('#tab-products a').click();
+  await page.locator('#tab-products a[href="products/add/"]').click();
   await page.locator('#name').fill('New listing',{timeout:5000});
   await page.locator('#category').selectOption('naturals',{timeout:5000});
   for(const [id,value] of Object.entries({price:'12.50',mrp:'15',stock:'5',description:'Example for testing'}))await page.locator('#'+id).fill(value);
@@ -539,6 +539,27 @@ try {
   if(await page.locator('#gstin').inputValue()!=='33ABCDE1234F1Z5')throw Error('GSTIN was not filled');
   await page.locator('#price').fill('200');
   if(!(await page.locator('#pv-total').innerText()).includes('210.00'))throw Error('Invoice rate was not applied');
+  if(await page.locator('#design').inputValue()!=='reference')throw Error('Reference invoice not selected');
+  await page.locator('#packing').fill('30');
+  await page.locator('#courier').fill('10');
+  await page.locator('#discount').fill('20');
+  await page.locator('#buyerphone').fill('9000000000');
+  await page.locator('#buyeremail').fill('buyer@example.test');
+  await page.locator('#paymentstatus').selectOption('Awaiting payment');
+  await page.locator('#itemphoto').setInputFiles({name:'item.jpg',mimeType:'image/jpeg',buffer:customImage});
+  await page.locator('#pv-itemphoto').waitFor({state:'visible'});
+  await page.locator('#refresh').click();
+  if(!(await page.locator('#pv-total').innerText()).includes('229.00'))throw Error('Reference invoice fees, GST or discount incorrect');
+  await page.locator('#add-line').click();
+  await page.locator('#extra-items [data-key=name]').fill('Coconut oil');
+  await page.locator('#extra-items [data-key=qty]').fill('2');
+  await page.locator('#extra-items [data-key=price]').fill('50');
+  await page.locator('#refresh').click();
+  if(await page.locator('#pv-lines tr').count()!==2||!(await page.locator('#pv-total').innerText()).includes('334.00'))throw Error('Multiple invoice items not calculated correctly');
+  await page.locator('#extra-items button').click();
+
+  if(!(await page.locator('#pv-buyer').innerText()).includes('buyer@example.test')||!(await page.locator('#pv-payment').innerText()).includes('Awaiting payment'))throw Error('Reference invoice contact or payment status missing');
+
   await page.locator('#kind').selectOption('partner');
   if(await page.locator('#gstin').inputValue()||await page.locator('#pv-contact').innerText())throw Error('Partner template retained KPM details');
   // A saved GSTIN can be cleared without changing other invoice defaults.

@@ -83,7 +83,7 @@
   a.href=URL.createObjectURL(new Blob(['<!doctype html>',sheet.documentElement.outerHTML],{type:'text/html;charset=utf-8'}));
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
  }
- const payLabel=o=>({upi:'UPI',bank:'Bank transfer',cod:'Cash on delivery'})[o.paymentMethod]||'UPI';
+ const payLabel=o=>({upi:'UPI',netbanking:'NetBanking',bank:'Bank transfer (legacy)',cod:'Cash on delivery'})[o.paymentMethod]||'UPI';
  const fees=o=>o.packing!=null?'Packing '+money(o.packing)+' · Courier '+money(o.courier):'Delivery and packing '+money(o.fee||0);
  function rateEditor(area,rows,save,owner){
   area.append(el('h3','Packing and courier charges by PIN'),line('Enter rupees per order. Set either charge to ₹0 to remove it. Removing the PIN restores manual review for future orders.'));
@@ -137,18 +137,14 @@
   const enabled=(text,value)=>{
    const label=el('label'),input=el('input');input.type='checkbox';input.checked=!!value;label.append(input,' '+text);box.append(label);return input;
   };
-  box.append(el('h3','Checkout payment methods'),el('strong',cfg.upi?'UPI enabled · '+cfg.upi:'UPI unavailable'),
-   line('UPI payments require bank verification. '+(cfg.youpi?'YouPI manual checkout enabled.':'YouPI hosted checkout is off.')),
-   line('Customers see payment details after order acceptance. Changes apply to new orders.'));
-  const cod=enabled('Cash on delivery',cfg.cod),bank=enabled('Bank transfer',cfg.bank);
-  const editor=form('Save payment methods',[['name','Account holder','text',cfg.bank?.name],['account','Account number','text',cfg.bank?.account,24],['ifsc','IFSC','text',cfg.bank?.ifsc,11]],v=>{
-   const details=bank.checked?{name:v.name.trim(),account:v.account,ifsc:v.ifsc.toUpperCase()}:null;
-   if(confirm('Save these payment methods for new orders?'))return save('checkout-config',{bank:details,cod:cod.checked,version:cfg.version});
-  });
-  Object.assign(editor.elements.account,{inputMode:'numeric',pattern:'[0-9]{6,24}'});
-  editor.elements.ifsc.pattern='[A-Za-z]{4}0[A-Za-z0-9]{6}';
-  const toggle=()=>editor.querySelectorAll('input').forEach(x=>{x.disabled=!bank.checked;x.parentElement.hidden=!bank.checked});
-  bank.onchange=toggle;toggle();box.append(editor);area.prepend(box);
+  box.append(el('h3','Checkout payment methods'),el('strong',(cfg.upi?'UPI · '+cfg.upi:'UPI unavailable')+' · '+(cfg.gateway?'NetBanking '+cfg.gateway:'NetBanking unavailable')),
+   line('UPI receipts require bank verification. Online payments require a delivery rate for the PIN code.'));
+  const cod=enabled('Cash on delivery',cfg.cod);
+  box.append(button('Save payment methods',()=>{
+   if(!cod.checked&&!cfg.gateway&&!cfg.upi)return alert('Enable online checkout before disabling cash on delivery.');
+   return save('checkout-config',{bank:null,cod:cod.checked,version:cfg.version});
+  }));
+  area.prepend(box);
  }
  function orderList(host,rows,refresh,mode){
   const admin=user().role==='admin',can=key=>admin&&(!user().access||user().access[key]==='full');
@@ -216,7 +212,7 @@
     }
     if(o.tracking)n.append(line('Shipment · '+o.tracking));
     if(o.payment==='verified'&&(buyer||admin&&user().access?.payments!=='none'))n.append(button('Download payment receipt',()=>receipt(o)));
-    if(o.payment)n.append(line('Payment · '+o.payment+(o.reference?' · '+o.reference:'')));
+    if(o.payment)n.append(line('Payment · '+(o.payment==='pending'?'Under review':o.payment)+(o.reference?' · '+o.reference:'')));
     for(const i of o.items){
      n.append(line((i.name||i.variantId)+' × '+i.quantity+' · '+money(i.unitPriceMinor*i.quantity)));
      if(buyer&&o.status==='delivered'){
@@ -246,8 +242,19 @@
      });
      n.append(pay);
     }
+    if(admin&&user().access?.payments!=='none'&&o.paymentMethod==='upi'&&o.reference){
+     const proof=button('View payment attachment',async()=>{
+      const r=await KPMAuth.request(path+'portal/upi-receipt?id='+encodeURIComponent(id));
+      if(r.status===404){proof.textContent='No attachment';return}
+      if(!r.ok)throw Error('Unable to load receipt.');
+      const image=el('img');image.alt='Customer payment attachment';image.style.maxWidth='100%';
+      image.onload=image.onerror=()=>URL.revokeObjectURL(image.src);
+      image.src=URL.createObjectURL(await r.blob());proof.replaceWith(image);
+     });
+     n.append(proof);
+    }
     if(can('payments')&&o.payment==='pending')for(const status of ['verified','rejected'])n.append(button(status==='verified'?'Verify bank receipt':'Reject reference',()=>{
-     if(confirm('After checking the bank statement, mark '+money(o.totalMinor)+' for '+o.reference+' as '+status+'?'))return save('payment',{id,reference:o.reference,status});
+     if(confirm((status==='rejected'&&o.paymentMethod==='upi'?'Rejecting a checkout payment cancels the order. ':'')+'After checking the bank statement, mark '+money(o.totalMinor)+' for '+o.reference+' as '+status+'?'))return save('payment',{id,reference:o.reference,status});
     }));
     const next={accepted:'packed',packed:'shipped',shipped:'delivered'}[o.status];
     if(dispatch&&cod&&next==='delivered')n.append(button('Confirm cash collected & delivered',()=>{

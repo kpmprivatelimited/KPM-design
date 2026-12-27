@@ -7,8 +7,53 @@ async function api(path="",method="GET",body){
  if(!r.ok)throw Error(({401:"Sign in again to manage the catalogue.",403:"An admin account is required.",400:"Check all product fields, prices, stock and images.",404:"This listing is no longer available.",409:data.error==="STALE_PRODUCT"?"The listing or its stock changed. Reload before saving.":data.error==="CATEGORY_CONFLICT"?"This name is already in use or the category changed. Refresh and try again.":data.error==="SKU_IN_USE"?"This SKU is in use. Enter a different SKU.":method==="POST"?"Category already exists or is unavailable. Refresh and try again.":"This change is blocked. Check linked products, categories, orders or stock history."})[r.status]||"Catalogue unavailable. Try again later.");
  return data;
 }
+function categoryImageURL(item){
+ return "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/category-images/"+encodeURIComponent(item.id)+"?v="+encodeURIComponent(item.imageRevision);
+}
+function imagePicker(item){
+ const box=document.createElement("div"),label=document.createElement("label"),file=document.createElement("input");
+ const preview=document.createElement("img"),clear=document.createElement("button"),hint=document.createElement("small");
+ box.style.cssText="display:grid;gap:6px;max-width:100%;min-width:0;margin:6px 0;white-space:normal";
+ label.textContent="Category image (optional)";
+ file.type="file";file.accept="image/jpeg,image/png,image/webp";file.id=item?"edit-image-"+item.id:"category-image";
+ file.style.cssText="display:block;width:230px;max-width:100%;padding:5px 0;font-size:12px";
+ label.htmlFor=file.id;
+ hint.textContent="JPG, PNG or WebP · up to 3 MB";
+ preview.alt="Category image preview";preview.width=preview.height=72;
+ preview.style.cssText="border-radius:10px;object-fit:cover";
+ clear.type="button";clear.className="btn light";clear.textContent="Remove image";
+ box.append(label,file,hint);
+ let value,version=0,processing=false;
+ function show(src){
+  preview.remove();clear.remove();
+  if(src){preview.src=src;box.append(preview)}
+  if(src||value===undefined&&item?.imageRevision)box.append(clear);
+ }
+ function reset(){
+  version++;processing=false;value=undefined;file.value="";
+  hint.textContent="JPG, PNG or WebP · up to 3 MB";
+  show(item?.imageRevision&&item.active?categoryImageURL(item):null);
+ }
+ clear.onclick=()=>{reset();value=item?.imageRevision?null:undefined;show(null);if(value===null)hint.textContent="Save to remove this image."};
+ file.onchange=async()=>{
+  const f=file.files[0];if(!f)return reset();
+  const token=++version;processing=true;hint.textContent="Preparing image…";
+  try{
+   const src=await compress(f);
+   if(token!==version)return;
+   value=src.split(",")[1];show(src);hint.textContent="Image ready";
+  }catch(e){if(token===version){reset();hint.textContent="Choose a valid JPG, PNG or WebP up to 3 MB."}}
+  finally{if(token===version)processing=false}
+ };
+ reset();
+ return {box,reset,fields(){
+  if(processing)throw Error("Wait for the category image preview.");
+  return value===undefined?{}:{image:value,previousImage:item?.imageRevision??null};
+ }};
+}
 if($("tab-products")){
  let state={categories:[],products:[]},epoch=0,busy=false;
+ const picker=imagePicker();$("cat-name").after(picker.box);
  const note=t=>$("cat-message").textContent=t;
  function render(){
   const term=$("cat-search").value.trim().toLowerCase(),filter=$("cat-filter").value;
@@ -25,7 +70,7 @@ if($("tab-products")){
     const row=table.insertRow(),live=cat?!!item.active:item.status==="published";
     const fields=cat?[item.name,item.used,live?"Active":"Removed"]:[item.name,names.get(item.category)||"—",item.sku||"—",item.price==null?"—":"₹"+(item.price/100).toFixed(2),item.stock,live?"Live":item.status==="archived"?"Removed":item.status];
     for(const value of fields)row.insertCell().textContent=value;
-    const art=cat && window.KPMCategoryArt?.(item.id);
+    const art=cat && (item.imageRevision?(live?{small:categoryImageURL(item)}:null):window.KPMCategoryArt?.(item.id));
     if(art){
      const img=document.createElement("img");
      img.alt="";img.width=44;img.height=44;img.loading="lazy";img.src=art.small;
@@ -40,21 +85,24 @@ if($("tab-products")){
      if(!cat){location.assign("products/add/?edit="+encodeURIComponent(item.id));return;}
      const input=document.createElement("input");input.value=item.name;input.maxLength=60;
      input.setAttribute("aria-label","Category name");input.style.cssText="padding:9px;border:1px solid #a7bcae;border-radius:6px;max-width:220px";
+     const photo=imagePicker(item);
      const submit=document.createElement("button"),cancel=document.createElement("button");
      submit.type=cancel.type="button";submit.className="btn";cancel.className="btn light";submit.textContent="Save";cancel.textContent="Cancel";
      const msg=document.createElement("div");msg.setAttribute("role","alert");msg.style.color="#933";
      submit.onclick=async()=>{
       const name=input.value.trim();
       if(!name){msg.textContent="Enter a category name.";input.focus();return;}
-      if(name===item.name){render();return;}
+      let fields;
+      try{fields=photo.fields()}catch(e){msg.textContent=e.message;return}
+      if(name===item.name&&fields.image===undefined){render();return;}
       if(busy)return;busy=true;submit.disabled=cancel.disabled=input.disabled=true;
-      try{await api("/categories/"+encodeURIComponent(item.id),"PATCH",{name,previousName:item.name});await load("Category updated.");}
+      try{await api("/categories/"+encodeURIComponent(item.id),"PATCH",{name,previousName:item.name,...fields});await load("Category updated.");}
       catch(e){msg.textContent=e.message;}
       finally{busy=false;submit.disabled=cancel.disabled=input.disabled=false;}
      };
      cancel.onclick=render;
      input.onkeydown=e=>{if(e.key==="Enter")submit.click();if(e.key==="Escape")cancel.click();};
-     row.cells[0].replaceChildren(input,msg);cell.replaceChildren(submit," ",cancel);input.select();
+     row.cells[0].replaceChildren(input,photo.box,msg);cell.replaceChildren(submit," ",cancel);input.select();
     };
     cell.append(edit);
     function action(label,method,body){
@@ -79,15 +127,15 @@ if($("tab-products")){
  }
  async function change(path,method,body){
   if(busy)return;busy=true;note("Saving…");
-  try{await api(path,method,body);$("cat-form").reset();await load(method==="DELETE"?"Deleted.":"Catalogue updated.");}
+  try{await api(path,method,body);if(method==="POST"){$("cat-form").reset();picker.reset();}await load(method==="DELETE"?"Deleted.":"Catalogue updated.");}
   catch(e){note(e.message);}finally{busy=false;}
  }
- $("cat-form").onsubmit=e=>{e.preventDefault();change("/categories","POST",{name:$("cat-name").value.trim()});};
+ $("cat-form").onsubmit=e=>{e.preventDefault();try{change("/categories","POST",{name:$("cat-name").value.trim(),...picker.fields()})}catch(err){note(err.message)}};
  $("cat-filter").onchange=render;$("cat-search").oninput=render;$("cat-refresh").onclick=()=>load();
  document.querySelector('button[data-tab="products"]').addEventListener("click",()=>load());
  const init=()=>{if($("tab-products").classList.contains("active"))load();};
  window.addEventListener("kpm-signed-in",init);
- window.addEventListener("kpm-signed-out",()=>{epoch++;state={categories:[],products:[]};render();note("");});
+ window.addEventListener("kpm-signed-out",()=>{epoch++;picker.reset();state={categories:[],products:[]};render();note("");});
  if(window.KPMAuth?.getUser())init();
  return;
 }
@@ -145,11 +193,12 @@ async function initEditor(){
 }
 window.addEventListener("kpm-signed-in",initEditor);
 if(window.KPMAuth?.getUser())initEditor();
+const inlineImage=imagePicker();$("new-category-wrap").firstElementChild.before(inlineImage.box);
 select.onchange=()=>{const add=select.value==="__add_category__";$("new-category-wrap").style.display=add?"grid":"none";if(add)$("new-category").focus();};
 $("add-category").onclick=async()=>{
  const name=$("new-category").value.trim();if(!name)return note("Enter a category name.");
  $("add-category").disabled=true;
- try{const c=await api("/categories","POST",{name});$("new-category").value="";note("Category added.");await categories(c.id);}
+ try{const c=await api("/categories","POST",{name,...inlineImage.fields()});inlineImage.reset();$("new-category").value="";note("Category added.");await categories(c.id);}
  catch(e){note(e.message);}finally{$("add-category").disabled=false;}
 };
 for(const id of ["name","category","description","price","unit"])$(id).addEventListener("input",updatePreview);
@@ -192,5 +241,5 @@ form.onsubmit=async e=>{
  try{await api(editing?"/products/"+encodeURIComponent(editId):"/products",editing?"PATCH":"POST",data);location.replace("../../#tab-products");}
  catch(err){note(err.message);save.disabled=false;}
 };
-$("reset").onclick=()=>{if(editing)return restoreListing();form.reset();imageVersion++;uploading=false;selectedImages=[];$("image-previews").replaceChildren();$("new-category-wrap").style.display="none";$("status").onchange();updatePreview();note("");};
+$("reset").onclick=()=>{inlineImage.reset();if(editing)return restoreListing();form.reset();imageVersion++;uploading=false;selectedImages=[];$("image-previews").replaceChildren();$("new-category-wrap").style.display="none";$("status").onchange();updatePreview();note("");};
 })();

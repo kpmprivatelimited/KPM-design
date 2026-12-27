@@ -306,7 +306,7 @@ async function catalogue(req,db,a,path,h){
  const own="ownership_type='kpm' AND partner_id IS NULL";
  if(m==="GET"&&path===""){
    const [cats,items]=await Promise.all([
-    sql("SELECT c.id,c.name,c.is_active active,(SELECT count(*) FROM products WHERE category_id=c.id) used FROM categories c ORDER BY c.name COLLATE NOCASE").all(),
+    sql("SELECT c.id,c.name,c.is_active active,(SELECT revision FROM kpm_category_images WHERE category_id=c.id) imageRevision,(SELECT count(*) FROM products WHERE category_id=c.id) used FROM categories c ORDER BY c.name COLLATE NOCASE").all(),
     sql(`SELECT p.id,p.name,p.status,p.category_id category,v.sku,v.price_minor price,coalesce(i.quantity,0) stock
       FROM products p LEFT JOIN product_variants v ON v.product_id=p.id LEFT JOIN inventory i ON i.variant_id=v.id
       WHERE p.ownership_type='kpm' AND p.partner_id IS NULL AND NOT (p.status='archived' AND p.id LIKE 'preview-kpm-%')
@@ -331,7 +331,7 @@ async function catalogue(req,db,a,path,h){
      price:row.price,stock:row.stock,mrp:meta.mrpMinor??row.price,unit:meta.unit||"",brand:meta.brand||"",
      revision:await hash(JSON.stringify(row)),photos:photos.results.map(x=>x.jpeg)});
  }
- const b=m==="DELETE"?{}:await body(req,cat?8192:2100000);
+ const b=m==="DELETE"?{}:await body(req,cat?325000:2100000);
  if(!b)return bad();
  try{
    let change;
@@ -339,15 +339,26 @@ async function catalogue(req,db,a,path,h){
      const name=clean(b.name,cat?60:120);
      if(!name)return bad();
      if(cat){
-       if(editing){
-         if(!clean(b.previousName,60))return bad();
-         const [updated]=await db.batch([
-           sql("UPDATE categories SET name=? WHERE id=? AND name=? AND NOT EXISTS(SELECT 1 FROM categories WHERE id<>? AND name=? COLLATE NOCASE) RETURNING id",name,id,b.previousName,id,name),
-           audit("category_edited",type,id)
-         ]);
-         return updated.results.length?ok({id,name}):error("CATEGORY_CONFLICT",409,h);
+       const attached=b.image!==undefined;
+       if(attached&&b.image!==null){
+         if(typeof b.image!=="string"||b.image.length>320000||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(b.image))return bad();
+         try{if(!atob(b.image).endsWith("\xff\xd9"))return bad()}catch{return bad()}
        }
-       change=sql("INSERT INTO categories(id,name) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM categories WHERE name=? COLLATE NOCASE) RETURNING id",id,name,name);
+       if(editing&&(!clean(b.previousName,60)||(attached&&b.previousImage!==null&&!idOK(b.previousImage))))return bad();
+       const write=editing?
+         sql(`UPDATE categories SET name=? WHERE id=? AND name=?
+           AND (?=0 OR (SELECT revision FROM kpm_category_images WHERE category_id=?) IS ?)
+           AND NOT EXISTS(SELECT 1 FROM categories WHERE id<>? AND name=? COLLATE NOCASE) RETURNING id`,
+           name,id,b.previousName,Number(attached),id,b.previousImage??null,id,name):
+         sql("INSERT INTO categories(id,name) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM categories WHERE name=? COLLATE NOCASE) RETURNING id",id,name,name);
+       // A stale name or image revision must leave the image and audit trail untouched.
+       const batch=[write,audit(editing?"category_edited":"category_created",type,id)];
+       if(attached)batch.push(b.image===null?
+         sql("DELETE FROM kpm_category_images WHERE category_id=? AND changes()=1",id):
+         sql(`INSERT INTO kpm_category_images(category_id,revision,jpeg) SELECT ?,?,? WHERE changes()=1
+          ON CONFLICT(category_id) DO UPDATE SET revision=excluded.revision,jpeg=excluded.jpeg`,id,crypto.randomUUID(),b.image));
+       const [updated]=await db.batch(batch);
+       return updated.results.length?ok({id,name},editing?200:201):error("CATEGORY_CONFLICT",409,h);
      }else{
        if(!idOK(b.category)||!["draft","published",...(editing?["archived"]:[])].includes(b.status)||!integer(b.price,1,1000000000)||!integer(b.mrp,b.price,1000000000)||!integer(b.stock,0,1000000)||!clean(b.description,2000))return bad();
        const photos=b.photos||[];
@@ -461,6 +472,14 @@ export async function handleCommerce(req,env,headers){
    const query=variant?env.DB.prepare("SELECT rating, body FROM reviews JOIN order_items i ON i.id=order_item_id WHERE i.variant_id=? AND moderation_status='approved' ORDER BY reviews.rowid DESC LIMIT 50").bind(variant)
     :env.DB.prepare("SELECT title,description,kind FROM portal_campaigns c WHERE status='published' AND (partner_id IS NULL OR EXISTS(SELECT 1 FROM partner_profiles p WHERE p.id=c.partner_id AND approval_status='approved')) ORDER BY rowid DESC LIMIT 20");
    return json({data:(await query.all()).results},200,headers);
+ }
+ const image=/^\/api\/commerce\/category-images\/([A-Za-z0-9_-]{1,100})$/.exec(route.pathname);
+ if(image&&req.method==="GET"){
+  const row=await env.DB.prepare(`SELECT i.jpeg FROM kpm_category_images i JOIN categories c ON c.id=i.category_id
+   WHERE c.is_active=1 AND c.id=? AND i.revision=?`).bind(image[1],route.searchParams.get('v')||'').first();
+  if(!row)return error("NOT_FOUND",404,headers);
+  return new Response(Uint8Array.from(atob(row.jpeg),c=>c.charCodeAt(0)),{headers:{...headers,
+   "Content-Type":"image/jpeg","X-Content-Type-Options":"nosniff","Cache-Control":"public,max-age=300"}});
  }
  const photo=/^\/api\/commerce\/photos\/([A-Za-z0-9_-]{1,100})\/([0-5])$/.exec(new URL(req.url).pathname);
  if(photo&&req.method==="GET"){

@@ -50,6 +50,7 @@ async function listPublicCategories(env, headers, includeEmpty) {
         c.name,
         c.parent_id AS parentId,
         c.sort_order AS sortOrder,
+        (SELECT revision FROM kpm_category_images WHERE category_id=c.id) AS imageRevision,
         COUNT(DISTINCT p.id) AS productCount
       FROM categories c
       LEFT JOIN products p
@@ -81,6 +82,7 @@ async function listPublicCategories(env, headers, includeEmpty) {
         name: row.name,
         parentId: row.parentId,
         sortOrder: row.sortOrder,
+        ...(row.imageRevision ? {imageRevision:row.imageRevision} : {}),
         productCount: Number(row.productCount) || 0
       }))
     }, 200, headers);

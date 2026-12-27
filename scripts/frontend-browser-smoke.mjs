@@ -465,6 +465,21 @@ try {
   await page.locator('#tab-reviews').getByRole('button',{name:'Approve',exact:true}).click();
   await page.locator('#tab-reviews').getByText(/5 \/ 5 · approved/).waitFor({timeout:5000});
   await page.locator('button[data-tab="campaigns"]').click();
+  const featured=page.locator('#tab-campaigns .featured-admin');
+  await featured.getByText(/No featured offers/).waitFor({timeout:5000});
+  await page.route(apiBase+'/commerce/photos/one/0',route=>route.fulfill({headers:storeHeaders,body:customImage,contentType:'image/jpeg'}));
+  await page.route(apiBase+'/products**',route=>route.fulfill({headers:storeHeaders,json:{data:[
+    {id:'one',name:'Fresh Coconut',variants:[
+      {id:'sold',priceMinor:1000,originalMinor:4500,stockQuantity:0},
+      {id:'variant',priceMinor:4000,stockQuantity:10,attributes:{mrpMinor:4500,photos:1}}]}
+  ]}}),{times:1});
+  await featured.getByText('Refresh featured offers').click();
+  await featured.getByText('Up to 11% off').waitFor({timeout:5000});
+  await featured.locator('img').evaluate(img=>img.decode());
+  const shopUrl=await featured.locator('.featured-preview a').evaluate(a=>a.href);
+  if(shopUrl!==base+'/?variant=variant')throw Error('Wrong featured product link '+shopUrl);
+  await featured.locator('summary').click();
+  await featured.locator('.featured-list').getByText('Fresh Coconut').waitFor({timeout:5000});
   const promo=page.locator('#tab-campaigns .promo-form');
   await promo.locator('select').first().selectOption('announcement',{timeout:5000});
   await promo.getByLabel('Title').fill('Weekend special');
@@ -644,6 +659,8 @@ try {
   await photo.scrollIntoViewIfNeeded({timeout:5000});
   await photo.evaluate(img=>img.decode());
   await photo.click();
+  await page.goto(shopUrl,{waitUntil:'domcontentloaded'});
+  await page.locator('#inside h2').filter({hasText:'Fresh Coconut'}).first().waitFor({timeout:5000});
   console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");
 } finally {
   await browser.close();

@@ -170,12 +170,23 @@ async function signIn(role,username="test-"+role){
 }
 
 page.on("pageerror", error => errors.push(error.stack || error.message));
-let postedPromotion, submitted, orderFixtures=[], invoiceProfile={version:0,fields:{}};
+let deliveredForReview=false,customerReview,postedPromotion, submitted, orderFixtures=[], invoiceProfile={version:0,fields:{}};
 await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
  const r=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  if(r.method()==='OPTIONS')return route.fulfill({status:204,headers});
  if(r.method()==='GET'&&new URL(r.url()).pathname==='/api/commerce/orders')
   return route.fulfill({headers,json:{data:orderFixtures}});
+ if(r.url().endsWith('/portal/review-requests'))return route.fulfill({headers,json:{data:deliveredForReview&&!customerReview?[{orderId:'normal',itemId:'item-1',name:'Fresh Coconut'}]:[]}});
+ if(r.url().includes('/portal/reviews')){
+  if(r.method()==='POST'){
+   const payload=r.postDataJSON();
+   if(payload.status)customerReview.moderation_status=payload.status;
+   else customerReview={...payload,id:'review-1',name:'Fresh Coconut',orderId:'normal',moderation_status:'pending'};
+   return route.fulfill({headers,json:{data:{id:'review-1'}}});
+  }
+  return route.fulfill({headers,json:{data:customerReview?[customerReview]:[]}});
+ }
+ if(r.url().endsWith('/commerce/public?variant=variant'))return route.fulfill({headers,json:{data:customerReview?.moderation_status==='approved'?[customerReview]:[]}});
  if(r.url().endsWith('/commerce/public'))return route.fulfill({headers,json:{data:[{title:'Weekend harvest',description:'Fresh today',theme:'rose',kind:'offer',variantId:'variant'}]}});
  if(r.url().includes('/portal/campaign-products?'))return route.fulfill({headers,json:{data:[{id:'variant',name:'Fresh Coconut',price_minor:3000}]}});
  if(r.url().endsWith('/portal/campaigns')&&r.method()==='POST'){
@@ -307,6 +318,20 @@ try {
     }
     await card.locator('summary').click();
   }
+  deliveredForReview=true;
+  orderFixtures[0].items=[{itemId:'item-1',name:'Fresh Coconut',quantity:1,unitPriceMinor:4000}];
+  await page.locator('button[data-tab="orders"]').click();
+  const popup=page.locator('dialog.kpm-review');
+  await popup.waitFor({timeout:5000});
+  await popup.getByText('Maybe later').click();
+  await cards.first().locator('summary').click();
+  await cards.first().getByText('Review product').click();
+  await popup.getByRole('radio',{name:'5 stars'}).check({timeout:5000});
+  await popup.locator('textarea').fill('Very fresh coconut');
+  await popup.getByText('Submit review').click();
+  await popup.getByText(/awaiting approval/).waitFor({timeout:5000});
+  await popup.getByText('Done').click();
+  if(customerReview?.rating!==5||customerReview?.moderation_status!=='pending')throw Error('Review did not enter approval queue');
   orderFixtures=[];
   await page.route("https://api.postalpincode.in/pincode/635207",route=>route.abort());
   await page.goto(base+"/customer/checkout/",{waitUntil:"domcontentloaded"});
@@ -429,6 +454,10 @@ try {
   await page.locator("#partner-refresh").click();
   await page.locator("#partner-list-rows .partner-open").click({timeout:5000});
   if(await page.locator("#partner-save-kyc").isEnabled()||await page.locator("#partner-kyc-notes").inputValue()!=="Checked test profile")throw Error("Partner decision did not persist");
+  await page.locator('button[data-tab="reviews"]').click();
+  await page.locator('#tab-reviews').getByText('Very fresh coconut').waitFor({timeout:5000});
+  await page.locator('#tab-reviews').getByRole('button',{name:'Approve',exact:true}).click();
+  await page.locator('#tab-reviews').getByText(/5 \/ 5 · approved/).waitFor({timeout:5000});
   await page.locator('button[data-tab="campaigns"]').click();
   const promo=page.locator('#tab-campaigns .promo-form');
   await promo.locator('select').first().selectOption('announcement',{timeout:5000});
@@ -600,6 +629,9 @@ try {
     }
     if (errors.length) throw new Error("Mobile browser JavaScript error on " + route + ": " + errors.join(" | "));
   }
+  await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+  await page.locator('.product .open').first().click({timeout:5000});
+  await page.locator('#inside .reviews').getByText(/Very fresh coconut/).waitFor({timeout:5000});
   console.log("Browser smoke tests passed: " + routes.length + " routes, homepage catalogue/cart, WhatsApp deep link, PIN lookup/manual fallback, and mobile page loads.");
 } finally {
   await browser.close();

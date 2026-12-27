@@ -151,6 +151,10 @@
    kind.value=row.kind||'offer';
    Object.assign(title,{required:true,maxLength:90,value:row.title||'',placeholder:'Enter a headline'});
    Object.assign(description,{required:true,maxLength:350,rows:3,value:row.description||'',placeholder:'Describe the offer or share an update'});
+   const start=field('Start date',el('input')),end=field('End date',el('input'));
+   Object.assign(start,{type:'date',name:'startDate',value:row.startDate||''});
+   Object.assign(end,{type:'date',name:'endDate',value:row.endDate||''});
+   fields.append(el('small','India time (IST). Leave dates blank to start immediately or run without an end date. The end date is included.'));
    const target=field('Shop now destination',el('select'));
    target.add(new Option('All products',''));
    for(const [id,text] of names)target.add(new Option(text,id));
@@ -172,6 +176,8 @@
    clear.hidden=!row.hasImage;
    fields.append(note,clear);
    function update(){
+    end.min=start.value;
+    end.setCustomValidity(start.value&&end.value&&end.value<start.value?'Choose an end date on or after the start date.':'');
     target.required=kind.value==='offer';
     target.options[0].textContent=target.required?'Select a product':'All products';
     tag.textContent=labels[kind.value];headline.textContent=title.value||'Your headline';
@@ -215,14 +221,16 @@
     if(target.value&&!names.has(target.value)){message.textContent='Choose an available product.';return}
     publish.disabled=true;message.textContent='Saving…';
     try{await save('campaigns',{id:row.id,revision:row.revision,kind:kind.value,title:title.value.trim(),description:description.value.trim(),
-      theme,variantId:target.value||null,image:attachment},row.id?'PATCH':'POST')}
+      theme,startDate:start.value||null,endDate:end.value||null,variantId:target.value||null,image:attachment},row.id?'PATCH':'POST')}
     catch(err){message.textContent=err.message}finally{publish.disabled=false}
    };
   }
   if(editable)edit();
   if(!rows.length)area.append(line('No promotions yet.'));
   for(const x of rows){
-   const n=record(area,x.title,x.description,[labels[x.kind],x.status,x.theme,x.hasImage?'Image attached':'',x.variantId?names.get(x.variantId)||'Product unavailable':'All products'].filter(Boolean).join(' · '));
+   const state=x.status==='published'?x.scheduleStatus||x.status:x.status;
+   const dates=[x.startDate&&'From '+x.startDate,x.endDate&&'Through '+x.endDate].filter(Boolean).join(' · ');
+   const n=record(area,x.title,x.description,[labels[x.kind],state,dates&&dates+' IST',x.theme,x.hasImage?'Image attached':'',x.variantId?names.get(x.variantId)||'Product unavailable':'All products'].filter(Boolean).join(' · '));
    if(!editable)continue;
    n.append(button('Edit',()=>{edit(x);editor.scrollIntoView({block:'start'})}));
    if(x.status!=='published')act(n,'campaigns',x.id,'published');

@@ -107,7 +107,7 @@ if($("tab-products")){
     cell.append(edit);
     if(!cat&&item.price!=null&&window.KPMAuth?.getUser()?.access?.invoices!=='none'&&!(item.status==='archived')){
      const invoice=document.createElement('button');invoice.type='button';invoice.className='btn light';invoice.textContent='Invoice draft';
-     invoice.onclick=()=>KPMInvoiceDraft.open({source:'Inventory product',items:[{name:item.name,qty:1,price:item.price/100}]});
+     invoice.onclick=async()=>{invoice.disabled=true;try{const details=await api("/products/"+encodeURIComponent(item.id));const photo=details.photos?.[0];KPMInvoiceDraft.open({source:'Inventory product',items:[{name:item.name,qty:1,price:item.price/100,category:names.get(item.category),sku:item.sku,image:photo?'data:image/jpeg;base64,'+photo:undefined}]})}catch(e){note(e.message)}finally{invoice.disabled=false}};
      cell.append(invoice);
     }
     function action(label,method,body){

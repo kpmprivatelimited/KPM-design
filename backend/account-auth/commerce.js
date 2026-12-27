@@ -110,15 +110,19 @@ async function orders(db,a,url,headers,rights){
  ${a.role==="partner"?"":`(SELECT reason FROM portal_returns WHERE order_id=s.id) returnReason,
  (SELECT decision_note FROM portal_returns WHERE order_id=s.id) returnNote,
  (SELECT fee FROM portal_order_fees WHERE order_id=s.id) fee,
+ (SELECT printf('KPM/%02d-%02d/%06d',fiscal_year%100,(fiscal_year+1)%100,sequence) FROM order_invoice_numbers WHERE order_id=s.id) invoiceNumber,
+ (SELECT assigned_date FROM order_invoice_numbers WHERE order_id=s.id) invoiceDate,
  s.total_minor orderTotal,(SELECT discount_minor FROM loyalty_redemptions WHERE order_id=s.id) rewardDiscount,
  (SELECT details FROM portal_delivery WHERE order_id=s.id) delivery,
  CASE WHEN EXISTS(SELECT 1 FROM payments WHERE order_id=s.id AND provider='cashfree_netbanking') OR opts.bank='{"gateway":"netbanking"}' THEN 'netbanking' ELSE COALESCE(opts.method,'upi') END paymentMethod,opts.packing,opts.courier,
  (CASE WHEN (SELECT delivery_mode FROM orders WHERE id=s.id)='payment_failed' THEN 'failed' WHEN opts.method='cod' THEN (SELECT status FROM payments WHERE order_id=s.id AND provider='cod')
  ELSE (SELECT status FROM payment_claims WHERE order_id=s.id) END) payment,
  (SELECT reference FROM payment_claims WHERE order_id=s.id) reference,`}
- ${a.role==="admin"?"s.customer_id customerId,":""}i.variant_id AS variantId,p.name,i.quantity,i.unit_price_minor AS unitPriceMinor
+ ${a.role==="admin"?"s.customer_id customerId,":""}i.variant_id AS variantId,p.name,c.name category,v.sku,
+ CASE WHEN p.status='published' AND p.ownership_type='kpm' AND p.partner_id IS NULL AND c.is_active=1 THEN p.id END productId,
+ i.quantity,i.unit_price_minor AS unitPriceMinor
  FROM selected s ${a.role==="partner"?"":"LEFT JOIN portal_order_options opts ON opts.order_id=s.id"} JOIN order_items i ON i.order_id=s.id ${mine}
- LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN products p ON p.id=v.product_id ORDER BY s.created_at DESC,s.id DESC,i.id`)
+ LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN products p ON p.id=v.product_id LEFT JOIN categories c ON c.id=p.category_id ORDER BY s.created_at DESC,s.id DESC,i.id`)
  .bind(...bindings,limitOf(url),offsetOf(url),...(a.role==="partner"?[a.partner_id]:[])).all();
  const result=new Map();
  for(const x of rows.results||[]){
@@ -127,13 +131,14 @@ async function orders(db,a,url,headers,rights){
    const statusHistory=JSON.parse(x.statusHistory);
    const timeline=statusHistory.map(e=>e.status+' · '+e.at).join(' / ')||null;
    result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:x.fee??0,fee:x.fee,
-    items:[],rewardDiscount:x.rewardDiscount,orderTotal:x.orderTotal,statusHistory,timeline,paymentMethod:x.paymentMethod,packing:x.packing,courier:x.courier,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,
+    items:[],invoiceNumber:x.invoiceNumber??undefined,invoiceDate:x.invoiceDate??undefined,rewardDiscount:x.rewardDiscount,orderTotal:x.orderTotal,statusHistory,timeline,paymentMethod:x.paymentMethod,packing:x.packing,courier:x.courier,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,
     customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
   }
-  const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({itemId:x.itemId,reviewed:x.reviewed,variantId:x.variantId,name:x.name,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
+  const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({itemId:x.itemId,reviewed:x.reviewed,variantId:x.variantId,name:x.name,category:x.category??undefined,sku:x.sku??undefined,productId:x.productId??undefined,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
  if(a.role!=='partner')for(const order of result.values()){order.totalMinor=order.orderTotal;delete order.orderTotal;}
  if(rights)for(const order of result.values()){
   if(rights.payments==='none')delete order.reference;
+  if(rights.invoices==='none'){delete order.invoiceNumber;delete order.invoiceDate;}
   if(rights.delivery==='none'){delete order.delivery;delete order.returnReason;delete order.returnNote}
   if(rights.customers==='none')delete order.customerId;
  }

@@ -585,7 +585,7 @@ try {
   if(await page.locator('#gstin').inputValue()||await page.locator('#tax').inputValue()!=='5')throw Error('Optional GSTIN was not cleared independently');
   await page.locator('#buyergst').fill('   ');
   await page.locator('#refresh').click();
-  if((await page.locator('#invoice').innerText()).includes('GSTIN:'))throw Error('Blank GSTIN printed');
+  if((await page.locator('#pv-gst').innerText())!=='GSTIN: NA'||await page.locator('#pv-buyergst').innerText())throw Error('Missing GSTIN availability or fabricated buyer GSTIN');
   await page.goto(base+'/admin/',{waitUntil:'domcontentloaded'});
   await page.getByRole("button",{name:"Logout",exact:true}).waitFor({timeout:7000});
 

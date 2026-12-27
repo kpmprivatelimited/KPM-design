@@ -75,10 +75,18 @@ cases("portal checkout, account isolation, manual payment, tracking and moderati
  await post("payment","admin",{id,reference,status:"verified"},409);
  const requests=async who=>(await(await call('/portal/review-requests',who)).json()).data;
  assert.deepEqual(await requests('customer'),[]);
+ assert.equal((await orders("customer"))[0].invoiceNumber,undefined);
  await post('reviews','customer',{id:(await orders('customer'))[0].items[0].itemId,rating:5,body:'Too early'},409);
  for(const status of ["packed","shipped","delivered"])await post("dispatch","admin",{id,status,provider:"Test",tracking:"TRK"});
  const order=(await orders("customer"))[0];
  assert.equal(order.status,"delivered");assert.match(order.tracking,/TRK/);
+ assert.match(order.invoiceNumber,/^KPM\/\d{2}-\d{2}\/000001$/);
+ assert.match(order.invoiceDate,/^\d{4}-\d{2}-\d{2}$/);
+ assert.equal((await orders("admin"))[0].invoiceNumber,order.invoiceNumber);
+ assert.equal((await orders("partner"))[0].invoiceNumber,undefined);
+ await post("dispatch","admin",{id,status:"delivered"},409);
+ assert.equal((await orders("customer"))[0].invoiceNumber,order.invoiceNumber);
+ assert.throws(()=>db.prepare("UPDATE order_invoice_numbers SET sequence=100 WHERE order_id=?").run(id),/IMMUTABLE/);
  const input={id:order.items[0].itemId,body:"Review",rating:4};
  assert.equal((await requests('customer'))[0].itemId,input.id);
  assert.deepEqual(await requests('other'),[]);
@@ -107,6 +115,7 @@ cases("portal checkout, account isolation, manual payment, tracking and moderati
  for(const role of ["customer","partner","admin"]){
   const updated=(await orders(role)).find(o=>o.id===id);
   assert.equal(updated.status,"refunded");
+  assert.equal(updated.invoiceNumber,role==="partner"?undefined:order.invoiceNumber);
   assert.deepEqual(updated.statusHistory.map(e=>e.status),["accepted","packed","shipped","delivered","return_requested","returned","refunded"]);
   assert.equal(updated.statusHistory[4].from,"delivered");
   assert.equal(updated.statusHistory[6].from,"returned");
@@ -477,6 +486,9 @@ cases("KPM rewards earn at each two deliveries, redeem atomically and reverse ex
   assert.equal((await post('returns',{id:other,status:'returned',note:'Received'})).status,200);
   assert.equal((await reward()).points_balance,20);
   assert.equal(db.prepare("SELECT count(*) n FROM loyalty_redemptions WHERE released=1").get().n,2);
+  const allocated=db.prepare("SELECT sequence,order_id FROM order_invoice_numbers ORDER BY sequence").all();
+  assert.deepEqual(allocated.map(x=>x.sequence),[1,2,3,4,5,6,7,8,9]);
+  assert.equal(new Set(allocated.map(x=>x.order_id)).size,9);
   assert.equal(db.prepare("SELECT sum(points_delta) n FROM loyalty_transactions WHERE customer_id='customer'").get().n,20);
   Object.assign(env,{MANUAL_UPI_ENABLED:'true',MERCHANT_UPI_ID:'mohaneng0011@oksbi',MERCHANT_UPI_NAME:'KPM'});
   db.exec("INSERT INTO portal_rates(id,fee,actor) VALUES('600001',100,'admin')");

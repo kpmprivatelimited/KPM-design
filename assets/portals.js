@@ -451,6 +451,32 @@
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReviewsLater(500)});
  window.addEventListener('pageshow',()=>checkReviewsLater(500));
+ function orderProductThumb(order){
+  const items=[...new Map((order.items||[]).map((item,index)=>[item.productId||item.variantId||item.itemId||index,item])).values()];
+  const first=items[0],name=first?.name||'Product';
+  const box=el('span',null,'kp-order-products');
+  if(!first)return box;
+  const tile=el('span',null,'kp-order-thumb'),fallback=el('span',name.slice(0,1).toUpperCase(),'kp-order-thumb-fallback');
+  tile.title=name;fallback.setAttribute('role','img');fallback.setAttribute('aria-label',name+' (photo unavailable)');
+  tile.append(fallback);
+  if(first.productId&&first.hasPhoto!==false){
+   const image=el('img');image.alt=name;image.loading='lazy';image.decoding='async';
+   image.addEventListener('load',()=>{fallback.hidden=true;image.classList.add('kp-order-photo-ready')},{once:true});
+   image.addEventListener('error',()=>{image.remove();fallback.hidden=false},{once:true});
+   image.src='https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/photos/'+encodeURIComponent(first.productId)+'/0';
+   tile.append(image);
+  }
+  box.append(tile);
+  if(items.length>1){const count=el('span','+'+(items.length-1),'kp-order-more');count.title=items.slice(1).map(i=>i.name||'Product').join(', ');count.setAttribute('aria-label',(items.length-1)+' more products');box.append(count)}
+  return box;
+ }
+ function orderSummaryRef(order){
+  const ref=el('span',null,'kp-order-ref');
+  const thumb=orderProductThumb(order);
+  if(thumb.childElementCount)ref.append(thumb);
+  ref.append(el('strong','#'+(order.orderNumber||order.id)));
+  return ref;
+ }
  function orderList(host,rows,refresh,mode){
   const admin=user().role==='admin',can=key=>admin&&(!user().access||user().access[key]==='full');
   const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer';
@@ -497,9 +523,13 @@
      const badge=el('span',KPMOrderProgress.label(o.status),'pill');
      if(['rejected','cancelled'].includes(o.status))badge.classList.add('ka-negative');
      else if(!['delivered','refunded'].includes(o.status))badge.classList.add('pending');
-     summary.append(el('strong','#'+orderNumber),el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
+     summary.append(orderSummaryRef(o),el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
      n.append(summary);
-    }else n.append(el('summary',KPMOrderProgress.label(o.status)+' · '+money(o.totalMinor)+' · '+orderNumber));
+    }else{
+     const summary=el('summary',null,'kp-order-summary');
+     summary.append(orderSummaryRef(o),el('span',KPMOrderProgress.label(o.status)+' · '+money(o.totalMinor),'kp-order-summary-meta'));
+     n.append(summary);
+    }
     n.append(KPMOrderProgress.render(o));
     if(o.fee>0||o.packing!=null)n.append(line(fees(o)));
     if(o.rewardDiscount)n.append(line('KPM Rewards discount −'+money(o.rewardDiscount)));

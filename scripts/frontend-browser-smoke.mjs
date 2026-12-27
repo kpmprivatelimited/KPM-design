@@ -170,12 +170,18 @@ async function signIn(role,username="test-"+role){
 }
 
 page.on("pageerror", error => errors.push(error.stack || error.message));
-let submitted, orderFixtures=[], invoiceProfile={version:0,fields:{}};
+let postedPromotion, submitted, orderFixtures=[], invoiceProfile={version:0,fields:{}};
 await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
  const r=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  if(r.method()==='OPTIONS')return route.fulfill({status:204,headers});
  if(r.method()==='GET'&&new URL(r.url()).pathname==='/api/commerce/orders')
   return route.fulfill({headers,json:{data:orderFixtures}});
+ if(r.url().endsWith('/commerce/public'))return route.fulfill({headers,json:{data:[{title:'Weekend harvest',description:'Fresh today',theme:'rose',kind:'offer',variantId:'variant'}]}});
+ if(r.url().includes('/portal/campaign-products?'))return route.fulfill({headers,json:{data:[{id:'variant',name:'Fresh Coconut',price_minor:3000}]}});
+ if(r.url().endsWith('/portal/campaigns')&&r.method()==='POST'){
+  postedPromotion=r.postDataJSON();
+  return route.fulfill({headers,json:{data:{id:'new-offer'}}});
+ }
  if(r.url().includes('/portal/quote?'))return route.fulfill({headers,json:{data:{fee:1290,packing:290,courier:1000,manualUPI:true,methods:{upi:true,cod:true,netbanking:false}}}});
  if(r.url().endsWith('/portal/upi-proof')){
   const proof=r.postDataJSON();
@@ -225,6 +231,15 @@ try {
   await page.locator(".product").first().waitFor({timeout:5000});
   if(await page.locator(".product").count()!==1)throw Error("Storefront must reflect API listings only");
   if (await page.locator(".product-filter").count() < 1) throw new Error("Product category filters are missing.");
+  await page.locator('.hero h1',{hasText:'Weekend harvest'}).waitFor({timeout:5000});
+  await page.locator('#shopNow').click();
+  await page.locator('#inside h2',{hasText:'Fresh Coconut'}).waitFor({timeout:5000});
+  await page.locator('dialog #close').click();
+  await page.locator('#campaigns [data-action=promotions]').click();
+  await page.locator('#offers .promo-cta').click();
+  await page.locator('#inside h2',{hasText:'Fresh Coconut'}).waitFor({timeout:5000});
+  await page.locator('dialog #close').click();
+  await page.locator('#offers [data-action=home]').click();
   await page.locator(".location").click();
   await page.locator("#pinValue").fill("635207");
   await page.locator("#postcode .primary").click();
@@ -413,6 +428,18 @@ try {
   await page.locator("#partner-refresh").click();
   await page.locator("#partner-list-rows .partner-open").click({timeout:5000});
   if(await page.locator("#partner-save-kyc").isEnabled()||await page.locator("#partner-kyc-notes").inputValue()!=="Checked test profile")throw Error("Partner decision did not persist");
+  await page.locator('button[data-tab="campaigns"]').click();
+  const promo=page.locator('#tab-campaigns .promo-form');
+  await promo.locator('select').first().selectOption('announcement',{timeout:5000});
+  await promo.locator('input:not([type=file])').fill('Weekend special');
+  await promo.locator('textarea').fill('Fresh today');
+  await promo.locator('select').last().selectOption('variant');
+  await promo.locator('[data-theme=ocean]').click();
+  await promo.locator('input[type=file]').setInputFiles({name:'announcement.jpg',mimeType:'image/jpeg',buffer:customImage});
+  await promo.locator('img').waitFor({timeout:5000});
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/portal/campaigns')&&r.request().method()==='POST',{timeout:5000}),promo.locator('button[type=submit]').click()]);
+  await page.locator('#tab-campaigns .promo-form textarea').waitFor({timeout:5000});
+  if(postedPromotion?.variantId!=='variant'||postedPromotion?.theme!=='ocean'||postedPromotion.kind!=='announcement'||!postedPromotion.image?.startsWith('/9j/'))throw Error('Campaign publish data missing');
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
   if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {

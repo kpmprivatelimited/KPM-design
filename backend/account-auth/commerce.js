@@ -67,7 +67,7 @@ function commerceModule(path){
  if(section==='portal')return ({
   'invoice-profile':'invoices',whatsapp:'whatsapp',documents:'partners',document:'partners',
   discounts:'offers',rates:'delivery',commissions:'payments',earnings:'payments',rewards:'loyalty',
-  logins:'customers',settlements:'payments',campaigns:'offers',listings:'products',reviews:'reviews',
+  logins:'customers',settlements:'payments',campaigns:'offers','campaign-products':'offers','campaign-image':'offers',listings:'products',reviews:'reviews',
   'upi-receipt':'payments',payment:'payments',returns:'delivery',dispatch:'delivery'
  })[key];
  return ({orders:'orders',monitor:'dashboard',catalogue:'products',inventory:'products'})[section];
@@ -470,8 +470,13 @@ export async function handleCommerce(req,env,headers){
  if(req.method==="GET"&&route.pathname==="/api/commerce/public"){
    const variant=route.searchParams.get("variant");
    const query=variant?env.DB.prepare("SELECT rating, body FROM reviews JOIN order_items i ON i.id=order_item_id WHERE i.variant_id=? AND moderation_status='approved' ORDER BY reviews.rowid DESC LIMIT 50").bind(variant)
-    :env.DB.prepare("SELECT title,description,kind FROM portal_campaigns c WHERE status='published' AND (partner_id IS NULL OR EXISTS(SELECT 1 FROM partner_profiles p WHERE p.id=c.partner_id AND approval_status='approved')) ORDER BY rowid DESC LIMIT 20");
+    :env.DB.prepare("SELECT id,title,description,kind,theme,variantId,imageRevision FROM marketplace_campaigns ORDER BY position DESC");
    return json({data:(await query.all()).results},200,headers);
+ }
+ const campaignImage=/^\/api\/commerce\/campaign-images\/([A-Za-z0-9_-]{1,100})$/.exec(route.pathname);
+ if(campaignImage&&req.method==="GET"){
+  const row=await env.DB.prepare("SELECT d.jpeg FROM marketplace_campaigns m JOIN portal_campaign_designs d ON m.id=d.id WHERE m.id=? AND m.imageRevision=?").bind(campaignImage[1],route.searchParams.get('v')||'').first();
+  return row?new Response(Uint8Array.from(atob(row.jpeg),c=>c.charCodeAt(0)),{headers:{...headers,"Content-Type":"image/jpeg","X-Content-Type-Options":"nosniff","Cache-Control":"no-store"}}):error("NOT_FOUND",404,headers);
  }
  const image=/^\/api\/commerce\/category-images\/([A-Za-z0-9_-]{1,100})$/.exec(route.pathname);
  if(image&&req.method==="GET"){
@@ -541,6 +546,7 @@ function billingFields(input){
 async function portal(req,env,a,url,h){
  const db=env.DB,admin=a.role==="admin",buyer=a.role==="customer",seller=a.role==="partner";
  const key=url.pathname.slice("/api/commerce/portal/".length);
+ if(key==="campaigns"&&(buyer||seller&&!["GET","POST"].includes(req.method)))return error("FORBIDDEN",403,h);
  const query=(sql,...values)=>values.length?db.prepare(sql).bind(...values):db.prepare(sql);
  const ok=data=>json({data},200,h),bad=()=>error("INVALID_REQUEST",400,h);
  const list=async(sql,...values)=>ok((await query(sql+" LIMIT 100 OFFSET ?",...values,offsetOf(url)).all()).results);
@@ -659,6 +665,14 @@ async function portal(req,env,a,url,h){
   }
   if(key==="business"&&seller)return ok(await query("SELECT display_name,legal_name,business_type,approval_status FROM partner_profiles WHERE id=?",a.partner_id).first());
   if(key==="settlements"&&!buyer)return list("SELECT id,partner_id,amount_minor,status,period_start,period_end FROM settlements "+(seller?"WHERE partner_id=? ":"")+"ORDER BY rowid DESC",...(seller?[a.partner_id]:[]));
+  if(key==="campaign-products"&&admin)return list("SELECT id,name,sku,price_minor,json_extract(attributes_json,'$.unit') unit FROM campaign_products ORDER BY name,id");
+  if(key==="campaign-image"&&admin){
+   const row=await query("SELECT jpeg FROM portal_campaign_designs WHERE id=? AND revision=?",url.searchParams.get("id"),url.searchParams.get("v")).first();
+   return row?ok(row.jpeg):bad();
+  }
+  if(key==="campaigns"&&admin)return list(`SELECT c.id,c.title,c.description,c.status,c.created_at,
+    COALESCE(d.display_kind,c.kind) kind,d.theme,d.variant_id variantId,d.revision,d.jpeg IS NOT NULL hasImage
+    FROM portal_campaigns c LEFT JOIN portal_campaign_designs d ON d.id=c.id ORDER BY c.rowid DESC`);
   if(key==="campaigns"&&!buyer)return list("SELECT id,title,description,kind,status,created_at FROM portal_campaigns "+(seller?"WHERE partner_id=? ":"")+"ORDER BY rowid DESC",...(seller?[a.partner_id]:[]));
   if(key==="listings"&&admin)return list("SELECT p.id,p.name,p.description,p.status,pp.display_name,v.price_minor FROM products p JOIN partner_profiles pp ON pp.id=p.partner_id JOIN product_variants v ON p.id=v.product_id WHERE p.ownership_type='partner' AND p.status='pending_review' ORDER BY p.rowid");
   if(key==="reviews"&&!buyer)return list(`SELECT r.id,p.name,r.rating,r.body,r.moderation_status FROM reviews r JOIN order_items i ON i.id=r.order_item_id JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
@@ -680,7 +694,7 @@ async function portal(req,env,a,url,h){
    query("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'invoice_profile_updated','invoice_profile','1' WHERE changes()=1",uuid(),a.id)]);
   return saved.meta.changes===1?ok({fields,version:b.version+1}):error("CONFLICT",409,h);
  }
- const b=await body(req,key==="documents"&&seller?850000:8192);
+ const b=await body(req,key==="documents"&&seller?850000:key==="campaigns"&&admin?425000:8192);
  if(!b)return bad();
  if(req.method==="POST"&&key==="documents"){
   if(seller){
@@ -701,6 +715,31 @@ async function portal(req,env,a,url,h){
   return change("UPDATE partner_documents SET review_status=?,reviewed_by=? WHERE id=? AND review_status='pending' AND EXISTS(SELECT 1 FROM portal_partner_images WHERE id=?)",b.status,a.id,b.id,b.id);
  }
  const valid=(v,n)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
+ if(key==="campaigns"&&admin&&req.method==="DELETE"&&idOK(b.id))
+  return change("DELETE FROM portal_campaigns WHERE id=? AND (SELECT revision FROM portal_campaign_designs WHERE id=?) IS ?",b.id,b.id,b.revision??null);
+ if(key==="campaigns"&&admin&&b.theme!==undefined&&["POST","PATCH"].includes(req.method)){
+  const editing=req.method==="PATCH",id=editing?b.id:uuid(),variant=b.variantId||null;
+  if(!idOK(id)||!valid(b.title,90)||!valid(b.description,350)||!["offer","banner","announcement"].includes(b.kind)
+    ||!["grove","sunrise","ocean","rose"].includes(b.theme)||(!variant&&b.kind==="offer")||variant&&!idOK(variant))return bad();
+  if(b.image!=null){
+   if(typeof b.image!=="string"||b.image.length>420000||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(b.image))return bad();
+   try{if(!atob(b.image).endsWith("\xff\xd9"))return bad()}catch{return bad()}
+  }
+  const kind=b.kind==="announcement"?"banner":b.kind;
+  const available="(? IS NULL OR EXISTS(SELECT 1 FROM campaign_products WHERE id=?))";
+  const write=editing?
+   query(`UPDATE portal_campaigns SET kind=?,title=?,description=? WHERE id=? AND
+    (SELECT revision FROM portal_campaign_designs WHERE id=?) IS ? AND ${available}`,
+    kind,b.title.trim(),b.description.trim(),id,id,b.revision??null,variant,variant):
+   query(`INSERT INTO portal_campaigns(id,owner,kind,title,description,status)
+    SELECT ?,?,?,?,?,'published' WHERE ${available}`,id,a.id,kind,b.title.trim(),b.description.trim(),variant,variant);
+  const [result]=await db.batch([write,query(`INSERT INTO portal_campaign_designs(id,display_kind,theme,variant_id,revision,jpeg)
+    SELECT ?,?,?,?,?,? WHERE changes()=1 ON CONFLICT(id) DO UPDATE SET display_kind=excluded.display_kind,
+    theme=excluded.theme,variant_id=excluded.variant_id,revision=excluded.revision,
+    jpeg=CASE WHEN ? THEN excluded.jpeg ELSE portal_campaign_designs.jpeg END`,
+    id,b.kind,b.theme,variant,uuid(),b.image??null,Number(b.image!==undefined))]);
+  return result.meta.changes?ok({id}):error("CAMPAIGN_CONFLICT",409,h);
+ }
  if(req.method==="DELETE"&&key==="addresses"&&buyer&&idOK(b.id))
   return change("DELETE FROM portal_addresses WHERE id=? AND user_id=?",b.id,a.id);
  if(admin&&["rates","discounts","commissions"].includes(key)){

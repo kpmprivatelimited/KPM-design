@@ -1,0 +1,42 @@
+[data-theme=grove]{--promo-bg:linear-gradient(115deg,#f1f5d0,#b9dfbc);--promo-ink:#103f2e}
+[data-theme=sunrise]{--promo-bg:linear-gradient(125deg,#fff3cd,#ffc36d);--promo-ink:#613419}
+[data-theme=ocean]{--promo-bg:linear-gradient(125deg,#e1f7fb,#a3cbef);--promo-ink:#113963}
+[data-theme=rose]{--promo-bg:linear-gradient(125deg,#fff0e8,#f3bab9);--promo-ink:#642135}
+.live .promo-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:24px;padding:18px;background:#f6f9f5;border:1px solid #dae5db;border-radius:16px}
+.live .promo-form label{margin:10px 0;font-weight:600}
+.live .promo-form :is(input,select,textarea){width:100%;background:white;border:1px solid #bdd2c4;border-radius:8px;padding:10px;box-sizing:border-box;font:inherit;color:#163d30}
+.live .promo-form textarea{resize:vertical;font:inherit}
+.live .promo-form [hidden]{display:none!important}
+.live .promo-themes{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.live .promo-themes button{margin:0;background:var(--promo-bg);color:var(--promo-ink);font-weight:700}
+.live .promo-themes button[aria-pressed=true]{outline:2px solid var(--promo-ink);outline-offset:2px}
+.promo-editor{scroll-margin-top:90px}
+#campaigns:not([hidden]){display:block}
+#campaigns>div{padding:0;background:none}
+#offers{padding:24px 0 48px}
+#offers h2{margin:24px 0 16px}
+.promo-grid,.promo-products{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr))}
+.promo-products{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+.promo-card{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:clamp(16px,2vw,32px);background:var(--promo-bg);color:var(--promo-ink);border-radius:16px;min-width:0;overflow-wrap:anywhere}
+.promo-card small{font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:1.6px}
+.promo-card strong{display:block;font-size:clamp(19px,2vw,32px);line-height:1.1;letter-spacing:-.035em;margin-top:8px}
+.promo-card img{width:36%;max-height:240px;object-fit:contain;border-radius:12px}
+.promo-card p,.live .promo-card p{color:inherit;line-height:1.45;font-size:14px;margin:10px 0}
+.promo-card .promo-cta{background:var(--promo-ink);color:white;padding:11px 15px;display:inline-flex;gap:8px;align-items:center;border-radius:9px;font-weight:700;font-size:13px}
+#storefront .hero[data-theme] .campaign{background:var(--promo-bg)}
+.hero[data-theme] .heroText,.hero[data-theme] .heroText p{color:var(--promo-ink)}
+.hero[data-theme] .heroText .primary{background:var(--promo-ink);margin-top:12px}
+.hero[data-theme] .heroText :is(h1,p){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.hero[data-theme] .heroText h1{font-size:clamp(28px,3.6vw,62px);line-height:1.06}
+.hero[data-theme] .heroText p{font-size:clamp(14px,1.3vw,21px);line-height:1.35}
+.hero[data-theme] .arrange{width:39%;right:7%}
+.hero[data-theme] .arrange img:only-child{border-radius:16px}
+@media(max-width:800px){
+ .live .promo-form{grid-template-columns:minmax(0,1fr);padding:12px}
+ .hero[data-theme]{min-height:225px}
+ .hero[data-theme] .heroText h1{font-size:clamp(19px,5vw,32px);margin:5px 0}
+ .hero[data-theme] .heroText p{display:-webkit-box;font-size:12px}
+ .hero[data-theme] .heroText .kicker{font-size:9px;letter-spacing:1px}
+ .hero[data-theme] .heroText .primary{height:36px;margin-top:9px}
+ .hero[data-theme] .pages button{padding:3px}
+}

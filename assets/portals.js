@@ -132,6 +132,104 @@
   }));
   panel.append(controls);return panel;
  }
+ async function campaignEditor(area,identity,save,act){
+  const editable=!identity.access||identity.access.offers==='full';
+  const [rows,products]=await Promise.all([all('portal/campaigns'),all('portal/campaign-products')]);
+  const editor=el('div',null,'promo-editor');
+  area.append(editor,el('h3','Offers, banners and announcements'));
+  const labels={offer:'Offer',banner:'Banner',announcement:'Announcement'};
+  const names=new Map(products.map(x=>[x.id,[x.name,x.unit,x.sku,money(x.price_minor)].filter(Boolean).join(' · ')]));
+  function edit(row={}){
+   const form=el('form',null,'promo-form'),fields=el('div'),side=el('div');
+   editor.replaceChildren(form);form.append(fields,side);
+   fields.append(el('h3',row.id?'Edit promotion':'New promotion'));
+   function field(text,control){
+    const label=el('label',text);label.append(control);fields.append(label);return control;
+   }
+   const kind=field('Type',el('select')),title=field('Title',el('input')),description=field('Announcement',el('textarea'));
+   for(const [id,text] of Object.entries(labels))kind.add(new Option(text,id));
+   kind.value=row.kind||'offer';
+   Object.assign(title,{required:true,maxLength:90,value:row.title||'',placeholder:'Enter a headline'});
+   Object.assign(description,{required:true,maxLength:350,rows:3,value:row.description||'',placeholder:'Describe the offer or share an update'});
+   const target=field('Shop now destination',el('select'));
+   target.add(new Option('All products',''));
+   for(const [id,text] of names)target.add(new Option(text,id));
+   if(row.variantId&&!names.has(row.variantId))target.add(new Option('Unavailable product · choose another',row.variantId));
+   target.value=row.variantId||'';
+   const file=field('Attach image (optional)',el('input'));
+   file.type='file';file.accept='image/jpeg,image/png,image/webp';
+   const note=el('small','JPG, PNG or WebP up to 3 MB. A square image works best.');
+   const message=line('');message.setAttribute('role','alert');
+   const heading=el('h3','Design template'),themes=el('div',null,'promo-themes');
+   const preview=el('div',null,'promo-card'),copy=el('div'),tag=el('small'),headline=el('strong'),body=line(''),image=el('img');
+   image.alt='Attachment preview';image.hidden=true;
+   copy.append(tag,headline,body,el('span','Shop now →','promo-cta'));preview.append(copy,image);
+   const publish=el('button',row.id?'Save changes':'Publish','btn');publish.type='submit';
+   let theme=row.theme||'grove',attachment,token=0,processing=false;
+   const clear=button('Remove image',()=>{
+    token++;processing=false;attachment=row.hasImage?null:undefined;file.value='';image.hidden=clear.hidden=true;image.removeAttribute('src');message.textContent='';
+   });
+   clear.hidden=!row.hasImage;
+   fields.append(note,clear);
+   function update(){
+    target.required=kind.value==='offer';
+    target.options[0].textContent=target.required?'Select a product':'All products';
+    tag.textContent=labels[kind.value];headline.textContent=title.value||'Your headline';
+    body.textContent=description.value||'Your announcement will appear here.';
+    preview.dataset.theme=theme;
+    for(const b of themes.children)b.setAttribute('aria-pressed',String(b.dataset.theme===theme));
+   }
+   for(const [id,text] of Object.entries({grove:'Grove',sunrise:'Sunrise',ocean:'Ocean',rose:'Rose'})){
+    const b=el('button',text);b.type='button';b.dataset.theme=id;b.onclick=()=>{theme=id;update()};themes.append(b);
+   }
+   side.append(heading,themes,preview,line('Preview · Set actual prices under KPM product discounts.'),publish);
+   if(row.id)side.append(button('Cancel',()=>edit()));
+   side.append(message);
+   function show(data){image.src='data:image/jpeg;base64,'+data;image.hidden=clear.hidden=false}
+   if(row.hasImage)api('portal/campaign-image?id='+encodeURIComponent(row.id)+'&v='+encodeURIComponent(row.revision))
+    .then(data=>{if(!token&&data)show(data)}).catch(()=>{if(!token)message.textContent='Preview unavailable. Your saved image will be kept.'});
+   file.onchange=async()=>{
+    const f=file.files[0];if(!f)return;
+    const n=++token;processing=true;message.textContent='Preparing image…';
+    try{
+     if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>3145728)throw Error();
+     const bitmap=await createImageBitmap(f);
+     try{
+      if(n!==token)return;
+      for(const size of [1200,900,640,480]){
+       const scale=Math.min(1,size/Math.max(bitmap.width,bitmap.height)),canvas=el('canvas');
+       canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+       const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+       ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+       const data=canvas.toDataURL('image/jpeg',.84).split(',')[1];
+       if(data.length<=420000){attachment=data;show(data);message.textContent='';return}
+      }
+      throw Error();
+     }finally{bitmap.close()}
+    }catch{if(n===token){file.value='';message.textContent='Image not attached. Choose a valid image up to 3 MB.'}}
+    finally{if(n===token)processing=false}
+   };
+   form.oninput=update;update();
+   form.onsubmit=async e=>{
+    e.preventDefault();if(processing||publish.disabled)return;
+    if(target.value&&!names.has(target.value)){message.textContent='Choose an available product.';return}
+    publish.disabled=true;message.textContent='Saving…';
+    try{await save('campaigns',{id:row.id,revision:row.revision,kind:kind.value,title:title.value.trim(),description:description.value.trim(),
+      theme,variantId:target.value||null,image:attachment},row.id?'PATCH':'POST')}
+    catch(err){message.textContent=err.message}finally{publish.disabled=false}
+   };
+  }
+  if(editable)edit();
+  if(!rows.length)area.append(line('No promotions yet.'));
+  for(const x of rows){
+   const n=record(area,x.title,x.description,[labels[x.kind],x.status,x.theme,x.hasImage?'Image attached':'',x.variantId?names.get(x.variantId)||'Product unavailable':'All products'].filter(Boolean).join(' · '));
+   if(!editable)continue;
+   n.append(button('Edit',()=>{edit(x);editor.scrollIntoView({block:'start'})}));
+   if(x.status!=='published')act(n,'campaigns',x.id,'published');
+   if(x.status!=='archived')act(n,'campaigns',x.id,'archived');
+   n.append(button('Delete',()=>confirm('Permanently delete “'+x.title+'” and its attachment?')&&save('campaigns',{id:x.id,revision:x.revision},'DELETE')));
+  }
+ }
  function checkoutEditor(area,cfg,save){
   const box=el('div',null,'checkout-settings');
   const enabled=(text,value)=>{
@@ -392,13 +490,14 @@
     for(const x of earnings)record(area,x.order_id,x.partner_id,'Gross '+money(x.gross),x.commission==null?'No rate at checkout':'Commission '+money(x.commission)+' · Net '+money(x.gross-x.commission));
    }
    if(key==='campaigns'&&admin){
-    area.append(el('h3','KPM product discounts'),line('Discounts change storefront prices. Announcements below only display a message.'));
+    await campaignEditor(area,identity,save,act);
+    area.append(el('h3','KPM product discounts'),line('Applying a discount changes the selling price. Publishing a promotion does not.'));
     for(const x of await all('portal/discounts')){
      const row=record(area,x.name+' · '+x.id,'List '+money(x.price_minor)+' · Selling price '+money(x.net));
      row.append(form('Apply discount',[['discount','Whole percent (1–99)','number',x.percent??'']],v=>confirm('Apply '+v.discount+'% off '+x.name+'?')&&save('discounts',{id:x.id,percent:Number(v.discount)})));
      if(x.percent)row.append(button('Remove discount',()=>confirm('Restore list price?')&&save('discounts',{id:x.id},'DELETE')));
     }
-    area.append(el('h3','Announcements'));
+
    }
    if(key==='onboarding'){
     const p=await api('portal/business');
@@ -417,12 +516,12 @@
     }
     if(!rows.length)area.append(line('No products yet.'));
    }
-   if(['campaigns','offers','banners'].includes(key)){
-    for(const kind of admin?['offer','banner']:[key.slice(0,-1)])area.append(form(admin?'Publish '+kind:'Submit '+kind,[['title','Title','text','',90],['description','Announcement','text','',350]],v=>save('campaigns',{kind,...v})));
+   if(!admin&&['offers','banners'].includes(key)){
+    for(const kind of [key.slice(0,-1)])area.append(form('Submit '+kind,[['title','Title','text','',90],['description','Announcement','text','',350]],v=>save('campaigns',{kind,...v})));
     for(const x of await all('portal/campaigns')){
      if(!admin&&key!==x.kind+'s')continue;
      const n=record(area,x.title,x.description,x.status);
-     if(admin){if(x.status!=='published')act(n,'campaigns',x.id,'published');if(x.status!=='archived')act(n,'campaigns',x.id,'archived')}
+
     }
    }
    const dataset=({payments:'settlements',loyalty:'rewards'})[key]||key;

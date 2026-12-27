@@ -101,7 +101,7 @@ async function orders(db,a,url,headers,rights){
  const bindings=customer?[customer]:a.role==="customer"?[a.id]:a.role==="partner"?[a.partner_id]:[];
  // Partner sees only its own lines and subtotal; no customer identity, other seller data or address.
  const mine=a.role==="partner"?"AND i.partner_id=?":"";
- const rows=await db.prepare(`WITH selected AS (SELECT o.id,o.status,o.created_at,o.currency,o.customer_id FROM orders o WHERE o.delivery_mode NOT GLOB 'awaiting_*' ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?)
+ const rows=await db.prepare(`WITH selected AS (SELECT o.id,o.status,o.created_at,o.currency,o.customer_id,o.total_minor FROM orders o WHERE o.delivery_mode NOT GLOB 'awaiting_*' ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?)
  SELECT s.id,s.status,s.created_at AS createdAt,s.currency,i.id itemId,
  (SELECT json_group_array(json_object('from',from_status,'status',to_status,'at',created_at))
    FROM (SELECT from_status,to_status,created_at FROM commerce_order_reviews WHERE order_id=s.id ORDER BY rowid)) statusHistory,
@@ -110,6 +110,7 @@ async function orders(db,a,url,headers,rights){
  ${a.role==="partner"?"":`(SELECT reason FROM portal_returns WHERE order_id=s.id) returnReason,
  (SELECT decision_note FROM portal_returns WHERE order_id=s.id) returnNote,
  (SELECT fee FROM portal_order_fees WHERE order_id=s.id) fee,
+ s.total_minor orderTotal,(SELECT discount_minor FROM loyalty_redemptions WHERE order_id=s.id) rewardDiscount,
  (SELECT details FROM portal_delivery WHERE order_id=s.id) delivery,
  CASE WHEN EXISTS(SELECT 1 FROM payments WHERE order_id=s.id AND provider='cashfree_netbanking') OR opts.bank='{"gateway":"netbanking"}' THEN 'netbanking' ELSE COALESCE(opts.method,'upi') END paymentMethod,opts.packing,opts.courier,
  (CASE WHEN (SELECT delivery_mode FROM orders WHERE id=s.id)='payment_failed' THEN 'failed' WHEN opts.method='cod' THEN (SELECT status FROM payments WHERE order_id=s.id AND provider='cod')
@@ -126,10 +127,11 @@ async function orders(db,a,url,headers,rights){
    const statusHistory=JSON.parse(x.statusHistory);
    const timeline=statusHistory.map(e=>e.status+' · '+e.at).join(' / ')||null;
    result.set(x.id,{id:x.id,status:x.status,createdAt:x.createdAt,currency:x.currency,totalMinor:x.fee??0,fee:x.fee,
-    items:[],statusHistory,timeline,paymentMethod:x.paymentMethod,packing:x.packing,courier:x.courier,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,
+    items:[],rewardDiscount:x.rewardDiscount,orderTotal:x.orderTotal,statusHistory,timeline,paymentMethod:x.paymentMethod,packing:x.packing,courier:x.courier,tracking:x.tracking,delivery:x.delivery?JSON.parse(x.delivery):undefined,
     customerId:x.customerId,returnReason:x.returnReason,returnNote:x.returnNote,payment:x.payment,reference:x.reference});
   }
   const o=result.get(x.id);o.totalMinor+=x.quantity*x.unitPriceMinor;o.items.push({itemId:x.itemId,reviewed:x.reviewed,variantId:x.variantId,name:x.name,quantity:x.quantity,unitPriceMinor:x.unitPriceMinor});}
+ if(a.role!=='partner')for(const order of result.values()){order.totalMinor=order.orderTotal;delete order.orderTotal;}
  if(rights)for(const order of result.values()){
   if(rights.payments==='none')delete order.reference;
   if(rights.delivery==='none'){delete order.delivery;delete order.returnReason;delete order.returnNote}
@@ -233,11 +235,13 @@ async function requestOrder(req,env,a,headers){
  if(fee!==null&&(!delivery||!integer(fee,0,10000000)))return error("INVALID_ORDER",400,headers);
  // Older clients can still submit manual review requests. Only v2 reserves a timed checkout.
  const modern=b.checkoutVersion===2;
+ if(b.redeemRewards!==undefined&&typeof b.redeemRewards!=='boolean'||b.redeemRewards&&!modern)return error('INVALID_REWARDS',400,headers);
+ const redeem=b.redeemRewards===true;
  const method=modern?b.paymentMethod:(b.paymentMethod??'upi');
  const online=modern&&['upi','netbanking'].includes(method);
  if(modern?(!delivery||(!online&&method!=='cod')):(!['upi','bank','cod'].includes(method)||(!delivery&&method!=='upi')))return error("INVALID_PAYMENT_METHOD",400,headers);
  if(online&&(!(method==="upi"?manualReady(env):gateway(env))||fee===null||items.some(i=>!i.expectedPrice)))return error('METHOD_UNAVAILABLE',409,headers);
- const fp=await hash(JSON.stringify(delivery?{items,delivery,...(modern?{method,checkoutVersion:2}:method==='upi'?{}:{method}),...(fee===null?{}:{fee})}:items));
+ const fp=await hash(JSON.stringify(delivery?{items,delivery,...(modern?{method,checkoutVersion:2}:method==='upi'?{}:{method}),...(fee===null?{}:{fee}),...(redeem?{redeemRewards:true}:{})}:items));
  const open=async order=>{
   if(!online)return json(order,200,headers);
   try{return json(await checkPayment(env,order.id,a.id,true),200,headers)}
@@ -275,8 +279,9 @@ async function requestOrder(req,env,a,headers){
    LEFT JOIN portal_commission_rules r ON r.id=i.partner_id WHERE i.order_id=?`).bind(id),
   db.prepare("UPDATE order_items SET unit_price_minor=(SELECT net FROM portal_line_prices WHERE item_id=order_items.id) WHERE order_id=?").bind(id),
   db.prepare("UPDATE orders SET total_minor=?+(SELECT SUM(quantity*unit_price_minor) FROM order_items WHERE order_id=?) WHERE id=?").bind(fee??0,id,id));
+ if(redeem)batch.push(db.prepare('INSERT INTO loyalty_redemptions(order_id,customer_id,points,discount_minor) VALUES(?,?,20,2000)').bind(id,a.id));
  await db.batch(batch);
- }catch(e){const retry=await previous();if(retry)return replay(retry);if(String(e).includes("COMMERCE_ORDER_LIMIT"))return json({error:"ORDER_LIMIT",openOrderLimit:await openOrderLimit(db)},429,headers);if(/COMMERCE_STOCK_OR_PRODUCT_UNAVAILABLE|NOT NULL constraint failed|FOREIGN KEY constraint failed/.test(String(e)))return error("STOCK_UNAVAILABLE",409,headers);throw e;}
+ }catch(e){const retry=await previous();if(retry)return replay(retry);if(String(e).includes('LOYALTY_COUPON_UNAVAILABLE'))return error('REWARDS_UNAVAILABLE',409,headers);if(String(e).includes("COMMERCE_ORDER_LIMIT"))return json({error:"ORDER_LIMIT",openOrderLimit:await openOrderLimit(db)},429,headers);if(/COMMERCE_STOCK_OR_PRODUCT_UNAVAILABLE|NOT NULL constraint failed|FOREIGN KEY constraint failed/.test(String(e)))return error("STOCK_UNAVAILABLE",409,headers);throw e;}
  const created=await previous();
  if(online)return open(created);
  return json({id:created.id,status:created.status,totalMinor:created.totalMinor},201,headers);
@@ -666,7 +671,13 @@ async function portal(req,env,a,url,h){
    if(key==='bank')return ok({...JSON.parse(order.bank),total:order.total_minor});
    return payReady?ok({upi:env.MERCHANT_UPI_ID,merchant:env.MERCHANT_UPI_NAME,total:order.total_minor,youpi:!!youpiConfig(env)}):denied();
   }
-  if(key==="rewards"&&!seller)return list("SELECT customer_id,points_balance FROM loyalty_accounts "+(buyer?"WHERE customer_id=? ":"")+"ORDER BY customer_id",...(buyer?[a.id]:[]));
+  if(key==="rewards"&&!seller){
+   return list(`SELECT u.id customer_id,COALESCE(l.points_balance,0) points_balance,MAX(0,COALESCE(l.points_balance,0)) available_points,
+    COALESCE(e.earned_points,0) earned_points,
+    (SELECT COUNT(*) FROM orders o JOIN commerce_order_requests r ON r.order_id=o.id WHERE o.customer_id=u.id AND o.status IN ('delivered','return_requested')) delivered_orders
+    FROM users u LEFT JOIN loyalty_accounts l ON l.customer_id=u.id LEFT JOIN loyalty_order_earnings e ON e.customer_id=u.id
+    WHERE ${buyer?"u.id=?":"EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE ur.user_id=u.id AND r.code='customer')"} ORDER BY u.id`,...(buyer?[a.id]:[]));
+  }
   if(key==="audit"&&admin&&await query("SELECT 1 FROM account_super_admin WHERE user_id=?",a.id).first())
    return list("SELECT action,entity_type,entity_id,actor_user_id,created_at FROM audit_logs ORDER BY created_at DESC,id");
   if(key==="logins"&&admin){
@@ -904,7 +915,7 @@ async function portal(req,env,a,url,h){
     SELECT ?,u.id,?,?,? FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON ur.role_id=r.id
     WHERE u.id=? AND u.status='active' AND r.code='customer'
     AND NOT EXISTS(SELECT 1 FROM loyalty_transactions WHERE reference_id=?)
-    AND coalesce((SELECT points_balance FROM loyalty_accounts WHERE customer_id=u.id),0)+?>=0`,event,b.points,b.reason,b.key,b.id,b.key,b.points),
+    AND (? > 0 OR coalesce((SELECT points_balance FROM loyalty_accounts WHERE customer_id=u.id),0)+?>=0)`,event,b.points,b.reason,b.key,b.id,b.key,b.points,b.points),
    query(`INSERT INTO loyalty_accounts(customer_id,points_balance) SELECT customer_id,points_delta FROM loyalty_transactions WHERE id=?
     ON CONFLICT(customer_id) DO UPDATE SET points_balance=points_balance+excluded.points_balance`,event),
    query("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'points_adjusted','customer',customer_id FROM loyalty_transactions WHERE id=?",uuid(),a.id,event)

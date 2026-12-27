@@ -195,6 +195,7 @@ await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
   postedPromotion=r.postDataJSON();
   return route.fulfill({headers,json:{data:{id:'new-offer'}}});
  }
+ if(r.url().includes('/portal/rewards'))return route.fulfill({headers,json:{data:[{customer_id:'customer',points_balance:20,available_points:20,earned_points:20,delivered_orders:8}]}});
  if(r.url().includes('/portal/quote?'))return route.fulfill({headers,json:{data:{fee:1290,packing:290,courier:1000,manualUPI:true,methods:{upi:true,cod:true,netbanking:false}}}});
  if(r.url().endsWith('/portal/upi-proof')){
   const proof=r.postDataJSON();
@@ -210,7 +211,7 @@ await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
  if(r.method()==='POST'&&r.url().endsWith('/orders')){
   if(sessions.get(r.headers().authorization?.slice(7))?.role!=='customer')return route.fulfill({status:403,headers,json:{}});
   submitted=r.postDataJSON();
-  if(submitted.paymentMethod==='upi')return route.fulfill({headers,json:{id:'ordered',state:'upi',total:4290,merchant:'KPM Test',upi:'test@bank',seconds:120}});
+  if(submitted.paymentMethod==='upi')return route.fulfill({headers,json:{id:'ordered',state:'upi',total:submitted.redeemRewards?2290:4290,merchant:'KPM Test',upi:'test@bank',seconds:120}});
   return route.fulfill({status:201,headers,json:{id:'ordered'}});
  }
  return route.fulfill({headers,json:{data:[]}});
@@ -322,7 +323,9 @@ try {
   }
   deliveredForReview=true;
   orderFixtures[0].items=[{itemId:'item-1',name:'Fresh Coconut',quantity:1,unitPriceMinor:4000}];
-  await page.locator('button[data-tab="orders"]').click();
+  // The automatic review prompt can appear while the tab is already active.
+  // Trigger the refresh only if it has not arrived yet, without racing a modal overlay.
+  await page.evaluate(()=>{if(!document.querySelector('dialog.kpm-review[open]'))document.querySelector('button[data-tab="orders"]').click()});
   const popup=page.locator('dialog.kpm-review');
   await popup.waitFor({timeout:5000});
   await popup.getByText('Maybe later').click();
@@ -613,18 +616,21 @@ try {
   await page.locator('#delivery-village-manual').fill('Test PO');
   for(const [field,value] of Object.entries({name:'Test',mobile:'9000000000',address:'Street'}))await page.locator('[name="'+field+'"]').fill(value);
   await page.locator('#fee-info').getByText(/Packing .*2.90/).waitFor({timeout:5000});
+  await page.locator('#rewards-balance').getByText('20 points available').waitFor({timeout:5000});
+  await page.locator('#redeem-rewards').check();
+  if(!(await page.locator('#fee-info').innerText()).includes('22.90'))throw Error('Reward discount missing from checkout total');
   await page.locator('#method [value="upi"]').check();
   if(!await page.getByText('UPI',{exact:true}).first().isVisible())throw Error('Missing UPI choice');
   if(!await page.locator('#method [value="netbanking"]').isDisabled())throw Error('Unconfigured NetBanking offered');
   await page.locator('#place-order').click();
   await page.locator('#upi-form canvas').waitFor({timeout:5000});
   const uri=new URL(await page.locator('#open-app').getAttribute('href'));
-  if(uri.searchParams.get('am')!=='42.90'||uri.searchParams.get('pa')!=='test@bank')throw Error('Incorrect UPI recipient or amount');
+  if(uri.searchParams.get('am')!=='22.90'||uri.searchParams.get('pa')!=='test@bank')throw Error('Incorrect UPI recipient or amount');
   if(!await page.locator('#upi-form time').isVisible())throw Error('UPI timer missing');
   await page.locator('#upi-form [name=reference]').fill('123456789000');
   await page.locator('#upi-form button').click();
   await page.waitForURL('**/customer/#orders',{timeout:6000});
-  if(submitted?.paymentMethod!=='upi'||submitted.checkoutVersion!==2||submitted.fee!==1290||submitted?.delivery?.village!=='Test PO'||submitted.items[0].expectedPrice!==3000||!submitted.requestKey)throw Error('Checkout submission missing');
+  if(submitted?.paymentMethod!=='upi'||submitted.checkoutVersion!==2||submitted.redeemRewards!==true||submitted.fee!==1290||submitted?.delivery?.village!=='Test PO'||submitted.items[0].expectedPrice!==3000||!submitted.requestKey)throw Error('Checkout submission missing');
   if(await page.evaluate(()=>sessionStorage.getItem('kpm-bag')))throw Error('Submitted bag not cleared');
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["/", "/customer/", "/customer/login/", "/customer/checkout/", "/partner/", "/admin/"]) {

@@ -3,9 +3,11 @@
 (()=>{
  'use strict';
  const W=595,H=842,margin=42,right=W-margin;
- const green='#146237',ink='#19362a',muted='#52655b';
+ const green='#165638',ink='#222222',muted='#666666';
  const money=value=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',currencyDisplay:'code'}).format((value||0)/100);
- const font='system-ui, sans-serif';
+ const font='Arial, sans-serif';
+ const logoURL=new URL('kpm-invoice-logo.webp',document.currentScript.src).href;
+ const photoBase='https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/photos/';
  const ascii=s=>new TextEncoder().encode(s);
  function pdf(images){
   const chunks=[],offsets=[0];let length=0;
@@ -29,75 +31,135 @@
   push('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
   return new Blob(chunks,{type:'application/pdf'});
  }
- function create(order,labels){
-  if(order.payment!=='verified')throw Error('Payment has not been verified.');
+ function loadImage(url,crossOrigin=false){
+  return new Promise(resolve=>{
+   const img=new Image();let done=false;
+   const finish=value=>{if(done)return;done=true;clearTimeout(timer);img.onload=null;img.onerror=null;resolve(value)};
+   const timer=setTimeout(()=>finish(null),2500);
+   img.onload=()=>finish(img.naturalWidth?img:null);img.onerror=()=>finish(null);
+   img.referrerPolicy='no-referrer';if(crossOrigin)img.crossOrigin='anonymous';
+   img.src=url;
+  });
+ }
+ async function create(order,labels,kind='receipt'){
+  if(kind==='receipt'&&order.payment!=='verified')throw Error('Payment has not been verified.');
+  if(kind==='invoice'&&(!order.invoiceNumber||!order.invoiceDate||!['delivered','return_requested','returned','refunded'].includes(order.status)))throw Error('Invoice has not been issued.');
+  if(!['receipt','invoice'].includes(kind))throw Error('Unknown document type.');
+  const invoice=kind==='invoice',items=order.items||[],ids=[...new Set(items.map(i=>i.productId).filter(id=>typeof id==='string'&&id&&id.length<=256))];
+  const [logo,...photos]=await Promise.all([loadImage(logoURL),...ids.map(id=>loadImage(photoBase+encodeURIComponent(id)+'/0',true))]);
+  const images=new Map(ids.map((id,index)=>[id,photos[index]]));
   const pages=[];let canvas,ctx,y;
-  function text(value,x,baseline,{size=11,bold=false,color=ink,align='left'}={}){
-   ctx.font=(bold?'600 ':'400 ')+size+'px '+font;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(value??''),x,baseline);
+  const edges=[margin,margin+30,margin+93,margin+282,margin+323,margin+414,right];
+  function text(value,x,baseline,{size=10,bold=false,color=ink,align='left',maxWidth}={}){
+   ctx.font=(bold?'600 ':'400 ')+size+'px '+font;ctx.fillStyle=color;ctx.textAlign=align;
+   if(maxWidth)ctx.fillText(String(value??''),x,baseline,maxWidth);else ctx.fillText(String(value??''),x,baseline);
   }
-  function rule(at){ctx.strokeStyle='#d6e1da';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(margin,at);ctx.lineTo(right,at);ctx.stroke()}
-  function wrap(value,width,size=11,bold=false){
-   ctx.font=(bold?'600 ':'400 ')+size+'px '+font;
-   const lines=[];let line='';
-   // Break exceptionally long identifiers too, without splitting surrogate pairs.
+  function wrap(value,width,size=10,bold=false){
+   ctx.font=(bold?'600 ':'400 ')+size+'px '+font;const lines=[];let line='';
    for(const word of String(value??'').split(/\s+/)){
     if(line&&ctx.measureText(line+' '+word).width<=width){line+=' '+word;continue}
     if(line){lines.push(line);line=''}
-    for(const char of word){
-     if(line&&ctx.measureText(line+char).width>width){lines.push(line);line=''}
-     line+=char;
-    }
+    for(const char of word){if(line&&ctx.measureText(line+char).width>width){lines.push(line);line=''}line+=char}
    }
-   if(line)lines.push(line);
-   return lines.length?lines:[''];
+   if(line)lines.push(line);return lines.length?lines:[''];
   }
-  function finish(){
-   rule(H-48);text('KPM Private Limited',margin,H-31,{size:9,color:muted});text('Page '+(pages.length+1),right,H-31,{size:9,color:muted,align:'right'});
+  function fitImage(img,x,y,w,h){
+   if(!img)return false;
+   const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+   if(!iw||!ih)return false;
+   const scale=Math.min(w/iw,h/ih);ctx.drawImage(img,x+(w-iw*scale)/2,y+(h-ih*scale)/2,iw*scale,ih*scale);return true;
+  }
+  function rule(at){ctx.strokeStyle=green;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(margin,at);ctx.lineTo(right,at);ctx.stroke()}
+  function band(){ctx.fillStyle=green;ctx.fillRect(0,0,W,8)}
+  function finish(final=false){
+   ctx.fillStyle=green;ctx.fillRect(margin,H-63,right-margin,24);
+   text('Thank you for shopping with KPM Private Limited!',W/2,H-48,{size:10,bold:true,color:'#fff',align:'center'});
+   text(invoice?'This is a system-generated invoice · Not a GST tax invoice':'This is a system-generated payment receipt · Not a GST tax invoice',margin,H-23,{size:9,color:muted});
+   text('Page '+(pages.length+1),right,H-23,{size:9,color:muted,align:'right'});
    const raw=atob(canvas.toDataURL('image/jpeg',.95).split(',')[1]);
    pages.push({width:canvas.width,height:canvas.height,data:Uint8Array.from(raw,c=>c.charCodeAt(0))});
   }
   function start(){
-   canvas=document.createElement('canvas');canvas.width=W*2;canvas.height=H*2;
-   ctx=canvas.getContext('2d');if(!ctx)throw Error('PDF generation is unavailable in this browser.');
-   ctx.scale(2,2);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);
-   text('KPM PRIVATE LIMITED',margin,56,{size:20,bold:true,color:green});
-   text('PAYMENT RECEIPT',margin,80,{size:12,bold:true,color:green});
-   rule(94);y=115;
-  }
-  function ensure(height){if(y+height>H-65){finish();start()}}
-  function paragraph(value,opts={}){
-   for(const row of wrap(value,right-margin,opts.size||11,opts.bold)){
-    ensure(18);text(row,margin,y,opts);y+=18;
+   canvas=document.createElement('canvas');canvas.width=W*2;canvas.height=H*2;ctx=canvas.getContext('2d');
+   if(!ctx)throw Error('PDF generation is unavailable in this browser.');
+   ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);band();
+   const first=!pages.length;
+   fitImage(logo,margin,22,83,58);
+   const sellerY=logo?92:45;
+   text('KPM Private Limited',margin,sellerY,{size:19,bold:true,color:green,maxWidth:270});
+   text('kpmprivatelimited@gmail.com',margin,sellerY+15,{size:10});
+   text('WhatsApp: +91 90259 45243',margin,sellerY+28,{size:10});
+   text('GSTIN: NA',margin,sellerY+41,{size:10});
+   text(invoice?'INVOICE':'PAYMENT RECEIPT',right,46,{size:22,bold:true,color:green,align:'right',maxWidth:230});
+   let metaY=65;
+   for(const value of [order.invoiceNumber?'Invoice No: '+order.invoiceNumber:'',order.invoiceDate?'Date: '+order.invoiceDate:'','Order No: '+order.id,'Ordered: '+labels.date+' IST'].filter(Boolean)){
+    for(const line of wrap(value,215,10)){text(line,right,metaY,{align:'right',bold:value.startsWith('Invoice No')});metaY+=13}
+   }
+   const at=Math.max(sellerY+53,metaY+3);rule(at);y=at+14;
+   if(first){
+    const d=order.delivery||{};
+    text('Bill To',margin,y,{size:11,bold:true});y+=15;
+    const address=[d.address,d.village,d.city,d.district,d.state,d.pin].filter(Boolean).join(', ');
+    for(const value of [d.name,address,d.mobile?'Phone: '+d.mobile:''].filter(Boolean))paragraph(value);
+    y+=8;
    }
   }
+  function ensure(height){if(y+height>H-73){finish();start()}}
+  function paragraph(value,opts={}){
+   for(const row of wrap(value,right-margin,opts.size||10,opts.bold)){
+    ensure(15);text(row,margin,y+10,opts);y+=15;
+   }
+  }
+  function grid(height,fill=null){
+   if(fill){ctx.fillStyle=fill;ctx.fillRect(margin,y,right-margin,height)}
+   ctx.strokeStyle='#bababa';ctx.lineWidth=.65;ctx.strokeRect(margin,y,right-margin,height);
+   for(const x of edges.slice(1,-1)){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+height);ctx.stroke()}
+  }
   function heading(){
-   ensure(29);ctx.fillStyle='#edf5ee';ctx.fillRect(margin,y-13,right-margin,23);
-   text('Item',margin+7,y,{bold:true});text('Qty',342,y,{bold:true,align:'right'});text('Price',442,y,{bold:true,align:'right'});text('Amount',right-7,y,{bold:true,align:'right'});y+=27;
+   ensure(25);grid(25);
+   for(const [i,label] of ['S/N','Image','Item / Description','Qty','Rate','Amount'].entries())text(label,(edges[i]+edges[i+1])/2,y+16,{size:10,bold:true,color:muted,align:'center',maxWidth:edges[i+1]-edges[i]-4});
+   y+=25;
   }
-  start();
-  paragraph('Order '+order.id,{bold:true});paragraph('Ordered '+labels.date+' IST',{color:muted});
-  if(order.delivery?.name)paragraph('Customer: '+order.delivery.name);
-  y+=12;heading();
-  for(const item of order.items||[]){
-   const rows=wrap(item.name||item.variantId||'',244);
-   if(y+rows.length*16+8>H-65){finish();start();heading()}
-   rows.forEach((row,i)=>{
-    if(y+18>H-65){finish();start();heading()}
-    text(row,margin+7,y);
-    if(i===0){text(item.quantity,342,y,{align:'right'});text(money(item.unitPriceMinor),442,y,{align:'right'});text(money(item.unitPriceMinor*item.quantity),right-7,y,{align:'right'})}
-    y+=16;
-   });
-   rule(y-5);y+=8;
+  start();heading();
+  for(const [index,item] of items.entries()){
+   const lines=[...wrap(item.name||item.variantId||'Item',edges[3]-edges[2]-12,10,true).map(t=>({t,bold:true})),
+    ...[item.category?'Category: '+item.category:'',item.sku?'SKU: '+item.sku:''].filter(Boolean).flatMap(v=>wrap(v,edges[3]-edges[2]-12,9).map(t=>({t,bold:false})))];
+   let offset=0;
+   while(offset<lines.length){
+    if(y+60>H-73){finish();start();heading()}
+    const capacity=Math.max(1,Math.floor((H-73-y-16)/13)),part=lines.slice(offset,offset+capacity),height=Math.max(60,part.length*13+16);
+    grid(height);
+    text(String(index+1),margin+15,y+24,{align:'center'});
+    const photo=images.get(item.productId);
+    if(offset===0&&!fitImage(photo,edges[1]+5,y+5,53,50))text('No image',edges[1]+31.5,y+30,{size:8,color:muted,align:'center'});
+    if(offset>0)text('Continued',edges[1]+31.5,y+30,{size:8,color:muted,align:'center'});
+    part.forEach((r,i)=>text(r.t,edges[2]+6,y+15+i*13,{size:r.bold?10:9,bold:r.bold,color:r.bold?ink:muted}));
+    if(offset===0){
+     text(item.quantity,edges[4]-7,y+24,{align:'right',maxWidth:edges[4]-edges[3]-12});
+     text(money(item.unitPriceMinor),edges[5]-7,y+24,{align:'right',maxWidth:edges[5]-edges[4]-12});
+     text(money(item.unitPriceMinor*item.quantity),right-7,y+24,{align:'right',maxWidth:right-edges[5]-12});
+    }
+    y+=height;offset+=part.length;
+   }
   }
-  y+=8;paragraph(String(labels.fees).replaceAll('₹','INR '));
-  if(order.rewardDiscount)paragraph('KPM Rewards discount −'+money(order.rewardDiscount));
-  ensure(48);ctx.fillStyle='#edf5ee';ctx.fillRect(margin,y-13,right-margin,31);
-  text('Verified payment',margin+8,y+7,{size:13,bold:true,color:green});
-  text(money(order.totalMinor),right-8,y+7,{size:15,bold:true,color:green,align:'right'});y+=39;
-  paragraph(labels.method+(order.reference?' reference · '+order.reference:''));
-  paragraph('Order status at download · '+order.status);
-  y+=10;paragraph('For a tax invoice, contact KPM. This receipt confirms the recorded payment only.',{size:10,color:muted});
-  finish();return pdf(pages);
+  y+=10;
+  const rows=[['Items total',items.reduce((sum,item)=>sum+item.unitPriceMinor*item.quantity,0)]];
+  if(order.packing!=null||order.courier!=null)rows.push(['Packing charge',order.packing||0],['Courier charge',order.courier||0]);
+  else rows.push(['Delivery and packing',order.fee||0]);
+  if(order.rewardDiscount)rows.push(['KPM Rewards discount',-order.rewardDiscount]);
+  ensure(rows.length*19+39);
+  for(const [label,value] of rows){
+   text(label,right-135,y+13,{align:'right'});text(money(value),right,y+13,{align:'right'});y+=19;
+  }
+  ctx.fillStyle='#edf5ee';ctx.fillRect(right-265,y,265,28);
+  text(invoice?'Grand total':'Verified payment',right-136,y+18,{size:12,bold:true,color:green,align:'right'});
+  text(money(order.totalMinor),right-7,y+18,{size:12,bold:true,color:green,align:'right'});y+=38;
+  const status=order.status==='refunded'?'Refunded':order.payment==='verified'?'Verified / Paid':order.payment==='pending'?'Under verification':order.paymentMethod==='cod'?'Cash on delivery':order.payment||'Awaiting confirmation';
+  paragraph('Payment method: '+labels.method,{bold:true});paragraph('Payment status: '+status,{bold:true});
+  if(order.reference)paragraph('Payment reference: '+order.reference);
+  paragraph('Order status: '+order.status);
+  if(!invoice)paragraph('This receipt confirms recorded payment only. Contact KPM for tax documentation.',{size:9,color:muted});
+  finish(true);return pdf(pages);
  }
  window.KPMPaymentReceipt={create};
 })();

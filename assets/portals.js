@@ -63,9 +63,11 @@
   const csv=[cols,...rows.map(o=>cols.map(k=>o[k]))].map(row=>row.map(cell).join(',')).join('\r\n');
   const a=el('a');a.download='KPM-orders.csv';a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  }
- function receipt(o){
-  const blob=KPMPaymentReceipt.create(o,{date:date(o.createdAt),fees:fees(o),method:payLabel(o)});
-  const a=el('a');a.download='KPM-receipt-'+String(o.id).replace(/[^A-Za-z0-9_-]/g,'_')+'.pdf';
+ async function receipt(o,kind='receipt'){
+  const account=user();
+  const blob=await KPMPaymentReceipt.create(o,{date:date(o.createdAt),method:payLabel(o)},kind);
+  if(account!==user())throw Error('Session changed.');
+  const a=el('a');a.download='KPM-'+kind+'-'+String(kind==='invoice'?o.invoiceNumber:o.id).replace(/[^A-Za-z0-9_-]/g,'_')+'.pdf';
   a.href=URL.createObjectURL(blob);
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  }
@@ -463,6 +465,7 @@
      KPMInvoiceDraft.open({source:'Marketplace order',reference:o.id,invoiceNumber:o.invoiceNumber,date:o.invoiceDate||new Date(Date.parse(o.createdAt.replace(' ','T')+'Z')+19800000).toISOString().slice(0,10),buyer:d.name,buyerphone:d.mobile,buyeraddr:[d.address,d.village,d.city,d.district,d.state,d.pin].filter(Boolean).join(', '),items:o.items.map(i=>({name:i.name||i.variantId,qty:i.quantity,price:i.unitPriceMinor/100,category:i.category,sku:i.sku,image:i.productId&&i.hasPhoto!==false?'https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/photos/'+encodeURIComponent(i.productId)+'/0':undefined})),packing:packing/100,courier:(o.courier??Math.max(0,(o.fee??0)-packing))/100,discount:(o.rewardDiscount??0)/100,tax:0,payment:payLabel(o),paymentstatus:status});
     }));
     if(o.payment==='verified'&&(buyer||admin&&user().access?.payments!=='none'))n.append(button('Download payment receipt',()=>receipt(o)));
+    if(buyer&&o.invoiceNumber&&o.invoiceDate&&['delivered','return_requested','returned','refunded'].includes(o.status))n.append(button('Download invoice PDF',()=>receipt(o,'invoice')));
     if(o.payment)n.append(line('Payment · '+(o.payment==='pending'?'Under review':o.payment)+(o.reference?' · '+o.reference:'')));
     for(const i of o.items){
      n.append(line((i.name||i.variantId)+' × '+i.quantity+' · '+money(i.unitPriceMinor*i.quantity)));

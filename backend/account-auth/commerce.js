@@ -211,6 +211,10 @@ async function youpiWebhook(req,env,h){
  return ack();
 }
 
+async function openOrderLimit(db){
+ const row=await db.prepare('SELECT max_open FROM checkout_order_limit WHERE id=1').first();
+ return row?.max_open??0;
+}
 async function checkoutConfig(db){
  const row=await db.prepare('SELECT cod,bank,version FROM portal_checkout_config WHERE id=1').first();
  return {cod:row?!!row.cod:true,bank:row?.bank?JSON.parse(row.bank):null,version:row?.version||0};
@@ -272,7 +276,7 @@ async function requestOrder(req,env,a,headers){
   db.prepare("UPDATE order_items SET unit_price_minor=(SELECT net FROM portal_line_prices WHERE item_id=order_items.id) WHERE order_id=?").bind(id),
   db.prepare("UPDATE orders SET total_minor=?+(SELECT SUM(quantity*unit_price_minor) FROM order_items WHERE order_id=?) WHERE id=?").bind(fee??0,id,id));
  await db.batch(batch);
- }catch(e){const retry=await previous();if(retry)return replay(retry);if(String(e).includes("COMMERCE_ORDER_LIMIT"))return error("ORDER_LIMIT",429,headers);if(/COMMERCE_STOCK_OR_PRODUCT_UNAVAILABLE|NOT NULL constraint failed|FOREIGN KEY constraint failed/.test(String(e)))return error("STOCK_UNAVAILABLE",409,headers);throw e;}
+ }catch(e){const retry=await previous();if(retry)return replay(retry);if(String(e).includes("COMMERCE_ORDER_LIMIT"))return json({error:"ORDER_LIMIT",openOrderLimit:await openOrderLimit(db)},429,headers);if(/COMMERCE_STOCK_OR_PRODUCT_UNAVAILABLE|NOT NULL constraint failed|FOREIGN KEY constraint failed/.test(String(e)))return error("STOCK_UNAVAILABLE",409,headers);throw e;}
  const created=await previous();
  if(online)return open(created);
  return json({id:created.id,status:created.status,totalMinor:created.totalMinor},201,headers);
@@ -548,10 +552,11 @@ async function portal(req,env,a,url,h){
  if(key==='youpi'&&buyer&&req.method==='POST')return startYoupi(req,env,a,h);
  if(key==='checkout-config'){
   if(!admin||!await query('SELECT 1 FROM account_super_admin WHERE user_id=?',a.id).first())return denied();
-  if(req.method==='GET')return ok({...await checkoutConfig(db),gateway:gateway(env)?env.CASHFREE_MODE:null,upi:payReady?env.MERCHANT_UPI_ID:null,youpi:!!youpiConfig(env)});
+  if(req.method==='GET')return ok({...await checkoutConfig(db),openOrderLimit:await openOrderLimit(db),gateway:gateway(env)?env.CASHFREE_MODE:null,upi:payReady?env.MERCHANT_UPI_ID:null,youpi:!!youpiConfig(env)});
   if(req.method!=='POST')return bad();
   const b=await body(req);
   if(!integer(b?.version,0,2147483646)||typeof b.cod!=='boolean')return bad();
+  if(b.openOrderLimit!==undefined&&!integer(b.openOrderLimit,0,2147483647))return bad();
   let bank=null;
   if(b.bank!==null){
    const {name,account,ifsc}=b.bank||{};
@@ -564,7 +569,11 @@ async function portal(req,env,a,url,h){
     SELECT 1,?,?,?+1,? WHERE COALESCE((SELECT version FROM portal_checkout_config WHERE id=1),0)=?
     ON CONFLICT(id) DO UPDATE SET cod=excluded.cod,bank=excluded.bank,version=excluded.version,actor=excluded.actor`,
     Number(b.cod),bank,b.version,a.id,b.version),
-   query("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'checkout_updated','checkout','1' WHERE changes()=1",uuid(),a.id)]);
+   query("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'checkout_updated','checkout','1' WHERE changes()=1",uuid(),a.id),
+   // Only write after the version-checked update and its audit record both succeeded.
+   query(`INSERT INTO checkout_order_limit(id,max_open)
+    SELECT 1,? WHERE changes()=1 AND ? IS NOT NULL
+    ON CONFLICT(id) DO UPDATE SET max_open=excluded.max_open`,b.openOrderLimit??null,b.openOrderLimit??null)]);
   return saved.meta.changes?ok({saved:true}):error("CONFLICT",409,h);
  }
  if(req.method==="GET"){

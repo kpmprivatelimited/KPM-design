@@ -380,3 +380,27 @@ cases("timed UPI checkout reserves once and requires manual verification",async(
   assert.equal((await failed.json()).data.state,'failed');assert.equal(qty('v1'),3);
  }finally{db.close()}
 });
+
+cases('only Super Admin can change the per-customer cap, unlimited by default',async()=>{
+ const {db,call,request,qty}=await setup();
+ try{
+  const path='/portal/checkout-config',items=[{variantId:'v1',quantity:1}];
+  const save=(openOrderLimit,version=0)=>call(path,'admin','POST',{cod:true,bank:null,version,openOrderLimit});
+  const get=async()=> (await (await call(path,'admin')).json()).data.openOrderLimit;
+  assert.equal((await save(1)).status,403);
+  db.exec("INSERT INTO account_super_admin(user_id) VALUES('admin')");
+  assert.equal(await get(),0);
+  for(let i=0;i<4;i++)assert.equal((await request('open-order-number-'+i,items)).status,201);
+  for(const bad of [-1,1.5,'2',null])assert.equal((await save(bad)).status,400);
+  assert.equal((await save(4)).status,200);
+  assert.equal((await save(0)).status,409);
+  assert.equal(await get(),4);
+  const blocked=await request('open-order-number-4',items);
+  assert.equal(blocked.status,429);assert.equal((await blocked.json()).openOrderLimit,4);
+  assert.equal(qty('v1'),1);
+  assert.equal((await request('open-order-number-0',items)).status,200);
+  assert.equal((await call('/orders','other','POST',{requestKey:'open-order-number-4',items:[{variantId:'v2',quantity:1}]})).status,201);
+  assert.equal((await save(0,1)).status,200);
+  assert.equal((await request('open-order-number-4',items)).status,201);
+ }finally{db.close()}
+});

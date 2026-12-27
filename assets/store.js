@@ -134,6 +134,7 @@
         const item = {
           id: v.id,
           name: p.name,
+          productId:p.id,averageRating:p.averageRating,reviewCount:p.reviewCount,
           title,
           brand: attr.brand || "",
           unit: attr.unit || "",
@@ -224,10 +225,15 @@
   const heart = (p) =>
     `<button class="heart" data-fav="${escape(p.id)}" aria-label="Save ${escape(p.title)}" aria-pressed="${saved.has(p.id)}">${icon("Heart")}</button>`;
   const addLabel = (p) => (p.stock ? "Add to cart" : "Out of stock");
+  function score(p){
+    if(!p.reviewCount||!Number.isFinite(p.averageRating))return "";
+    const value=p.averageRating.toFixed(1);
+    return `<span class="rating-point" aria-label="${value} out of 5 from ${Number(p.reviewCount)} reviews">${value}<span aria-hidden="true">★</span></span>`;
+  }
   function card(p, wide = false) {
     const name = escape(p.title);
     return `<article class="product${wide ? " wide" : ""}"><button class="open" data-product="${escape(p.id)}">
-      <span class="art">${visual(p.photos[0], p.name)}</span><div class="meta">
+      <span class="art">${visual(p.photos[0], p.name)}${score(p)}</span><div class="meta">
       ${wide ? `<small>${escape(p.brand || p.seller)}</small>` : ""}<h3>${name}</h3>${price(p)}
       ${wide ? `<p>${escape(p.description)}</p><strong>View details ${icon("ArrowRight", 16)}</strong>` : ""}</div>
       </button>${heart(p)}<button class="add" data-add="${escape(p.id)}" ${p.stock ? "" : "disabled"} aria-label="${addLabel(p)} — ${name}">${icon("ShoppingCart", 16)} ${addLabel(p)}</button></article>`;
@@ -497,7 +503,7 @@
       max = remaining(p);
     openBox(
       p.category || "Product details",
-      `<div class="detailArt">${visual(p.photos[0], p.name)}${heart(p)}</div>
+      `<div class="detailArt">${visual(p.photos[0], p.name)}${score(p)}${heart(p)}</div>
     ${p.photos.length > 1 ? '<div class="gallery">' + p.photos.map((url, i) => `<button data-photo="${i}" aria-label="Photo ${i + 1}" aria-pressed="${i === 0}">${visual(url, p.name)}</button>`).join("") + "</div>" : ""}
     <div><small>${escape(p.brand || p.seller)}</small><h2>${escape(p.title)}</h2>${price(p)}</div>
     ${p.description ? "<p>" + escape(p.description) + "</p>" : ""}
@@ -508,6 +514,22 @@
     const reviews = $(".reviews div");
     get("/commerce/public?variant=" + encodeURIComponent(id))
       .then((rows) => {
+        if(!reviews.isConnected)return;
+        const count=Number(rows[0]?.reviewCount??rows.length);
+        const average=Number(rows[0]?.averageRating??(rows.reduce((sum,r)=>sum+r.rating,0)/count));
+        for(const item of items.values()){
+          if(item.productId===p.productId){item.reviewCount=count;item.averageRating=average}
+        }
+        const updateBadge=holder=>{
+          if(!holder)return;
+          holder.querySelector('.rating-point')?.remove();
+          holder.insertAdjacentHTML('beforeend',score(p));
+        };
+        updateBadge($(".detailArt"));
+        for(const button of $$(".product .open")){
+          if(items.get(button.dataset.product)?.productId===p.productId)updateBadge(button.querySelector('.art'));
+        }
+        $(".reviews h3").textContent=count?"Customer reviews · "+average.toFixed(1)+" / 5 ("+count+")":"Customer reviews";
         reviews.textContent = rows.length ? "" : "No published reviews yet.";
         for (const review of rows) {
           const entry = document.createElement("p");
@@ -517,6 +539,18 @@
           entry.style.overflowWrap="anywhere";
           entry.append(stars,document.createElement("br"),document.createTextNode(review.body));
           reviews.append(entry);
+          if(review.photoCount){
+            const strip=document.createElement('div');strip.className='review-strip';
+            for(let n=0;n<review.photoCount;n++){
+              const btn=document.createElement('button'),img=document.createElement('img');
+              btn.type='button';btn.setAttribute('aria-expanded','false');
+              img.alt='Customer photo '+(n+1);img.loading='lazy';
+              img.src=api+'/commerce/review-photos/'+encodeURIComponent(review.id)+'/'+n;
+              btn.onclick=()=>btn.setAttribute('aria-expanded',String(btn.getAttribute('aria-expanded')!=='true'));
+              btn.append(img);strip.append(btn);
+            }
+            reviews.append(strip);
+          }
         }
       })
       .catch(() => {
@@ -647,7 +681,7 @@
     if (d.photo !== undefined) {
       photo = Number(d.photo);
       const p = items.get(current);
-      $(".detailArt").innerHTML = visual(p.photos[photo], p.name) + heart(p);
+      $(".detailArt").innerHTML = visual(p.photos[photo], p.name) + score(p) + heart(p);
       $$("[data-photo]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
     }
     if (d.step) {

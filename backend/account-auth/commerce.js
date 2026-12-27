@@ -67,7 +67,7 @@ function commerceModule(path){
  if(section==='portal')return ({
   'invoice-profile':'invoices',whatsapp:'whatsapp',documents:'partners',document:'partners',
   discounts:'offers',rates:'delivery',commissions:'payments',earnings:'payments',rewards:'loyalty',
-  logins:'customers',settlements:'payments',campaigns:'offers','campaign-products':'offers','campaign-image':'offers',listings:'products',reviews:'reviews',
+  logins:'customers',settlements:'payments',campaigns:'offers','campaign-products':'offers','campaign-image':'offers',listings:'products',reviews:'reviews','review-photo':'reviews',
   'upi-receipt':'payments',payment:'payments',returns:'delivery',dispatch:'delivery'
  })[key];
  return ({orders:'orders',monitor:'dashboard',catalogue:'products',inventory:'products'})[section];
@@ -469,9 +469,21 @@ export async function handleCommerce(req,env,headers){
  if(route.pathname==="/api/commerce/whatsapp/webhook")return await whatsappWebhook(req,env,route);
  if(req.method==="GET"&&route.pathname==="/api/commerce/public"){
    const variant=route.searchParams.get("variant");
-   const query=variant?env.DB.prepare("SELECT rating, body FROM reviews JOIN order_items i ON i.id=order_item_id WHERE i.variant_id=? AND moderation_status='approved' ORDER BY reviews.rowid DESC LIMIT 50").bind(variant)
+   const query=variant?env.DB.prepare(`SELECT r.id,r.rating,r.body,
+     (SELECT COUNT(*) FROM review_photos f WHERE f.review_id=r.id) photoCount,
+     ROUND(AVG(r.rating) OVER (),1) averageRating,COUNT(*) OVER () reviewCount
+     FROM reviews r JOIN order_items i ON i.id=r.order_item_id JOIN product_variants v ON v.id=i.variant_id
+     WHERE v.product_id=(SELECT product_id FROM product_variants WHERE id=?) AND r.moderation_status='approved'
+     ORDER BY r.rowid DESC LIMIT 50`).bind(variant)
     :env.DB.prepare("SELECT id,title,description,kind,theme,variantId,imageRevision,startDate,endDate FROM scheduled_marketplace_campaigns ORDER BY position DESC");
    return json({data:(await query.all()).results},200,headers);
+ }
+ const reviewPhoto=/^\/api\/commerce\/review-photos\/([A-Za-z0-9_-]{1,100})\/([0-2])$/.exec(route.pathname);
+ if(reviewPhoto&&req.method==="GET"){
+  const row=await env.DB.prepare(`SELECT f.jpeg FROM review_photos f JOIN reviews r ON r.id=f.review_id
+   WHERE f.review_id=? AND f.position=? AND r.moderation_status='approved'`).bind(reviewPhoto[1],Number(reviewPhoto[2])).first();
+  return row?new Response(Uint8Array.from(atob(row.jpeg),c=>c.charCodeAt(0)),{headers:{...headers,
+   "Content-Type":"image/jpeg","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}}):error("NOT_FOUND",404,headers);
  }
  const campaignImage=/^\/api\/commerce\/campaign-images\/([A-Za-z0-9_-]{1,100})$/.exec(route.pathname);
  if(campaignImage&&req.method==="GET"){
@@ -679,12 +691,18 @@ async function portal(req,env,a,url,h){
     LEFT JOIN portal_campaign_schedule s ON s.id=c.id ORDER BY c.rowid DESC`);
   if(key==="campaigns"&&!buyer)return list("SELECT id,title,description,kind,status,created_at FROM portal_campaigns "+(seller?"WHERE partner_id=? ":"")+"ORDER BY rowid DESC",...(seller?[a.partner_id]:[]));
   if(key==="listings"&&admin)return list("SELECT p.id,p.name,p.description,p.status,pp.display_name,v.price_minor FROM products p JOIN partner_profiles pp ON pp.id=p.partner_id JOIN product_variants v ON p.id=v.product_id WHERE p.ownership_type='partner' AND p.status='pending_review' ORDER BY p.rowid");
+  if(key==="review-photo"&&admin){
+   const id=url.searchParams.get('id'),pos=url.searchParams.get('position');
+   if(!idOK(id)||!(/^[0-2]$/).test(pos))return bad();
+   const row=await query("SELECT jpeg FROM review_photos WHERE review_id=? AND position=?",id,Number(pos)).first();
+   return row?ok(row.jpeg):error("NOT_FOUND",404,h);
+  }
   if(key==="review-requests"&&buyer)return list(`SELECT i.id itemId,o.id orderId,i.variant_id variantId,p.name
    FROM orders o JOIN order_items i ON i.order_id=o.id JOIN product_variants v ON v.id=i.variant_id
    JOIN products p ON p.id=v.product_id
    WHERE o.customer_id=? AND o.status='delivered' AND NOT EXISTS(SELECT 1 FROM reviews r WHERE r.order_item_id=i.id)
    ORDER BY (SELECT MAX(rowid) FROM commerce_order_reviews WHERE order_id=o.id AND to_status='delivered') DESC,i.rowid`,a.id);
-  if(key==="reviews"&&!buyer)return list(`SELECT r.id,p.name,r.rating,r.body,r.moderation_status ${admin?",i.order_id orderId":""} FROM reviews r JOIN order_items i ON i.id=r.order_item_id JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
+  if(key==="reviews"&&!buyer)return list(`SELECT r.id,p.name,r.rating,r.body,r.moderation_status,(SELECT COUNT(*) FROM review_photos WHERE review_id=r.id) photoCount ${admin?",i.order_id orderId":""} FROM reviews r JOIN order_items i ON i.id=r.order_item_id JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
    ${seller?"WHERE i.partner_id=? AND r.moderation_status='approved'":""} ORDER BY (r.moderation_status='pending') DESC,r.rowid DESC`,...(seller?[a.partner_id]:[]));
   return denied();
  }
@@ -703,7 +721,7 @@ async function portal(req,env,a,url,h){
    query("INSERT INTO audit_logs(id,actor_user_id,action,entity_type,entity_id) SELECT ?,?,'invoice_profile_updated','invoice_profile','1' WHERE changes()=1",uuid(),a.id)]);
   return saved.meta.changes===1?ok({fields,version:b.version+1}):error("CONFLICT",409,h);
  }
- const b=await body(req,key==="documents"&&seller?850000:key==="campaigns"&&admin?425000:8192);
+ const b=await body(req,key==="documents"&&seller?850000:key==="campaigns"&&admin?425000:key==="reviews"&&buyer?970000:8192);
  if(!b)return bad();
  if(req.method==="POST"&&key==="documents"){
   if(seller){
@@ -814,10 +832,26 @@ async function portal(req,env,a,url,h){
   return change("UPDATE products SET status=? WHERE id=? AND ownership_type='partner' AND status='pending_review'",b.status,b.id);
  if(key==="reviews"&&admin&&["approved","rejected"].includes(b.status))
   return change("UPDATE reviews SET moderation_status=? WHERE id=? AND moderation_status=?",b.status,b.id,b.previous??'pending');
- if(key==="reviews"&&buyer&&integer(b.rating,1,5)&&valid(b.body,1000))
-  return change(`INSERT INTO reviews(id,order_item_id,customer_id,rating,body,moderation_status)
-   SELECT ?,i.id,?,?,?,'pending' FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.id=? AND o.customer_id=? AND o.status='delivered'
-    AND NOT EXISTS(SELECT 1 FROM reviews WHERE order_item_id=i.id)`,uuid(),a.id,b.rating,b.body.trim(),b.id,a.id);
+ if(key==="reviews"&&buyer&&integer(b.rating,1,5)&&valid(b.body,1000)){
+  const photos=b.photos===undefined?[]:b.photos;
+  if(!Array.isArray(photos)||photos.length>3)return bad();
+  for(const data of photos){
+   if(typeof data!=='string'||data.length>320000||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(data))return bad();
+   try{
+    const raw=atob(data);
+    if(raw.length<100||!raw.endsWith("\xff\xd9")||!raw.includes("\xff\xda"))return bad();
+   }catch{return bad()}
+  }
+  const id=uuid();
+  const [created]=await db.batch([
+   query(`INSERT INTO reviews(id,order_item_id,customer_id,rating,body,moderation_status)
+    SELECT ?,i.id,?,?,?,'pending' FROM order_items i JOIN orders o ON o.id=i.order_id
+    WHERE i.id=? AND o.customer_id=? AND o.status='delivered'
+    AND NOT EXISTS(SELECT 1 FROM reviews WHERE order_item_id=i.id)`,id,a.id,b.rating,b.body.trim(),b.id,a.id),
+   ...photos.map((data,index)=>query("INSERT INTO review_photos SELECT id,?,? FROM reviews WHERE id=?",index,data,id))
+  ]);
+  return created.meta.changes?ok({id}):error("CONFLICT",409,h);
+ }
  if(key==="payment"&&buyer&&valid(b.reference,32)&&/^[A-Za-z0-9]{8,32}$/.test(b.reference)){
   const choice=await query("SELECT method FROM portal_order_options WHERE order_id=?",b.id).first();
   if(choice?.method==='cod'||choice?.method!=='bank'&&!payReady)return denied();

@@ -134,9 +134,15 @@ async function listPublicProducts(url, env, headers) {
         WHERE ${conditions.join(" AND ")}
         ORDER BY p.created_at DESC, p.name ASC, p.id ASC
         LIMIT ? OFFSET ?
+      ), scores AS (
+        SELECT rv.product_id,ROUND(AVG(r.rating),1) average_rating,COUNT(*) review_count
+        FROM reviews r JOIN order_items oi ON oi.id=r.order_item_id
+        JOIN product_variants rv ON rv.id=oi.variant_id
+        JOIN selected_products sp ON sp.id=rv.product_id
+        WHERE r.moderation_status='approved' GROUP BY rv.product_id
       )
       SELECT
-        p.id AS product_id,
+        p.id AS product_id,scores.average_rating,scores.review_count,
         p.name AS product_name,
         p.description AS product_description,
         p.ownership_type,
@@ -150,6 +156,7 @@ async function listPublicProducts(url, env, headers) {
         v.currency,
         COALESCE(i.quantity, 0) AS stock_quantity
       FROM selected_products selected
+      LEFT JOIN scores ON scores.product_id=selected.id
       INNER JOIN products p ON p.id = selected.id
       INNER JOIN product_variants v ON v.product_id = p.id AND v.is_active = 1
       INNER JOIN portal_prices prices ON prices.id=v.id
@@ -164,6 +171,7 @@ async function listPublicProducts(url, env, headers) {
         products.set(row.product_id, {
           id: row.product_id,
           name: row.product_name,
+          ...(row.review_count ? {averageRating:row.average_rating,reviewCount:row.review_count} : {}),
           description: row.product_description,
           ownershipType: row.ownership_type,
           deliveryMode: row.delivery_mode,

@@ -502,7 +502,7 @@ try {
   await page.locator('#cat-groups').getByRole('button',{name:'Save'}).click();
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
   await checkCategoryImage('#cat-groups img[src$="21-kpm-naturals.webp"]');
-  await page.locator('#tab-products a').click();
+  await page.locator('#tab-products a[href="products/add/"]').click();
   await page.locator('#name').fill('New listing',{timeout:5000});
   await page.locator('#category').selectOption('naturals',{timeout:5000});
   for(const [id,value] of Object.entries({price:'12.50',mrp:'15',stock:'5',description:'Example for testing'}))await page.locator('#'+id).fill(value);

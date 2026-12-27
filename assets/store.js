@@ -121,7 +121,8 @@
   function setCatalogue(groups, rows) {
     items.clear();
     categories.clear();
-    for (const c of groups) categories.set(c.id, { id: c.id, name: c.name, items: [] });
+    for (const c of groups) categories.set(c.id, { id: c.id, name: c.name, items: [],
+      image:c.imageRevision ? api+"/commerce/category-images/"+encodeURIComponent(c.id)+"?v="+encodeURIComponent(c.imageRevision) : null });
     for (const p of rows) {
       const c = p.category;
       if (c && !categories.has(c.id)) categories.set(c.id, { ...c, items: [] });
@@ -153,7 +154,7 @@
         categories.get(c?.id)?.items.push(item);
       }
     }
-    for (const c of categories.values()) c.photo = c.items.find((p) => p.photos.length)?.photos[0];
+    for (const c of categories.values()) c.photo = c.image || c.items.find((p) => p.photos.length)?.photos[0];
   }
   function restore() {
     cart.clear();
@@ -210,7 +211,7 @@
     true,
   );
   function category(c, compact = false) {
-    const art = window.KPMCategoryArt?.(c.id);
+    const art = !c.image && window.KPMCategoryArt?.(c.id);
     const picture = art
       ? `<img alt="" width="216" height="216" loading="lazy" decoding="async" src="${escape(art.small)}" srcset="${escape(art.small)} 216w, ${escape(art.large)} 640w" sizes="80px">`
       : visual(c.photo, c.name);

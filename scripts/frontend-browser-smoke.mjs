@@ -33,7 +33,7 @@ await page.route(apiBase+'/commerce/catalogue**',route=>{
  const headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  if(method==='OPTIONS')return route.fulfill({status:204,headers});
  if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
- if(method==='POST'&&path.endsWith('/categories'))groups.push({name:req.postDataJSON().name,id:'naturals',active:1,used:0});
+ if(method==='POST'&&path.endsWith('/categories'))groups.push({image:req.postDataJSON().image,name:req.postDataJSON().name,id:'naturals',active:1,used:0});
  if(method==='POST'&&path.endsWith('/products'))listings.push({...req.postDataJSON(),id:'item'});
  if(method==='GET'&&path.endsWith('/products/item'))return route.fulfill({headers,json:{...listings[0],revision:'demo'}});
  if(method==='PATCH'){
@@ -235,12 +235,15 @@ try {
   await page.locator(".cart-continue").click();
   await page.locator(".cart-drawer").waitFor({ state: "detached" });
 
+  const customImage=await page.screenshot({type:'jpeg',clip:{x:0,y:0,width:216,height:216}});
+  await page.route(apiBase+'/commerce/category-images/empty**',route=>route.fulfill({headers:storeHeaders,body:customImage,contentType:'image/jpeg'}));
   await page.route(apiBase+'/categories?includeEmpty=1',route=>route.fulfill({
-    headers:storeHeaders,json:{data:[{id:'empty',name:'New department',productCount:0}]}
+    headers:storeHeaders,json:{data:[{id:'empty',name:'New department',imageRevision:'revision1',productCount:0}]}
   }),{times:1});
   await page.route(apiBase+'/products**',route=>route.fulfill({headers:storeHeaders,json:{data:[]}}),{times:1});
   await page.reload();
   await page.locator('.departments [data-action=categories]').click({timeout:5000});
+  await checkCategoryImage('.allcats .category-button img[src*="category-images/empty?v=revision1"]');
   await page.locator('.allcats .category-button').getByText('New department').click({timeout:5000});
   await page.locator('#items .empty').waitFor({timeout:5000});
   if(await page.locator('.product').count())throw Error('Empty catalogue must never show sample listings');
@@ -418,8 +421,12 @@ try {
 
   await page.locator('#cat-items').getByText(/No KPM products/).waitFor({timeout:5000});
   await page.locator('#cat-name').fill('Test group');
-  await page.locator('#cat-form button').click();
+  const sample=await page.locator('#cat-name').screenshot();
+  await page.locator('#category-image').setInputFiles({name:'category.png',mimeType:'image/png',buffer:sample});
+  await page.locator('#cat-form img').waitFor({timeout:5000});
+  await page.locator('#cat-form button').filter({hasText:'Add category'}).click();
   await page.locator('#cat-groups').getByText('Test group').waitFor({timeout:5000});
+  if(!groups[0].image?.startsWith('/9j/'))throw Error('Category attachment missing');
   await page.locator('#cat-groups').getByRole('button',{name:'Edit'}).click();
   await page.getByRole('textbox',{name:'Category name',exact:true}).fill('Renamed group');
   await page.locator('#cat-groups').getByRole('button',{name:'Save'}).click();

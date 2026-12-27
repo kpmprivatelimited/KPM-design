@@ -33,6 +33,7 @@ jobs:
           node --check backend/src/index.js
           node --check backend/src/auth.js
           node --check backend/account-auth/account-auth.js
+          node --check backend/account-auth/otp-email.js
           node --check backend/account-auth/commerce.js
           node --check backend/account-auth/login-monitor.js
 
@@ -81,6 +82,7 @@ jobs:
             ["auth.js", "backend/src/auth.js"],
             ["commerce.js", "backend/src/commerce.js"],
             ["account-auth/account-auth.js", "backend/account-auth/account-auth.js"],
+            ["account-auth/otp-email.js", "backend/account-auth/otp-email.js"],
             ["account-auth/commerce.js", "backend/account-auth/commerce.js"],
             ["account-auth/gateway.js", "backend/account-auth/gateway.js"],
             ["account-auth/login-monitor.js", "backend/account-auth/login-monitor.js"]

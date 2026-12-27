@@ -109,7 +109,7 @@ async function requestCode(req,env,h,helpers,operation){
    VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,?)`).bind(id,operation,role,user?.id||null,username,email,fullname,passHash,version,mac,created,created+300).run();
   const quota=await env.DB.prepare('INSERT INTO auth_email_quota(id,created_at) SELECT ?,? WHERE (SELECT count(*) FROM auth_email_quota WHERE created_at>?)<250 RETURNING id').bind(id,created,created-86400).first();
   if(!quota){await env.DB.prepare("UPDATE account_challenges SET status='failed',password_hash=NULL WHERE id=?").bind(id).run();return response(h,{error:'TRY_LATER'},429);}
-  const sent=await helpers.deliver(cfg,'email',email,code);
+  const sent=await helpers.deliver(cfg,'email',email,code,{purpose:operation,createdAt:created,expiresInSeconds:300});
   const accepted=await env.DB.prepare("UPDATE account_challenges SET status=?, password_hash=CASE WHEN ?='sent' THEN password_hash ELSE NULL END WHERE id=? AND status='pending' AND expires_at>? RETURNING id").bind(sent.ok?'sent':'failed',sent.ok?'sent':'failed',id,now()).first();
   if(!sent.ok||!accepted){await helpers.recordDeliveryFailure(env,cfg,sent.ok?{status:sent.status,category:'challenge_expired'}:sent);return unavailable(h);}
   return response(h,{challengeId:id,expiresInSeconds:300,emailRequired:true,appRequired:operation==='setup'||!!user?.app},202);
@@ -241,7 +241,7 @@ async function security(req,env,h,helpers,a,path){
     if(!await db.prepare('INSERT INTO auth_email_quota(id,created_at) SELECT ?,? WHERE (SELECT count(*) FROM auth_email_quota WHERE created_at>?)<250 RETURNING id').bind(id,stamp,stamp-86400).first())return response(h,{error:'TRY_LATER'},429);
     await db.prepare('INSERT INTO account_factor_requests(id,actor_id,target_id,actor_version,target_version,session_hash,action,cipher,mac,expires) VALUES(?,?,?,?,?,?,?,?,?,?)')
       .bind(id,a.id,target?.id||a.id,c.updated_at,target?.updated_at??c.updated_at,hash,action,setup?.cipher||null,mac,stamp+300).run();
-    const sent=await helpers.deliver(cfg,'email',c.email,code);
+    const sent=await helpers.deliver(cfg,'email',c.email,code,{purpose:'factor',createdAt:stamp,expiresInSeconds:300});
     if(!sent.ok){await helpers.recordDeliveryFailure(env,cfg,sent);return unavailable(h);}
     await db.prepare('UPDATE account_factor_requests SET sent=1 WHERE id=?').bind(id).run();
     return response(h,{challengeId:id,expiresInSeconds:300,secret:setup?.secret,uri:setup?.uri,target:target?.username},202);

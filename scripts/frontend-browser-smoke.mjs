@@ -299,6 +299,7 @@ try {
   ];
   Object.assign(orderFixtures[0],{orderNumber:'26121200001',payment:'verified',paymentMethod:'upi',reference:'TEST12345678',invoiceNumber:'KPM/26-27/000001',invoiceDate:'2026-12-12',
     delivery:{name:'Test customer தமிழ்',address:'Test billing address',mobile:'0000000000'},items:[{itemId:'item-1',name:'Fresh Coconut',productId:'test-product',category:'Naturals',sku:'TEST-SKU',quantity:1,unitPriceMinor:4000}]});
+  orderFixtures[1].items=[{itemId:'unpictured-1',name:'Coconut Oil',quantity:1,unitPriceMinor:2000},{itemId:'unpictured-2',name:'Copra',quantity:1,unitPriceMinor:2000}];
   const billingFixture=structuredClone(orderFixtures[0]);
   await page.route(apiBase+'/commerce/photos/test-product/0',route=>route.fulfill({headers:storeHeaders,contentType:'image/jpeg',body:customImage}));
   await page.locator('button[data-tab="orders"]').click();
@@ -310,6 +311,9 @@ try {
     await card.locator('summary').click();
     if(i===0){
       if(!(await card.locator('summary').textContent()).includes('26121200001')||(await card.locator('summary').textContent()).includes('normal'))throw Error('Short order number not displayed');
+      const thumb=card.locator('summary .kp-order-ref');
+      await thumb.locator('img.kp-order-photo-ready').waitFor({timeout:5000});
+      if(!(await thumb.locator('img').evaluate(i=>i.naturalWidth>0))||!(await thumb.locator('img').getAttribute('src')).endsWith('/commerce/photos/test-product/0'))throw Error('Order thumbnail is not the purchased product');
       await card.getByRole('button',{name:'View invoice',exact:true}).click();
       const preview=page.locator('.kpm-billing-preview[open]');
       await preview.waitFor({timeout:8000});
@@ -336,6 +340,10 @@ try {
       const bytes=Buffer.concat(chunks);
       if(!bytes.subarray(0,8).equals(Buffer.from('%PDF-1.4'))||!bytes.subarray(-6).equals(Buffer.from('%%EOF\n'))||!bytes.includes(Buffer.from('/Type /Page ')))throw Error('Receipt is not an actual PDF');
     }else if(await card.getByRole('button',{name:'Download payment receipt'}).count()||await card.getByRole('button',{name:'Download invoice PDF'}).count()||await card.getByRole('button',{name:'View invoice',exact:true}).count()||await card.getByRole('button',{name:'View payment receipt',exact:true}).count())throw Error('Unauthorized billing document exposed');
+    if(i===1){
+      if(await card.locator('summary .kp-order-thumb-fallback').textContent()!=='C'||await card.locator('summary .kp-order-more').textContent()!=='+1')throw Error('Missing photo fallback or multi-product count incorrect');
+      if(await card.locator('summary .kp-order-thumb img').count())throw Error('Missing photo was replaced by an unrelated image');
+    }
     const steps=card.locator('.kp-step');
     if(await steps.count()!==count || await card.locator('[aria-current=step]').getAttribute('data-stage')!==current ||
        await card.locator('.kp-pending').count()!==pending || await card.locator('.kp-step time').count()!==count-pending ||
@@ -395,6 +403,7 @@ try {
   orderFixtures=[billingFixture];
   await page.locator('button[data-tab="orders"]').click();
   const adminOrder=page.locator('#tab-orders details').filter({hasText:'26121200001'});
+  await adminOrder.locator('summary .kp-order-ref img.kp-order-photo-ready').waitFor({timeout:5000});
   await adminOrder.locator('summary').click({timeout:5000});
   await adminOrder.getByRole('button',{name:'View invoice',exact:true}).click();
   const adminPreview=page.locator('.kpm-billing-preview[open]');

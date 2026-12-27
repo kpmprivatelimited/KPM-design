@@ -4,7 +4,35 @@ KPM uses manual UPI by default. Customers open My orders after acceptance, pay o
 
 [YouPI-PG's security audit](https://github.com/youpi-pg/YouPI-PG/blob/main/SECURITY_AUDIT.md) classifies the project as experimental. Keep this integration in a test environment with synthetic orders and a separate database.
 
-## Configure a test deployment
+## Run the isolated test
+
+1. Open [KPM YouPI sandbox](https://github.com/kpmprivatelimited/KPM-design/actions/workflows/youpi-sandbox.yml) in GitHub Actions.
+2. Select **Run workflow**, choose **main** and select **Run workflow** again.
+3. Open the run, select **sandbox**, then expand **Test YouPI checkout and signed delivery with a synthetic order**.
+4. Look for **PASS 4/4** and a green check. No bank login, Gmail, SMS access, UPI PIN or API key is required. GitHub Actions usage counts toward your account allowance.
+
+In a Linux terminal or GitHub Codespace, open the updated KPM-design repository and run the following commands.
+
+```bash
+nvm install 24
+nvm use 24
+bash scripts/youpi-sandbox.sh
+```
+
+The script downloads [a pinned YouPI revision](https://github.com/youpi-pg/YouPI-PG/tree/405327c27d78ae9d0dccdb1e2d2426cefc359477), installs its locked dependencies with lifecycle scripts disabled and runs its payment API on a temporary loopback port. It creates a synthetic merchant with separate random API and webhook keys. Both databases are in memory. The KPM Worker runs locally. A test transport routes the checkout request to the local API and the signed webhook back to the Worker without public DNS or TLS. No real payment link is provided.
+
+| Check | Expected result |
+| --- | --- |
+| 1 | YouPI starts and a temporary merchant is configured. |
+| 2 | KPM accepts a synthetic ₹5 order. Opening checkout twice returns one session. |
+| 3 | A synthetic 12-digit UTR reaches KPM through a signed webhook and goes to pending review. |
+| 4 | Replaying the delivery leaves one reference. No payment is verified and dispatch is blocked. |
+
+The script exits and removes its temporary directory. This checks the API integration only. It does not test browser login at a hosted checkout, real UPI settlement, merchant approval or public webhook delivery.
+
+## Optional hosted sandbox
+
+Use a separate test storefront, API and database. The Worker named `kpm-marketplace-api-preview` serves the live storefront. Leave its hosted checkout disabled. Do not send customer data or real money through this sandbox.
 
 1. Host the [YouPI API and checkout](https://github.com/youpi-pg/YouPI-PG/blob/main/PAYMENT_INTEGRATION_GUIDE.md) separately with persistent storage and HTTPS. Create a test merchant. Set the gateway's allowed origins and return origins to the test storefront origin. KPM returns customers to `/KPM-design/customer/#orders`.
 2. Set the merchant webhook to the test KPM API origin followed by `/api/commerce/youpi/webhook`. Configure the same webhook secret on both servers. Require signed v2 deliveries.

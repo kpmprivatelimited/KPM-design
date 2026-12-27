@@ -107,17 +107,7 @@
     if (!Array.isArray(data)) throw Error("Invalid catalogue");
     return data;
   }
-  async function products() {
-    const rows = new Map();
-    for (let page = 1; ; page++) {
-      const batch = await get("/products?limit=100&page=" + page);
-      const size = rows.size;
-      for (const product of batch) rows.set(product.id, product);
-      if (batch.length < 100) break;
-      if (rows.size === size) throw Error("Pagination did not advance");
-    }
-    return [...rows.values()];
-  }
+  const {products,variant,deal,ranked,heading}=window.KPMFeaturedOffers;
   function setCatalogue(groups, rows) {
     items.clear();
     categories.clear();
@@ -127,30 +117,20 @@
       const c = p.category;
       if (c && !categories.has(c.id)) categories.set(c.id, { ...c, items: [] });
       for (const v of p.variants || []) {
-        if (!v.id || !Number.isSafeInteger(v.priceMinor) || v.priceMinor <= 0) continue;
-        const attr = v.attributes || {};
-        const mrp = Math.max(v.priceMinor, ...[attr.mrpMinor, v.originalMinor].filter(Number.isSafeInteger));
-        const title = [p.name, attr.unit].filter(Boolean).join(" · ");
+        const base=variant(p,v);
+        if(!base)continue;
+        const attr=v.attributes||{};
         const item = {
-          id: v.id,
+          ...base,
           name: p.name,
           productId:p.id,averageRating:p.averageRating,reviewCount:p.reviewCount,
-          title,
           brand: attr.brand || "",
           unit: attr.unit || "",
           description: p.description || "",
           category: categories.get(c?.id)?.name || "",
           seller: p.ownershipType === "kpm" ? "KPM" : "Marketplace partner",
           sku: v.sku,
-          price: v.priceMinor,
-          mrp,
-          stock: Math.max(0, Math.min(100, Math.floor(Number(v.stockQuantity) || 0))),
-          photos: Array.from(
-            { length: Math.min(6, Number(attr.photos) || 0) },
-            (_, i) => api + "/commerce/photos/" + encodeURIComponent(p.id) + "/" + i,
-          ),
         };
-        item.off = Math.floor((100 * (mrp - item.price)) / mrp);
         items.set(item.id, item);
         categories.get(c?.id)?.items.push(item);
       }
@@ -238,7 +218,7 @@
       ${wide ? `<p>${escape(p.description)}</p><strong>View details ${icon("ArrowRight", 16)}</strong>` : ""}</div>
       </button>${heart(p)}<button class="add" data-add="${escape(p.id)}" ${p.stock ? "" : "disabled"} aria-label="${addLabel(p)} — ${name}">${icon("ShoppingCart", 16)} ${addLabel(p)}</button></article>`;
   }
-  const deal = (p) => p.stock > 0 && p.mrp > p.price;
+
   const natural = (p) => /coconut|copra|kpm naturals/i.test(p.category + " " + p.name);
   let promotions = [], standardSlides = [], lastCampaigns = [], campaignRequest = 0;
   const indiaDay=()=>new Date(Date.now()+330*60000).toISOString().slice(0,10);
@@ -293,7 +273,7 @@
     if(push&&location.hash!=='#offers')history.pushState(null,'','#offers');
     $("#home").hidden=$("#listing").hidden=true;
     $("#offers").hidden=false;
-    const deals=[...items.values()].filter(deal).sort((a,b)=>b.off-a.off);
+    const deals=ranked([...items.values()]);
     $("#offers .promo-grid").innerHTML=promotions.map(promotionCard).join("")||
       (deals.length?'':'<p>No offers right now. <button class="outline" data-group="all">Shop all products</button></p>');
     $("#offerDeals").hidden=!deals.length;
@@ -307,7 +287,7 @@
   function paintHome() {
     const groups = [...categories.values()],
       data = [...items.values()];
-    const offers = data.filter(deal).sort((a, b) => b.off - a.off);
+    const offers = ranked(data);
     const top = (offers.length ? offers : data).slice(0, 6);
     const rest = data.filter((p) => !top.includes(p)).slice(0, 6);
     $(".departments").hidden = !groups.length;
@@ -352,7 +332,7 @@
     if (offers.length)
       slides.push({
         label: "Featured offers",
-        heading: offers[0].off ? "Up to " + offers[0].off + "% off" : "Top deals",
+        heading: heading(offers[0]),
         sub: "On selected in-stock products",
         group: "deals",
         product:offers[0].id,
@@ -735,6 +715,11 @@
       if (!loaded && location.hash === "#products") $("#products").scrollIntoView();
       refreshPromotions();
       $(".loadMessage").textContent = "No products are available yet.";
+      if(!loaded){
+        const target=new URLSearchParams(location.search).get('variant');
+        if(target&&items.has(target))detail(target);
+        else if(target)feedback('This product is no longer available.');
+      }
       loaded = true;
       lastSync = Date.now();
     } catch {

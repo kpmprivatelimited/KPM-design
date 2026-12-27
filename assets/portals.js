@@ -132,6 +132,50 @@
   }));
   panel.append(controls);return panel;
  }
+ function featuredPreview(area){
+  const section=el('section',null,'featured-admin'),content=el('div');
+  const link=id=>{
+   const a=el('a');a.href='../?variant='+encodeURIComponent(id);a.target='_blank';a.rel='noopener';
+   return a;
+  };
+  async function refresh(){
+   reload.disabled=true;
+   content.replaceChildren(line('Loading marketplace offers…'));
+   try{
+    const {products,variant,ranked,heading}=window.KPMFeaturedOffers;
+    const items=new Map();
+    for(const p of await products())for(const v of p.variants||[]){
+     const item=variant(p,v);
+     if(item)items.set(item.id,item);
+    }
+    const deals=ranked([...items.values()]),top=deals[0];
+    if(!top){
+     content.replaceChildren(line('No featured offers. The banner appears when an in-stock product is priced below its MRP.'));
+     return;
+    }
+    const hero=el('div',null,'featured-preview'),copy=el('div'),shop=link(top.id);
+    shop.textContent='Shop now  →';
+    copy.append(el('small','Featured offers'),el('h3',heading(top)),line('On selected in-stock products'),shop);
+    hero.append(copy);
+    if(top.photos.length){
+     const img=el('img');img.alt=top.title;img.onerror=()=>img.remove();img.src=top.photos[0];hero.append(img);
+    }
+    const list=el('details'),rows=el('div',null,'featured-list');
+    list.append(el('summary','Featured products ('+deals.length+')'),rows);
+    for(const p of deals){
+     const a=link(p.id);
+     a.append(el('strong',p.title),el('span',money(p.mrp)+' → '+money(p.price)+(p.off?' · '+p.off+'% off':'')));
+     rows.append(a);
+    }
+    content.replaceChildren(hero,line('The highest in-stock discount sets this banner automatically. Adjust KPM product discounts below.'),list);
+   }catch{
+    content.replaceChildren(line('Could not load featured offers. Refresh to try again.'));
+   }finally{reload.disabled=false}
+  }
+  const reload=el('button','Refresh featured offers');reload.type='button';reload.onclick=refresh;
+  section.append(el('h3','Marketplace preview'),content,reload);area.append(section);
+  refresh();
+ }
  async function campaignEditor(area,identity,save,act){
   const editable=!identity.access||identity.access.offers==='full';
   const [rows,products]=await Promise.all([all('portal/campaigns'),all('portal/campaign-products')]);
@@ -642,6 +686,7 @@
     for(const x of earnings)record(area,x.order_id,x.partner_id,'Gross '+money(x.gross),x.commission==null?'No rate at checkout':'Commission '+money(x.commission)+' · Net '+money(x.gross-x.commission));
    }
    if(key==='campaigns'&&admin){
+    featuredPreview(area);
     await campaignEditor(area,identity,save,act);
     area.append(el('h3','KPM product discounts'),line('Applying a discount changes the selling price. Publishing a promotion does not.'));
     for(const x of await all('portal/discounts')){

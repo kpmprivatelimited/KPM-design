@@ -234,6 +234,52 @@
   }
   const deal = (p) => p.stock > 0 && p.mrp > p.price;
   const natural = (p) => /coconut|copra|kpm naturals/i.test(p.category + " " + p.name);
+  let promotions = [];
+  function promotionCard(s) {
+    const target = s.product ? 'data-product="'+escape(s.product)+'"' : 'data-group="all"';
+    return `<article class="promo-card" data-theme="${escape(s.theme)}">
+      <div><small>${escape(s.label)}</small><strong>${escape(s.heading)}</strong><p>${escape(s.sub)}</p>
+      <button class="promo-cta" ${target}>Shop now ${icon("ArrowRight",16)}</button></div>
+      ${s.photo?visual(s.photo,s.heading):""}</article>`;
+  }
+  function renderPromotions(campaigns) {
+    promotions=campaigns.filter(c=>!c.variantId||items.has(c.variantId)).map(c=>({
+      label:({offer:'New offer',announcement:'Announcement',banner:'Featured'})[c.kind]||'Featured',
+      heading:c.title,sub:c.description,theme:c.theme||'grove',product:c.variantId,group:'all',
+      photo:c.imageRevision ? api+'/commerce/campaign-images/'+encodeURIComponent(c.id)+'?v='+encodeURIComponent(c.imageRevision)
+        : items.get(c.variantId)?.photos[0]
+    }));
+    const area=$("#campaigns");
+    area.hidden=!promotions.length;
+    area.innerHTML=promotions.length?'<div class="sectionHead"><h2>New offers &amp; announcements</h2><button data-action="promotions">View all →</button></div><div class="promo-grid">'+promotions.slice(0,2).map(promotionCard).join("")+'</div>':'';
+    if(promotions.length){
+      slides=[...promotions.slice(0,4),...slides];
+      showSlide(0);
+    }
+    if(location.hash==='#offers')openOffers(false);
+  }
+  function leaveOffers(){
+    $("#offers").hidden=true;
+    $(".promo-products").replaceChildren();
+    $("#offers .promo-grid").replaceChildren();
+    if(location.hash==='#offers')history.replaceState(null,'',location.pathname+location.search);
+  }
+  function openOffers(push=true){
+    close();
+    if(push&&location.hash!=='#offers')history.pushState(null,'','#offers');
+    $("#home").hidden=$("#listing").hidden=true;
+    $("#offers").hidden=false;
+    const deals=[...items.values()].filter(deal).sort((a,b)=>b.off-a.off);
+    $("#offers .promo-grid").innerHTML=promotions.map(promotionCard).join("")||
+      (deals.length?'':'<p>No offers right now. <button class="outline" data-group="all">Shop all products</button></p>');
+    $("#offerDeals").hidden=!deals.length;
+    $(".promo-products").innerHTML=deals.map(p=>card(p)).join("");
+    if(push)window.scrollTo(0,0);
+  }
+  window.addEventListener("hashchange",()=>{
+    if(location.hash==="#offers")openOffers(false);
+    else if(!$("#offers").hidden)home();
+  });
   function paintHome() {
     const groups = [...categories.values()],
       data = [...items.values()];
@@ -285,6 +331,7 @@
         heading: offers[0].off ? "Up to " + offers[0].off + "% off" : "Top deals",
         sub: "On selected in-stock products",
         group: "deals",
+        product:offers[0].id,
         photo: offers[0].photos[0],
       });
     for (const c of sections)
@@ -304,6 +351,8 @@
     slide = (i + slides.length) % slides.length;
     const s = slides[slide];
     $(".hero").dataset.page = s.photo ? slide : 0;
+    if(s.theme)$(".hero").dataset.theme=s.theme;
+    else delete $(".hero").dataset.theme;
     $(".campaignImage").hidden = !!s.photo;
     $(".campaign .arrange")?.remove();
     if (s.photo)
@@ -314,7 +363,9 @@
     $(".kicker strong").textContent = s.label;
     $("h1").textContent = s.heading;
     $(".heroText p").textContent = s.sub;
-    $("#shopNow").dataset.group = s.group;
+    const action=$("#shopNow").dataset;
+    delete action.group;delete action.product;
+    if(s.product)action.product=s.product;else action.group=s.group;
     $$(".navarrow,.pages").forEach((el) => (el.hidden = slides.length < 2));
     $(".pages").innerHTML = slides
       .map(
@@ -373,6 +424,7 @@
   }
   function browse(key, term = "") {
     close();
+    leaveOffers();
     group = key;
     query = term;
     $("#query").value = term;
@@ -385,6 +437,7 @@
     $("#listing").scrollIntoView();
   }
   function home(section) {
+    leaveOffers();
     close();
     $("#home").hidden = false;
     $("#listing").hidden = true;
@@ -474,6 +527,7 @@
   }
   const actions = {
     home: () => home(),
+    promotions: () => openOffers(),
     reset() {
       budget = discount = false;
       results();
@@ -622,16 +676,7 @@
       if (!$("#listing").hidden) results();
       $(".loadMessage").hidden = items.size > 0;
       if (!loaded && location.hash === "#products") $("#products").scrollIntoView();
-      get("/commerce/public")
-        .then((campaigns) => {
-          $("#campaigns").hidden = !campaigns.length;
-          $("#campaigns").innerHTML = campaigns
-            .map((c) => "<div><h3>" + escape(c.title) + "</h3><p>" + escape(c.description) + "</p></div>")
-            .join("");
-        })
-        .catch(() => {
-          $("#campaigns").hidden = true;
-        });
+      get("/commerce/public").then(renderPromotions).catch(()=>renderPromotions([]));
       $(".loadMessage").textContent = "No products are available yet.";
       loaded = true;
       lastSync = Date.now();

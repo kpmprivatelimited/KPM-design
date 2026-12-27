@@ -11,7 +11,7 @@
     />
     <link rel="stylesheet" href="assets/storefront.css?v=53" />
     <link rel="stylesheet" href="assets/kpm-care.css?v=54" />
-  <link rel="stylesheet" href="assets/kpm-address.css?v=57"><script src="assets/kpm-address.js?v=57"></script></head>
+  <link rel="stylesheet" href="assets/kpm-address.css?v=57"><script src="assets/kpm-address.js?v=57"></script><link rel="stylesheet" href="assets/promotions.css?v=1"></head>
   <body>
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -792,7 +792,7 @@
             <svg width="17" height="17" aria-hidden="true"><use href="#store-Menu" /></svg>
             Shop all
           </button>
-          <button data-jump="deals">Featured offers</button>
+          <button data-action="promotions">Featured offers</button>
           <button data-action="categories" aria-haspopup="dialog">Shop by category</button>
           <button data-jump="naturals">
             <svg width="16" height="16" aria-hidden="true"><use href="#store-Leaf" /></svg>
@@ -930,6 +930,13 @@
             </a>
           </section>
         </div>
+        <section id="offers" hidden aria-labelledby="offerHeading">
+          <button class="outline" data-action="home">← Marketplace</button>
+          <h2 id="offerHeading">New offers &amp; announcements</h2>
+          <div class="promo-grid"></div>
+          <h2 id="offerDeals">Discounted products</h2>
+          <div class="promo-products"></div>
+        </section>
         <section id="listing" hidden>
           <button class="back" data-action="home">
             <svg width="17" height="17" aria-hidden="true"><use href="#store-ArrowLeft" /></svg>
@@ -965,7 +972,7 @@
           <div>
             <b>Discover</b>
             <button data-group="all">Shop all</button>
-            <button data-jump="deals">Featured offers</button>
+            <button data-action="promotions">Featured offers</button>
             <button data-jump="naturals">KPM Naturals</button>
             <button data-jump="story">Our story</button>
           </div>
@@ -1028,7 +1035,7 @@
       <div id="feedback" role="status"></div>
     </div>
     <script src="assets/kpm-category-art.js?v=52" defer></script>
-    <script src="assets/store.js?v=60" defer></script>
+    <script src="assets/store.js?v=61" defer></script>
     <script src="assets/kpm-support.js?v=48" defer></script>
   </body>
 </html>

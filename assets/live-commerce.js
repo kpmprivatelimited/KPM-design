@@ -33,8 +33,15 @@ async function refresh(){
  }else{
  const catalog=[];for(let page=1;page<=10;page++){const r=await api("products?page="+page+"&limit=100");catalog.push(...r.data);if(r.data.length<100)break;}
  if(token!==session)return;inv.append(node("h2","Choose products"));const lines=[];
- for(const p of catalog)for(const v of p.variants){if(v.currency!=="INR")continue;const row=node("div");row.className="line";row.append(node("strong",p.name+(v.sku?" · "+v.sku:"")),node("p",money(v.priceMinor)+" · Available: "+v.stockQuantity));const q=node("input");q.type="number";q.min="0";q.max=String(Math.min(v.stockQuantity,100));q.value="0";q.step="1";q.setAttribute("aria-label","Quantity for "+p.name+" "+v.id);q.disabled=!v.stockQuantity;row.append(q);lines.push({variantId:v.id,q});inv.append(row);}
- inv.append(button("Submit order request",async()=>{if(lines.some(x=>!x.q.checkValidity()||!Number.isSafeInteger(Number(x.q.value))))throw new Error("Enter valid quantities.");const items=lines.filter(x=>Number(x.q.value)>0).map(x=>({variantId:x.variantId,quantity:Number(x.q.value)})).sort((a,b)=>a.variantId.localeCompare(b.variantId));if(!items.length||items.length>20)throw new Error("Choose 1–20 product variants.");const fingerprint=JSON.stringify(items);if(attempt?.fingerprint!==fingerprint)attempt={fingerprint,key:crypto.randomUUID()};await api("commerce/orders","POST",{requestKey:attempt.key,items});attempt=null;await refresh();message("Request submitted for manual review.");}));
+ for(const p of catalog)for(const v of p.variants){if(v.currency!=="INR")continue;const row=node("div");row.className="line";row.append(node("strong",p.name+(v.sku?" · "+v.sku:"")),node("p",money(v.priceMinor)+" · Available: "+v.stockQuantity));const q=node("input");q.type="number";q.min="0";q.max=String(Math.min(v.stockQuantity,100));q.value="0";q.step="1";q.setAttribute("aria-label","Quantity for "+p.name+" "+v.id);q.disabled=!v.stockQuantity;row.append(q);lines.push({id:v.id,title:p.name,price:v.priceMinor/100,q});inv.append(row);}
+ inv.append(button("Continue to checkout",async()=>{
+  if(lines.some(x=>!x.q.checkValidity()))throw Error("Enter valid quantities.");
+  const bag=lines.filter(x=>Number(x.q.value)>0).map(({id,title,price,q})=>({id,title,price,qty:Number(q.value)}));
+  if(!bag.length||bag.length>20)throw Error("Choose 1–20 product variants.");
+  if(sessionStorage.getItem('kpm-bag')&&!confirm('Replace the current cart with this selection?'))return;
+  sessionStorage.setItem('kpm-bag',JSON.stringify(bag));
+  location.assign('../customer/checkout/');
+ }));
  }
  if(token!==session)return;const r=await api("commerce/orders?limit=100");if(token!==session)return;orders.append(node("h2","Recent order requests"));
  for(const o of r.data){const row=node("div");row.className="line";row.append(node("strong",o.id+" · "+KPMOrderProgress.label(o.status)),node("p",money(o.totalMinor)),KPMOrderProgress.render(o));for(const i of o.items)row.append(node("p",(i.name||i.variantId)+" × "+i.quantity));

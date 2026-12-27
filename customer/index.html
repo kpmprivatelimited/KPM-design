@@ -46,7 +46,7 @@
 <div class="layout">
 <aside class="side"><div class="user"><div class="avatar">G</div><div><b>Customer</b><small>Welcome to KPM</small></div></div>
 <nav class="menu" aria-label="Customer account navigation">
-<button class="active" data-tab="overview"><span>⌂</span> Overview</button><button data-tab="orders"><span>▤</span> My orders</button><button data-tab="tracking"><span>↗</span> Track order</button><button data-tab="addresses"><span>⌖</span> Addresses</button><button data-tab="rewards"><span>✳</span> KPM rewards</button><button data-tab="profile"><span>○</span> My profile</button><button data-tab="support"><span>♡</span> Help & support</button>
+<button class="active" data-tab="overview"><span>⌂</span> Overview</button><button id="orders" data-tab="orders"><span>▤</span> My orders</button><button data-tab="tracking"><span>↗</span> Track order</button><button data-tab="addresses"><span>⌖</span> Addresses</button><button data-tab="rewards"><span>✳</span> KPM rewards</button><button data-tab="profile"><span>○</span> My profile</button><button data-tab="support"><span>♡</span> Help & support</button>
 </nav></aside>
 <div class="main">
 <section id="tab-overview" class="tab"><div class="panel"><h2>Your account</h2><div class="live" data-live="overview" aria-live="polite"></div></div></section>
@@ -132,4 +132,4 @@ document.querySelector('[data-tab="profile"]').addEventListener('click',()=>{if(
 if(identity()?.role==='customer')loadProfile();
 })();
 </script>
-<script src="../assets/kpm-support.js?v=48" defer></script><script src="../assets/kpm-login.js?v=57" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/portals.js?v=57" defer></script></body></html>
+<script src="../assets/kpm-support.js?v=48" defer></script><script src="../assets/kpm-login.js?v=57" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/portals.js?v=58" defer></script></body></html>

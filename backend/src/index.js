@@ -1,3 +1,4 @@
+import {reconcile} from './account-auth/gateway.js';
 import { handleCommerce } from "./commerce.js";
 import { handleAuth, purgeExpiredAuth, purgeExpiredStaff } from "./auth.js";
 
@@ -189,7 +190,7 @@ async function listPublicProducts(url, env, headers) {
 }
 
 export default {
-  async scheduled(_controller, env) { await purgeExpiredAuth(env); await purgeExpiredStaff(env); },
+  async scheduled(_controller, env) { if(_controller?.cron==="*/5 * * * *")return reconcile(env); await purgeExpiredAuth(env); await purgeExpiredStaff(env); },
   async fetch(request, env) {
     const headers = cors(request, env);
 

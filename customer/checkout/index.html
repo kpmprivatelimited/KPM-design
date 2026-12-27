@@ -15,12 +15,30 @@
 #method label:has(:disabled){background:#f6f7f7;cursor:default}
 #method label:has(:disabled) strong:after{content:' · unavailable';color:#67736d;font-weight:400;font-size:12px}
 #pin-lookup-status,#payment-note,#fee-info{font-size:13px;color:#496051}
+
+#method label:has(:disabled){opacity:.62}
+#method label:has(:checked){background:#eef8ef;outline:2px solid #186043}
+#payment-status{max-width:600px;margin:20px auto;overflow-wrap:anywhere}
+#upi-form{text-align:center}#upi-form canvas{max-width:100%;width:237px;height:auto}#upi-form label{display:block;text-align:left;margin:16px 0}#upi-form input{width:100%;padding:12px;border:1px solid #b5c8bd;border-radius:10px;margin-top:6px}#upi-form strong{font-size:28px}#upi-form time{font-weight:bold;color:#864511}#payment-status a{display:block;margin-top:16px}
+#fee-info{white-space:pre-line}
 </style><link rel="stylesheet" href="../../assets/customer-site-redesign.css?v=1">
 <link rel="stylesheet" href="../../assets/kpm-address.css?v=57"><script src="../../assets/kpm-address.js?v=57"></script></head><body>
 <header class="top"><a class="brand" href="../../">KPM<small>PRIVATE LIMITED</small></a><div class="top-right"><a href="../../">← Continue shopping</a></div></header>
-<main class="wrap"><div class="intro"><div class="eyebrow">KPM MARKETPLACE</div><h1>Checkout</h1><p>Review your order request. No payment will be taken here.</p></div>
+<main class="wrap"><div class="intro"><div class="eyebrow">KPM MARKETPLACE</div><h1>Checkout</h1><p>Choose a saved address or enter a new one, then select how to pay.</p></div>
 <div id="empty-state" class="panel empty hidden">Your bag is empty. <a href="../../">Return to the marketplace</a> to add products.</div>
-<form id="checkout-form" class="layout">
+<section id="payment-status" class="panel" hidden aria-live="polite">
+<h2>Payment status</h2><p></p><button class="action" type="button">Check again</button><a href="../#orders">My orders</a></section>
+<template id="upi-screen">
+<form id="upi-form">
+<strong></strong><div id="merchant"></div><div id="code"></div>
+<a class="action" id="open-app">Open UPI app</a>
+<p>Time left to submit <time>02:00</time></p>
+<label>UPI transaction ID or UTR<input name="reference" autocomplete="off" required pattern="[A-Za-z0-9]{8,32}" maxlength="32" placeholder="Enter the ID from your payment receipt"></label>
+<label>Attach payment screenshot (optional)<input name="proof" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<small>JPG, PNG or WebP up to 10 MB. Crop out unrelated details. KPM will check the credit before dispatch.</small>
+<button type="submit" class="action">Submit and place order</button>
+<div role="alert"></div></form></template>
+<form id="checkout-form"  class="layout">
 <div>
 <section class="panel"><h2>1. Delivery address</h2><select id="saved" aria-label="Use a saved address" hidden></select><div class="fields">
 <label class="field">Full name<input name="name" required maxlength="80" placeholder="Recipient full name"></label>
@@ -35,12 +53,12 @@
 </div><p id="pin-lookup-status" class="hint" role="status">Enter a 6-digit PIN code to look up State, District and Village / Post office. If lookup is unavailable, manual text fields will appear.</p></section>
 <section class="panel"><h2>2. Payment method</h2>
 <div id="method" role="radiogroup" aria-label="Payment method">
-<label><input type="radio" name="paymentMethod" value="upi" required><span><strong>UPI</strong><small>Scan a QR code or open your UPI app after approval</small></span></label>
+<label><input type="radio" name="paymentMethod" value="upi" required disabled><span><strong>UPI</strong><small>Scan a QR code or open your UPI app to pay</small></span></label>
 <label><input type="radio" name="paymentMethod" value="cod" required disabled><span><strong>Cash on delivery</strong><small>Pay in cash when your order arrives</small></span></label>
-<label><input type="radio" name="paymentMethod" value="bank" required disabled><span><strong>Bank transfer</strong><small>Use account details from My orders</small></span></label>
+<label><input type="radio" name="paymentMethod" value="netbanking" required disabled><span><strong>NetBanking</strong><small>Choose your bank and pay securely</small></span></label>
 </div>
 <p id="payment-note" class="hint" aria-live="polite">Enter your delivery PIN to check available methods.</p></section></div>
-<aside><section class="panel"><h2>Order summary</h2><div id="checkout-items" class="items"></div><div class="total-row grand"><span>Product subtotal</span><b id="subtotal"></b></div><p class="secure-note" id="fee-info" aria-live="polite">Enter your PIN to check delivery charges.</p><button id="place-order" class="action" type="submit">Submit order request</button><p id="checkout-result" aria-live="polite"></p></section></aside>
+<aside><section class="panel"><h2>Order summary</h2><div id="checkout-items" class="items"></div><div class="total-row grand"><span>Product subtotal</span><b id="subtotal"></b></div><p class="secure-note" id="fee-info" aria-live="polite">Enter your PIN to check delivery charges.</p><button id="place-order" class="action" type="submit">Continue</button><p id="checkout-result" aria-live="polite"></p></section></aside>
 </form></main>
 <script>
 (()=>{
@@ -82,14 +100,18 @@ const feeInfo=document.getElementById('fee-info'),method=document.getElementById
 const payment=()=>form.elements.paymentMethod.value;
 function paymentChoices(available){
  for(const choice of form.elements.paymentMethod){
-  choice.disabled=available?!available[choice.value]:choice.value!=='upi';
+  choice.disabled=!available?.[choice.value];
   if(choice.disabled)choice.checked=false;
  }
  note.textContent=available?'Select a payment method to continue.':'Enter your delivery PIN to check available methods.';
- if(payment())method.onchange();
+ if(payment())method.onchange();else submit.textContent='Continue';
 }
+let sandbox=false;
 method.onchange=()=>{
- note.textContent=payment()==='cod'?'Pay the full amount in cash when your order is delivered.':payment()?'Once accepted, open My orders for '+(payment()==='bank'?'bank transfer':'UPI')+' details. Pay once and submit your transaction reference for verification.':'Select a payment method to continue.';
+ const m=payment();
+ submit.textContent=m==='cod'?'Place order':m==='upi'?'Pay with UPI':m?'Continue to NetBanking':'Continue';
+ note.textContent=m==='cod'?'Pay in cash when your order arrives.':m==='upi'?'Pay and submit your transaction ID within 2 minutes. KPM verifies payments before dispatch.':(sandbox?'Test checkout only. No real payments. ':'')+
+ (m?'Your order will be placed after the bank confirms payment.':'Select a payment method to continue.');
 };
 async function quote(){
  const pin=pinInput.value,seq=++sequence;
@@ -103,13 +125,113 @@ async function quote(){
   const {data}=await r.json();
   if(seq!==sequence||pin!==pinInput.value||current!==KPMAuth.getUser())return;
   fee=data.fee;quotedPin=pin;
-  paymentChoices(data.methods||{upi:true});
+  sandbox=data.gateway==='sandbox';
+  const online=!!data.gateway&&fee!=null;
+  paymentChoices({cod:data.methods?.cod,upi:data.manualUPI&&data.methods?.upi,netbanking:online&&data.methods?.netbanking});
+  if(!online&&!(data.manualUPI&&data.methods?.upi))note.textContent=(data.methods?.cod?'Choose cash on delivery. ':'No payment method is available. ')+(fee==null?'Online payment requires a confirmed delivery rate.':'UPI and NetBanking are currently unavailable.');
   feeInfo.textContent=fee===null?'Delivery and packing costs are subject to KPM review. Confirm costs before payment.':(data.packing!=null?'Packing '+money(data.packing/100)+'\nCourier '+money(data.courier/100):'Delivery and packing '+money(fee/100))+'\nTotal '+money(subtotal+fee/100);
  }catch{if(seq===sequence)feeInfo.textContent='Could not check delivery. Re-enter the PIN to try again.'}
 }
 for(const event of ['input','kpm-located'])pinInput.addEventListener(event,()=>{saved.value='';quote()});
+const panel=document.querySelector('#payment-status'),again=panel.querySelector('button'),message=panel.querySelector('p');
+let timer;
+const pendingKey=u=>'kpm-pending-'+u.id;
+const requestKeyFor=u=>'kpm-order-request-'+u.id;
+function finish(user,id,state){
+ clearTimeout(timer);panel.querySelector('form')?.remove();again.hidden=false;
+ const pending=JSON.parse(sessionStorage.getItem(pendingKey(user))||'null');
+ if(pending?.id===id){
+  sessionStorage.removeItem(requestKeyFor(user));
+  sessionStorage.removeItem(pendingKey(user));
+  if(state==='placed'&&pending.bag===sessionStorage.getItem('kpm-bag'))sessionStorage.removeItem('kpm-bag');
+ }
+ history.replaceState(null,'',location.pathname);
+ if(state==='placed'){location.replace('../#orders');return}
+ panel.querySelector('h2').textContent='Payment failed or timed out';
+ message.textContent='Order '+id+' was cancelled. Your cart is saved. If money was debited, do not pay again. Contact KPM at +91 90259 45243 with your transaction ID.';
+ again.disabled=false;again.textContent='Return to checkout';again.onclick=()=>location.reload();
+}
+async function compress(file){
+ if(!file)return '';
+ if(file.size>10485760||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Choose a JPG, PNG or WebP up to 10 MB.');
+ const img=await createImageBitmap(file),canvas=document.createElement('canvas');
+ try{
+  for(const size of [1600,1200,900]){
+   const ratio=Math.min(1,size/Math.max(img.width,img.height));
+   canvas.width=Math.round(img.width*ratio);canvas.height=Math.round(img.height*ratio);
+   const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   const encoded=canvas.toDataURL('image/jpeg',.8).split(',')[1];
+   if(encoded&&encoded.length<699000)return encoded;
+  }
+  throw Error('Crop your receipt and try again.');
+ }finally{img.close()}
+}
+function manual(user,data){
+ clearTimeout(timer);form.classList.add('hidden');empty.classList.add('hidden');panel.hidden=false;
+ panel.querySelector('h2').textContent='Pay with UPI';
+ message.textContent='Scan or open your app. Pay only once.';
+ again.hidden=true;panel.querySelector('form')?.remove();
+ again.before(document.querySelector('#upi-screen').content.cloneNode(true));
+ const f=panel.querySelector('form'),btn=f.querySelector('button'),err=f.querySelector('[role=alert]');
+ const params={pa:data.upi,pn:data.merchant,am:(data.total/100).toFixed(2),cu:'INR',tr:data.id.replaceAll('-',''),tn:'KPM '+data.id.slice(0,8)};
+ const uri='upi://pay?'+Object.entries(params).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+ f.querySelector('strong').textContent=money(data.total/100);
+ f.querySelector('#merchant').textContent=data.merchant+' · '+data.upi;
+ f.querySelector('a').href=uri;
+ try{const qr=KPMAuth.drawQR(uri);qr.setAttribute('aria-label','Scan to pay with UPI');f.querySelector('#code').append(qr)}catch{}
+ panel.scrollIntoView();
+ const end=Date.now()+data.seconds*1000;
+ function tick(){
+  const t=Math.max(0,Math.ceil((end-Date.now())/1000));
+  f.querySelector('time').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+  if(t)timer=setTimeout(tick,250);
+  else if(!btn.disabled){f.remove();again.hidden=false;verify(user,data.id)}
+ }
+ tick();
+ f.onsubmit=async e=>{
+  e.preventDefault();if(btn.disabled)return;
+  btn.disabled=true;err.textContent='Submitting…';
+  try{
+   const receipt=await compress(f.elements.proof.files[0]);
+   if(user!==KPMAuth.getUser())return;
+   const r=await KPMAuth.request('/api/commerce/portal/upi-proof',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:data.id,reference:f.elements.reference.value,receipt}),signal:AbortSignal.timeout(20000)});
+   const reply=await r.json();
+   if(user!==KPMAuth.getUser())return;
+   if(r.status===409)throw Error('This transaction ID is already in use. Check My orders before retrying.');
+   if(!r.ok||!['placed','failed'].includes(reply.data?.state))throw Error('Unable to confirm submission. Retry with the same ID. Do not pay again.');
+   return finish(user,data.id,reply.data.state);
+  }catch(e){err.textContent=e.message;btn.disabled=false;clearTimeout(timer);tick()}
+ };
+}
+async function verify(user,id,count=0){
+ clearTimeout(timer);
+ form.classList.add('hidden');empty.classList.add('hidden');panel.hidden=false;
+ again.disabled=true;message.textContent='Checking your payment…';
+ try{
+  const r=await KPMAuth.request('/api/commerce/portal/payment-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id}),signal:AbortSignal.timeout(20000)});
+  const {data}=await r.json();
+  if(user!==KPMAuth.getUser())return;
+  if(r.ok&&data?.id===id&&data.state==='upi')return manual(user,data);
+  if(r.ok&&data?.id===id&&['failed','placed'].includes(data.state))return finish(user,id,data.state);
+ }catch{}
+ if(user!==KPMAuth.getUser())return;
+ message.textContent='Payment not confirmed for '+id+'. Please do not pay again. We will keep checking.';
+ again.disabled=false;again.onclick=()=>verify(user,id);
+ if(count<12)timer=setTimeout(()=>verify(user,id,count+1),5000);
+}
+async function redirect(data){
+ if(!window.Cashfree)await new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='https://sdk.cashfree.com/js/v3/cashfree.js';
+  script.onload=resolve;script.onerror=reject;document.head.append(script);
+ });
+ await window.Cashfree({mode:data.mode}).checkout({paymentSessionId:data.session,redirectTarget:'_self'});
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 window.addEventListener('kpm-signed-in',async()=>{
  try {
+  const customer=KPMAuth.getUser(),pending=JSON.parse(sessionStorage.getItem(pendingKey(customer))||'null');
+  const id=pending?.id||new URLSearchParams(location.search).get('payment');
+  if(id&&/^[a-f0-9-]{36}$/.test(id))return verify(customer,id);
   const preferredPin = sessionStorage.getItem('kpm-store-pin');
   if(!pinInput.value && /^[1-9]\d{5}$/.test(preferredPin)){
    pinInput.value=preferredPin;
@@ -122,7 +244,7 @@ window.addEventListener('kpm-signed-in',async()=>{
   const r=await KPMAuth.request('/api/commerce/portal/addresses');
   if(!r.ok)return;
   const {data}=await r.json();if(user!==KPMAuth.getUser()||!data.length)return;
-  saved.replaceChildren(new Option('Use a saved address',''));
+  saved.replaceChildren(new Option('Enter a new address',''));
   for(const {details} of data){const d=JSON.parse(details);saved.add(new Option(d.type+' · '+d.name+' · '+d.address+' · '+d.pin,details))}
   saved.hidden=false;
  }catch{}
@@ -138,12 +260,13 @@ saved.onchange=()=>{
  quote();
  pinStatus.textContent='Check your saved address before submitting.';
 };
-window.addEventListener('kpm-signed-out',()=>{addressLookup.reset();form.reset();quote();saved.hidden=true;saved.replaceChildren();result.textContent='';pinStatus.textContent='Enter a PIN code.'});
+window.addEventListener('kpm-signed-out',()=>{clearTimeout(timer);panel.hidden=true;panel.querySelector('form')?.remove();again.hidden=false;if(bag.length)form.classList.remove('hidden');addressLookup.reset();form.reset();quote();saved.hidden=true;saved.replaceChildren();result.textContent='';pinStatus.textContent='Enter a PIN code.'});
 form.onsubmit=async event=>{
  event.preventDefault();
  if(!bag.length||submit.disabled)return;
  if(!quotedPin&&/^[1-9]\d{5}$/.test(pinInput.value)){await quote();result.textContent='Review the delivery charges and choose how to pay.';return}
- if(!form.reportValidity()||!payment())return;
+ if(!form.reportValidity())return;
+ if(!payment()){result.textContent='Choose a payment method or check your delivery PIN.';return}
  const user=KPMAuth.getUser();if(!user)return;
  const delivery=Object.fromEntries(new FormData(form));delete delivery.paymentMethod;
  for(const [key,field] of Object.entries(addressFields))delivery[key]=field.manual.hidden?field.select.value:field.manual.value;
@@ -153,16 +276,25 @@ form.onsubmit=async event=>{
  const items=bag.map(i=>({variantId:i.id,quantity:i.qty,expectedPrice:Math.round(i.price*100)}));
  submit.disabled=true;result.textContent='Submitting…';
  try{
-  const key='kpm-order-request-'+user.id;
+  const key=requestKeyFor(user);
   const requestKey=sessionStorage.getItem(key)||crypto.randomUUID();
   sessionStorage.setItem(key,requestKey);
-  const response=await KPMAuth.request('/api/commerce/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey,items,delivery,fee,paymentMethod:payment()}),signal:AbortSignal.timeout(20000)});
+  const response=await KPMAuth.request('/api/commerce/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({checkoutVersion:2,requestKey,items,delivery,fee,paymentMethod:payment()}),signal:AbortSignal.timeout(20000)});
   const data=await response.json();if(user!==KPMAuth.getUser())return;
   if(!response.ok||!data.id){
    if(data.error==='METHOD_UNAVAILABLE'){await quote();throw Error('Choose an available payment method.')}
    if(data.error==='IDEMPOTENCY_CONFLICT')throw Error('A previous request may already exist. Check My orders before starting a new bag.');
    if(response.status<500)sessionStorage.removeItem(key);
    throw Error(({400:'Check the address and quantities.',409:'Stock or pricing changed. Return to the store and review your bag.',429:'You have reached the open order limit.'})[response.status]||'Could not submit. Check My orders before retrying.');
+  }
+  if(data.state){
+   sessionStorage.setItem(pendingKey(user),JSON.stringify({id:data.id,bag:sessionStorage.getItem('kpm-bag')}));
+   if(data.state==='upi')return manual(user,data);
+   if(data.state!=='pending')return finish(user,data.id,data.state);
+   form.classList.add('hidden');
+   if(data.session)try{await redirect(data)}catch{}
+   if(user===KPMAuth.getUser())return verify(user,data.id);
+   return;
   }
   sessionStorage.removeItem(key);sessionStorage.removeItem('kpm-bag');
   bag=[];form.reset();location.replace('../#orders');

@@ -1,3 +1,4 @@
+import {gateway,checkPayment,submitUPI,expireUPI} from './gateway.js';
 import {monitorAccess} from "./login-monitor.js";
 const json=(data,status,headers)=>Response.json(data,{status,headers:{"cache-control":"no-store",...headers}});
 const error=(code,status,headers)=>json({error:code},status,headers);
@@ -67,7 +68,7 @@ function commerceModule(path){
   'invoice-profile':'invoices',whatsapp:'whatsapp',documents:'partners',document:'partners',
   discounts:'offers',rates:'delivery',commissions:'payments',earnings:'payments',rewards:'loyalty',
   logins:'customers',settlements:'payments',campaigns:'offers',listings:'products',reviews:'reviews',
-  payment:'payments',returns:'delivery',dispatch:'delivery'
+  'upi-receipt':'payments',payment:'payments',returns:'delivery',dispatch:'delivery'
  })[key];
  return ({orders:'orders',monitor:'dashboard',catalogue:'products',inventory:'products'})[section];
 }
@@ -100,7 +101,7 @@ async function orders(db,a,url,headers,rights){
  const bindings=customer?[customer]:a.role==="customer"?[a.id]:a.role==="partner"?[a.partner_id]:[];
  // Partner sees only its own lines and subtotal; no customer identity, other seller data or address.
  const mine=a.role==="partner"?"AND i.partner_id=?":"";
- const rows=await db.prepare(`WITH selected AS (SELECT o.id,o.status,o.created_at,o.currency,o.customer_id FROM orders o WHERE 1=1 ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?)
+ const rows=await db.prepare(`WITH selected AS (SELECT o.id,o.status,o.created_at,o.currency,o.customer_id FROM orders o WHERE o.delivery_mode NOT GLOB 'awaiting_*' ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?)
  SELECT s.id,s.status,s.created_at AS createdAt,s.currency,i.id itemId,
  (SELECT json_group_array(json_object('from',from_status,'status',to_status,'at',created_at))
    FROM (SELECT from_status,to_status,created_at FROM commerce_order_reviews WHERE order_id=s.id ORDER BY rowid)) statusHistory,
@@ -110,8 +111,8 @@ async function orders(db,a,url,headers,rights){
  (SELECT decision_note FROM portal_returns WHERE order_id=s.id) returnNote,
  (SELECT fee FROM portal_order_fees WHERE order_id=s.id) fee,
  (SELECT details FROM portal_delivery WHERE order_id=s.id) delivery,
- COALESCE(opts.method,'upi') paymentMethod,opts.packing,opts.courier,
- (CASE WHEN opts.method='cod' THEN (SELECT status FROM payments WHERE order_id=s.id AND provider='cod')
+ CASE WHEN EXISTS(SELECT 1 FROM payments WHERE order_id=s.id AND provider='cashfree_netbanking') OR opts.bank='{"gateway":"netbanking"}' THEN 'netbanking' ELSE COALESCE(opts.method,'upi') END paymentMethod,opts.packing,opts.courier,
+ (CASE WHEN (SELECT delivery_mode FROM orders WHERE id=s.id)='payment_failed' THEN 'failed' WHEN opts.method='cod' THEN (SELECT status FROM payments WHERE order_id=s.id AND provider='cod')
  ELSE (SELECT status FROM payment_claims WHERE order_id=s.id) END) payment,
  (SELECT reference FROM payment_claims WHERE order_id=s.id) reference,`}
  ${a.role==="admin"?"s.customer_id customerId,":""}i.variant_id AS variantId,p.name,i.quantity,i.unit_price_minor AS unitPriceMinor
@@ -136,6 +137,7 @@ async function orders(db,a,url,headers,rights){
  }
  return json({data:[...result.values()]},200,headers);
 }
+const manualReady=env=>upiReady(env)&&env.MERCHANT_UPI_ID.trim().toLowerCase()==='mohaneng0011@oksbi';
 const upiReady=env=>!!(env.MANUAL_UPI_ENABLED==='true'&&env.MERCHANT_UPI_ID&&env.MERCHANT_UPI_NAME);
 // Optional merchant adapter. The external checkout can submit a reference for
 // manual review. Only the existing payment_claim_decisions workflow verifies it.
@@ -225,19 +227,29 @@ async function requestOrder(req,env,a,headers){
  if(b.delivery!==undefined&&!delivery)return error("INVALID_ADDRESS",400,headers);
  const fee=b.fee??null;
  if(fee!==null&&(!delivery||!integer(fee,0,10000000)))return error("INVALID_ORDER",400,headers);
- const method=b.paymentMethod===undefined?'upi':b.paymentMethod;
- if(!['upi','cod','bank'].includes(method)||(!delivery&&method!=='upi'))return error("INVALID_PAYMENT_METHOD",400,headers);
- const fp=await hash(JSON.stringify(delivery?{items,delivery,...(method==='upi'?{}:{method}),...(fee===null?{}:{fee})}:items));
+ // Older clients can still submit manual review requests. Only v2 reserves a timed checkout.
+ const modern=b.checkoutVersion===2;
+ const method=modern?b.paymentMethod:(b.paymentMethod??'upi');
+ const online=modern&&['upi','netbanking'].includes(method);
+ if(modern?(!delivery||(!online&&method!=='cod')):(!['upi','bank','cod'].includes(method)||(!delivery&&method!=='upi')))return error("INVALID_PAYMENT_METHOD",400,headers);
+ if(online&&(!(method==="upi"?manualReady(env):gateway(env))||fee===null||items.some(i=>!i.expectedPrice)))return error('METHOD_UNAVAILABLE',409,headers);
+ const fp=await hash(JSON.stringify(delivery?{items,delivery,...(modern?{method,checkoutVersion:2}:method==='upi'?{}:{method}),...(fee===null?{}:{fee})}:items));
+ const open=async order=>{
+  if(!online)return json(order,200,headers);
+  try{return json(await checkPayment(env,order.id,a.id,true),200,headers)}
+  catch{return json({id:order.id,state:'pending'},202,headers)}
+ };
  const previous=()=>db.prepare("SELECT r.order_id AS id,r.request_fingerprint AS fingerprint,o.status,o.total_minor AS totalMinor FROM commerce_order_requests r JOIN orders o ON o.id=r.order_id WHERE r.customer_id=? AND r.request_key=?").bind(a.id,b.requestKey).first();
- const replay=old=>old.fingerprint===fp?json({id:old.id,status:old.status,totalMinor:old.totalMinor},200,headers):error("IDEMPOTENCY_CONFLICT",409,headers);
+ const replay=old=>old.fingerprint===fp?open({id:old.id,status:old.status,totalMinor:old.totalMinor}):error("IDEMPOTENCY_CONFLICT",409,headers);
+ await expireUPI(db);
  const old=await previous();if(old)return replay(old);
  const id=crypto.randomUUID();
  if(delivery){
   const cfg=await checkoutConfig(db);
-  if(method==='cod'&&!cfg.cod||method==='bank'&&!cfg.bank||b.paymentMethod==='upi'&&!upiReady(env))return error('METHOD_UNAVAILABLE',409,headers);
+  if(method==='cod'&&!cfg.cod||method==='bank'&&!cfg.bank||!modern&&b.paymentMethod==='upi'&&!upiReady(env))return error('METHOD_UNAVAILABLE',409,headers);
  }
  try{
- const batch=[db.prepare("INSERT INTO orders(id,customer_id,status,total_minor,currency,delivery_mode) VALUES(?,?,'requested',0,'INR','pending_review')").bind(id,a.id),
+ const batch=[db.prepare("INSERT INTO orders(id,customer_id,status,total_minor,currency,delivery_mode) VALUES(?,?,'requested',0,'INR',?)").bind(id,a.id,online&&method==='upi'?'awaiting_manual':online?'awaiting_'+env.CASHFREE_MODE+'_'+method:'pending_review'),
  db.prepare("INSERT INTO commerce_order_requests(order_id,customer_id,request_key,request_fingerprint) VALUES(?,?,?,?)").bind(id,a.id,b.requestKey,fp)];
  if(delivery)batch.push(db.prepare("INSERT INTO portal_delivery(order_id,details) VALUES(?,?)").bind(id,JSON.stringify(delivery)));
  // Compare the displayed PIN quote and unit prices in the same transaction as stock reservation.
@@ -246,9 +258,9 @@ async function requestOrder(req,env,a,headers){
  .bind(id,delivery.pin,fee,fee??0));
  if(delivery)batch.push(db.prepare(`INSERT INTO portal_order_options(order_id,method,packing,courier,bank)
  SELECT ?,CASE WHEN ?='cod' AND COALESCE(cfg.cod,1)=0 THEN NULL ELSE ? END,parts.packing,parts.courier,
- CASE WHEN ?='bank' THEN cfg.bank END FROM (SELECT 1)
+ CASE ? WHEN 'netbanking' THEN '{"gateway":"netbanking"}' WHEN 'bank' THEN cfg.bank END FROM (SELECT 1)
  LEFT JOIN portal_rate_parts parts ON parts.pin=? LEFT JOIN portal_checkout_config cfg ON cfg.id=1`)
- .bind(id,method,method,method,delivery.pin));
+ .bind(id,method,method==="netbanking"?"bank":method,method,delivery.pin));
  for(const x of items)batch.push(db.prepare(`INSERT INTO order_items(id,order_id,variant_id,partner_id,quantity,unit_price_minor)
  VALUES(?,?,?,(SELECT p.partner_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=?),?,(SELECT original FROM portal_prices WHERE id=? AND net>0 AND net=COALESCE(?,net)))`).bind(crypto.randomUUID(),id,x.variantId,x.variantId,x.quantity,x.variantId,x.expectedPrice??null));
  // Reserve with the original list price required by commerce_reserve_stock, then
@@ -262,6 +274,7 @@ async function requestOrder(req,env,a,headers){
  await db.batch(batch);
  }catch(e){const retry=await previous();if(retry)return replay(retry);if(String(e).includes("COMMERCE_ORDER_LIMIT"))return error("ORDER_LIMIT",429,headers);if(/COMMERCE_STOCK_OR_PRODUCT_UNAVAILABLE|NOT NULL constraint failed|FOREIGN KEY constraint failed/.test(String(e)))return error("STOCK_UNAVAILABLE",409,headers);throw e;}
  const created=await previous();
+ if(online)return open(created);
  return json({id:created.id,status:created.status,totalMinor:created.totalMinor},201,headers);
 }
 async function review(req,db,a,id,headers){
@@ -271,7 +284,7 @@ async function review(req,db,a,id,headers){
  const allowed=b.status==="cancelled"&&a.role==="admin"?"('requested','accepted')":"('requested')";
  const own=a.role==="customer"?"AND customer_id=?":"";
  const result=await db.prepare(`INSERT INTO commerce_order_reviews(id,order_id,actor_id,from_status,to_status)
- SELECT ?,id,?,status,? FROM orders WHERE id=? AND status IN ${allowed} ${own}
+ SELECT ?,id,?,status,? FROM orders WHERE id=? AND delivery_mode NOT GLOB 'awaiting_*' AND status IN ${allowed} ${own}
  AND EXISTS(SELECT 1 FROM commerce_order_requests WHERE order_id=orders.id) RETURNING order_id AS id,to_status AS status`)
  .bind(crypto.randomUUID(),a.id,b.status,id,...(a.role==="customer"?[a.id]:[])).first();
  if(!result)return error("NOT_FOUND_OR_INVALID_TRANSITION",409,headers);
@@ -417,7 +430,7 @@ async function monitor(db,a,url,h,rights){
    (SELECT json_group_array(json_object('id',r.id,'amount',r.amount_minor,'status',r.status))
       FROM payments p JOIN refunds r ON r.payment_id=p.id WHERE p.order_id=o.id) refunds
    FROM orders o LEFT JOIN account_credentials ac ON ac.user_id=o.customer_id
-   WHERE o.id>? AND datetime(o.created_at)>=datetime(?,'-330 minutes')
+   WHERE o.delivery_mode NOT GLOB 'awaiting_*' AND o.id>? AND datetime(o.created_at)>=datetime(?,'-330 minutes')
      AND datetime(o.created_at)<datetime(?,'+1 day','-330 minutes')
    ORDER BY o.id LIMIT 201`).bind(after,from,to).all();
  const items=rows.results.slice(0,200).map(x=>({...x,shipments:JSON.parse(x.shipments),refunds:JSON.parse(x.refunds)}));
@@ -515,10 +528,27 @@ async function portal(req,env,a,url,h){
  const denied=()=>error("FORBIDDEN",403,h);
  const uuid=()=>crypto.randomUUID();
  const payReady=upiReady(env);
+ if(key==='upi-proof'&&buyer&&req.method==='POST'){
+  const data=await body(req,701000);
+  if(!idOK(data?.id)||typeof data.reference!=='string'||!await submitUPI(db,a.id,data))return bad();
+  const status=await checkPayment(env,data.id,a.id);
+  return status?ok(status):denied();
+ }
+ if(key==='upi-receipt'&&admin&&req.method==='GET'){
+  const row=await query('SELECT r.jpeg FROM checkout_receipts r JOIN payment_claims c ON c.order_id=r.order_id AND c.reference=r.reference WHERE r.order_id=?',url.searchParams.get('id')).first();
+  if(!row)return error('NO_RECEIPT',404,h);
+  return new Response(new Uint8Array(row.jpeg),{headers:{...h,'Cache-Control':'no-store','Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff'}});
+ }
+ if(key==='payment-status'&&buyer&&req.method==='POST'){
+  const id=(await body(req))?.id;
+  if(!idOK(id))return bad();
+  const status=await checkPayment(env,id,a.id);
+  return status?ok(status):denied();
+ }
  if(key==='youpi'&&buyer&&req.method==='POST')return startYoupi(req,env,a,h);
  if(key==='checkout-config'){
   if(!admin||!await query('SELECT 1 FROM account_super_admin WHERE user_id=?',a.id).first())return denied();
-  if(req.method==='GET')return ok({...await checkoutConfig(db),upi:payReady?env.MERCHANT_UPI_ID:null,youpi:!!youpiConfig(env)});
+  if(req.method==='GET')return ok({...await checkoutConfig(db),gateway:gateway(env)?env.CASHFREE_MODE:null,upi:payReady?env.MERCHANT_UPI_ID:null,youpi:!!youpiConfig(env)});
   if(req.method!=='POST')return bad();
   const b=await body(req);
   if(!integer(b?.version,0,2147483646)||typeof b.cod!=='boolean')return bad();
@@ -528,7 +558,7 @@ async function portal(req,env,a,url,h){
    if(typeof name!=='string'||!name.trim()||name.length>100||typeof account!=='string'||!/^\d{6,24}$/.test(account)||typeof ifsc!=='string'||!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))return bad();
    bank=JSON.stringify({name:name.trim(),account,ifsc});
   }
-  if(!payReady&&!bank&&!b.cod)return bad();
+  if(!payReady&&!gateway(env)&&!bank&&!b.cod)return bad();
   const [saved]=await db.batch([
    query(`INSERT INTO portal_checkout_config(id,cod,bank,version,actor)
     SELECT 1,?,?,?+1,? WHERE COALESCE((SELECT version FROM portal_checkout_config WHERE id=1),0)=?
@@ -569,7 +599,7 @@ async function portal(req,env,a,url,h){
    if(!/^[1-9]\d{5}$/.test(pin))return bad();
    const rate=await query("SELECT fee,packing,courier FROM portal_rates LEFT JOIN portal_rate_parts ON pin=id WHERE id=?",pin).first();
    const cfg=await checkoutConfig(db);
-   return ok({fee:rate?.fee??null,packing:rate?.packing,courier:rate?.courier,methods:{upi:payReady,cod:cfg.cod,bank:!!cfg.bank}});
+   return ok({fee:rate?.fee??null,packing:rate?.packing,courier:rate?.courier,manualUPI:manualReady(env),methods:{upi:manualReady(env)&&!!rate,cod:cfg.cod,bank:!!cfg.bank,netbanking:!!gateway(env)&&!!rate},gateway:gateway(env)?env.CASHFREE_MODE:null});
   }
   if(key==="discounts"&&admin)return list("SELECT v.id,p.name,v.price_minor,d.percent,prices.net FROM product_variants v JOIN products p ON p.id=v.product_id LEFT JOIN portal_discounts d ON d.id=v.id JOIN portal_prices prices ON prices.id=v.id WHERE p.ownership_type='kpm' AND v.is_active=1 ORDER BY p.name,v.id");
   if(key==="rates"&&admin)return list("SELECT id,fee,packing,courier FROM portal_rates LEFT JOIN portal_rate_parts ON pin=id ORDER BY id");
@@ -718,7 +748,12 @@ async function portal(req,env,a,url,h){
   const [written]=await db.batch([
    query(`INSERT INTO payment_claim_decisions(id,claim_id,admin_id,decision,note,created_at)
    SELECT ?,id,?,?,?,unixepoch() FROM payment_claims WHERE order_id=? AND status='pending' AND reference=?`,decision,a.id,b.status,b.reference,b.id,b.reference),
-   query("UPDATE payments SET provider='bank_transfer' WHERE id=? AND EXISTS(SELECT 1 FROM portal_order_options WHERE order_id=payments.order_id AND method='bank')",decision)
+   query("UPDATE payments SET provider='bank_transfer' WHERE id=? AND EXISTS(SELECT 1 FROM portal_order_options WHERE order_id=payments.order_id AND method='bank')",decision),
+   query(`INSERT INTO commerce_order_reviews(id,order_id,actor_id,from_status,to_status)
+    SELECT ?,c.order_id,d.admin_id,'accepted','cancelled' FROM payment_claim_decisions d
+    JOIN payment_claims c ON c.id=d.claim_id WHERE d.id=? AND d.decision='rejected'
+    AND EXISTS(SELECT 1 FROM portal_order_options WHERE order_id=c.order_id AND method='upi')
+    AND EXISTS(SELECT 1 FROM commerce_order_reviews WHERE order_id=c.order_id AND actor_id=c.customer_id AND to_status='accepted')`,uuid(),decision)
   ]);
   return written.meta.changes?ok({id:decision}):error("CONFLICT",409,h);
  }

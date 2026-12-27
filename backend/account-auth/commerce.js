@@ -470,12 +470,12 @@ export async function handleCommerce(req,env,headers){
  if(req.method==="GET"&&route.pathname==="/api/commerce/public"){
    const variant=route.searchParams.get("variant");
    const query=variant?env.DB.prepare("SELECT rating, body FROM reviews JOIN order_items i ON i.id=order_item_id WHERE i.variant_id=? AND moderation_status='approved' ORDER BY reviews.rowid DESC LIMIT 50").bind(variant)
-    :env.DB.prepare("SELECT id,title,description,kind,theme,variantId,imageRevision FROM marketplace_campaigns ORDER BY position DESC");
+    :env.DB.prepare("SELECT id,title,description,kind,theme,variantId,imageRevision,startDate,endDate FROM scheduled_marketplace_campaigns ORDER BY position DESC");
    return json({data:(await query.all()).results},200,headers);
  }
  const campaignImage=/^\/api\/commerce\/campaign-images\/([A-Za-z0-9_-]{1,100})$/.exec(route.pathname);
  if(campaignImage&&req.method==="GET"){
-  const row=await env.DB.prepare("SELECT d.jpeg FROM marketplace_campaigns m JOIN portal_campaign_designs d ON m.id=d.id WHERE m.id=? AND m.imageRevision=?").bind(campaignImage[1],route.searchParams.get('v')||'').first();
+  const row=await env.DB.prepare("SELECT d.jpeg FROM scheduled_marketplace_campaigns m JOIN portal_campaign_designs d ON m.id=d.id WHERE m.id=? AND m.imageRevision=?").bind(campaignImage[1],route.searchParams.get('v')||'').first();
   return row?new Response(Uint8Array.from(atob(row.jpeg),c=>c.charCodeAt(0)),{headers:{...headers,"Content-Type":"image/jpeg","X-Content-Type-Options":"nosniff","Cache-Control":"no-store"}}):error("NOT_FOUND",404,headers);
  }
  const image=/^\/api\/commerce\/category-images\/([A-Za-z0-9_-]{1,100})$/.exec(route.pathname);
@@ -671,8 +671,12 @@ async function portal(req,env,a,url,h){
    return row?ok(row.jpeg):bad();
   }
   if(key==="campaigns"&&admin)return list(`SELECT c.id,c.title,c.description,c.status,c.created_at,
-    COALESCE(d.display_kind,c.kind) kind,d.theme,d.variant_id variantId,d.revision,d.jpeg IS NOT NULL hasImage
-    FROM portal_campaigns c LEFT JOIN portal_campaign_designs d ON d.id=c.id ORDER BY c.rowid DESC`);
+    COALESCE(d.display_kind,c.kind) kind,d.theme,d.variant_id variantId,d.revision,d.jpeg IS NOT NULL hasImage,
+    s.start_date startDate,s.end_date endDate,
+    CASE WHEN s.end_date<date('now','+330 minutes') THEN 'expired'
+      WHEN s.start_date>date('now','+330 minutes') THEN 'scheduled' ELSE 'published' END scheduleStatus
+    FROM portal_campaigns c LEFT JOIN portal_campaign_designs d ON d.id=c.id
+    LEFT JOIN portal_campaign_schedule s ON s.id=c.id ORDER BY c.rowid DESC`);
   if(key==="campaigns"&&!buyer)return list("SELECT id,title,description,kind,status,created_at FROM portal_campaigns "+(seller?"WHERE partner_id=? ":"")+"ORDER BY rowid DESC",...(seller?[a.partner_id]:[]));
   if(key==="listings"&&admin)return list("SELECT p.id,p.name,p.description,p.status,pp.display_name,v.price_minor FROM products p JOIN partner_profiles pp ON pp.id=p.partner_id JOIN product_variants v ON p.id=v.product_id WHERE p.ownership_type='partner' AND p.status='pending_review' ORDER BY p.rowid");
   if(key==="reviews"&&!buyer)return list(`SELECT r.id,p.name,r.rating,r.body,r.moderation_status FROM reviews r JOIN order_items i ON i.id=r.order_item_id JOIN product_variants v ON v.id=i.variant_id JOIN products p ON p.id=v.product_id
@@ -725,6 +729,9 @@ async function portal(req,env,a,url,h){
    if(typeof b.image!=="string"||b.image.length>420000||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(b.image))return bad();
    try{if(!atob(b.image).endsWith("\xff\xd9"))return bad()}catch{return bad()}
   }
+  const dateOK=v=>v==null||(typeof v==='string'&&/^[1-9]\d{3}-\d\d-\d\d$/.test(v)&&
+    Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v);
+  if(!dateOK(b.startDate)||!dateOK(b.endDate)||b.startDate&&b.endDate&&b.startDate>b.endDate)return bad();
   const kind=b.kind==="announcement"?"banner":b.kind;
   const available="(? IS NULL OR EXISTS(SELECT 1 FROM campaign_products WHERE id=?))";
   const write=editing?
@@ -737,7 +744,11 @@ async function portal(req,env,a,url,h){
     SELECT ?,?,?,?,?,? WHERE changes()=1 ON CONFLICT(id) DO UPDATE SET display_kind=excluded.display_kind,
     theme=excluded.theme,variant_id=excluded.variant_id,revision=excluded.revision,
     jpeg=CASE WHEN ? THEN excluded.jpeg ELSE portal_campaign_designs.jpeg END`,
-    id,b.kind,b.theme,variant,uuid(),b.image??null,Number(b.image!==undefined))]);
+    id,b.kind,b.theme,variant,uuid(),b.image??null,Number(b.image!==undefined)),
+   query(`INSERT INTO portal_campaign_schedule(id,start_date,end_date)
+     SELECT ?,?,? WHERE changes()=1 AND ?=1 ON CONFLICT(id) DO UPDATE SET
+     start_date=excluded.start_date,end_date=excluded.end_date`,
+     id,b.startDate??null,b.endDate??null,Number(b.startDate!==undefined||b.endDate!==undefined))]);
   return result.meta.changes?ok({id}):error("CAMPAIGN_CONFLICT",409,h);
  }
  if(req.method==="DELETE"&&key==="addresses"&&buyer&&idOK(b.id))

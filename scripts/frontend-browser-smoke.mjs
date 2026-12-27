@@ -235,7 +235,8 @@ try {
   await page.locator('#shopNow').click();
   await page.locator('#inside h2',{hasText:'Fresh Coconut'}).waitFor({timeout:5000});
   await page.locator('dialog #close').click();
-  await page.locator('#campaigns [data-action=promotions]').click();
+  if(await page.locator('#campaigns').count())throw Error('Duplicate homepage promotions section');
+  await page.locator('.subnav [data-action=promotions]').click();
   await page.locator('#offers .promo-cta').click();
   await page.locator('#inside h2',{hasText:'Fresh Coconut'}).waitFor({timeout:5000});
   await page.locator('dialog #close').click();
@@ -431,15 +432,19 @@ try {
   await page.locator('button[data-tab="campaigns"]').click();
   const promo=page.locator('#tab-campaigns .promo-form');
   await promo.locator('select').first().selectOption('announcement',{timeout:5000});
-  await promo.locator('input:not([type=file])').fill('Weekend special');
+  await promo.getByLabel('Title').fill('Weekend special');
   await promo.locator('textarea').fill('Fresh today');
+  await promo.locator('[name=startDate]').fill('2027-01-10');
+  await promo.locator('[name=endDate]').fill('2027-01-09');
+  if(await promo.evaluate(f=>f.checkValidity()))throw Error('Reversed schedule accepted');
+  await promo.locator('[name=endDate]').fill('2027-01-12');
   await promo.locator('select').last().selectOption('variant');
   await promo.locator('[data-theme=ocean]').click();
   await promo.locator('input[type=file]').setInputFiles({name:'announcement.jpg',mimeType:'image/jpeg',buffer:customImage});
   await promo.locator('img').waitFor({timeout:5000});
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('/portal/campaigns')&&r.request().method()==='POST',{timeout:5000}),promo.locator('button[type=submit]').click()]);
   await page.locator('#tab-campaigns .promo-form textarea').waitFor({timeout:5000});
-  if(postedPromotion?.variantId!=='variant'||postedPromotion?.theme!=='ocean'||postedPromotion.kind!=='announcement'||!postedPromotion.image?.startsWith('/9j/'))throw Error('Campaign publish data missing');
+  if(postedPromotion?.startDate!=='2027-01-10'||postedPromotion?.endDate!=='2027-01-12'||postedPromotion?.variantId!=='variant'||postedPromotion?.theme!=='ocean'||postedPromotion.kind!=='announcement'||!postedPromotion.image?.startsWith('/9j/'))throw Error('Campaign publish data missing');
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
   if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {

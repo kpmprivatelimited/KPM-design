@@ -234,7 +234,27 @@
   }
   const deal = (p) => p.stock > 0 && p.mrp > p.price;
   const natural = (p) => /coconut|copra|kpm naturals/i.test(p.category + " " + p.name);
-  let promotions = [];
+  let promotions = [], standardSlides = [], lastCampaigns = [], campaignRequest = 0;
+  const indiaDay=()=>new Date(Date.now()+330*60000).toISOString().slice(0,10);
+  let displayedDay=indiaDay();
+  function refreshPromotions(){
+    const request=++campaignRequest;
+    get("/commerce/public").then(rows=>{
+      if(request===campaignRequest)renderPromotions(rows);
+    }).catch(()=>{if(request===campaignRequest)renderPromotions(lastCampaigns)});
+  }
+  function checkPromotionDate(){
+    if(displayedDay===indiaDay())return;
+    renderPromotions(lastCampaigns);
+    refreshPromotions();
+  }
+  function scheduleMidnight(){
+    const tomorrow=86400000-(Date.now()+330*60000)%86400000;
+    setTimeout(()=>{checkPromotionDate();scheduleMidnight()},tomorrow+100);
+  }
+  scheduleMidnight();
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkPromotionDate()});
+  window.addEventListener("pageshow",checkPromotionDate);
   function promotionCard(s) {
     const target = s.product ? 'data-product="'+escape(s.product)+'"' : 'data-group="all"';
     return `<article class="promo-card" data-theme="${escape(s.theme)}">
@@ -243,19 +263,17 @@
       ${s.photo?visual(s.photo,s.heading):""}</article>`;
   }
   function renderPromotions(campaigns) {
-    promotions=campaigns.filter(c=>!c.variantId||items.has(c.variantId)).map(c=>({
+    displayedDay=indiaDay();
+    lastCampaigns=campaigns;
+    promotions=campaigns.filter(c=>(!c.startDate||c.startDate<=displayedDay)&&
+      (!c.endDate||c.endDate>=displayedDay)&&(!c.variantId||items.has(c.variantId))).map(c=>({
       label:({offer:'New offer',announcement:'Announcement',banner:'Featured'})[c.kind]||'Featured',
       heading:c.title,sub:c.description,theme:c.theme||'grove',product:c.variantId,group:'all',
       photo:c.imageRevision ? api+'/commerce/campaign-images/'+encodeURIComponent(c.id)+'?v='+encodeURIComponent(c.imageRevision)
         : items.get(c.variantId)?.photos[0]
     }));
-    const area=$("#campaigns");
-    area.hidden=!promotions.length;
-    area.innerHTML=promotions.length?'<div class="sectionHead"><h2>New offers &amp; announcements</h2><button data-action="promotions">View all →</button></div><div class="promo-grid">'+promotions.slice(0,2).map(promotionCard).join("")+'</div>':'';
-    if(promotions.length){
-      slides=[...promotions.slice(0,4),...slides];
-      showSlide(0);
-    }
+    slides=[...promotions.slice(0,4),...standardSlides];
+    showSlide(0);
     if(location.hash==='#offers')openOffers(false);
   }
   function leaveOffers(){
@@ -265,7 +283,7 @@
     if(location.hash==='#offers')history.replaceState(null,'',location.pathname+location.search);
   }
   function openOffers(push=true){
-    close();
+    if(push)close();
     if(push&&location.hash!=='#offers')history.pushState(null,'','#offers');
     $("#home").hidden=$("#listing").hidden=true;
     $("#offers").hidden=false;
@@ -344,6 +362,7 @@
           photo: c.photo,
         });
       }
+    standardSlides=slides;
     showSlide(0);
   }
   function showSlide(i) {
@@ -676,7 +695,7 @@
       if (!$("#listing").hidden) results();
       $(".loadMessage").hidden = items.size > 0;
       if (!loaded && location.hash === "#products") $("#products").scrollIntoView();
-      get("/commerce/public").then(renderPromotions).catch(()=>renderPromotions([]));
+      refreshPromotions();
       $(".loadMessage").textContent = "No products are available yet.";
       loaded = true;
       lastSync = Date.now();

@@ -297,8 +297,9 @@ try {
     order('declined',[...history.slice(0,5),{from:'return_requested',status:'delivered',at:'2026-12-12 08:00:00'}]),
     order('cancelled',[{status:'cancelled',at:'2026-12-11 18:42:00'}])
   ];
-  Object.assign(orderFixtures[0],{payment:'verified',paymentMethod:'upi',reference:'TEST12345678',invoiceNumber:'KPM/26-27/000001',invoiceDate:'2026-12-12',
+  Object.assign(orderFixtures[0],{orderNumber:'26121200001',payment:'verified',paymentMethod:'upi',reference:'TEST12345678',invoiceNumber:'KPM/26-27/000001',invoiceDate:'2026-12-12',
     delivery:{name:'Test customer தமிழ்',address:'Test billing address',mobile:'0000000000'},items:[{itemId:'item-1',name:'Fresh Coconut',productId:'test-product',category:'Naturals',sku:'TEST-SKU',quantity:1,unitPriceMinor:4000}]});
+  const billingFixture=structuredClone(orderFixtures[0]);
   await page.route(apiBase+'/commerce/photos/test-product/0',route=>route.fulfill({headers:storeHeaders,contentType:'image/jpeg',body:customImage}));
   await page.locator('button[data-tab="orders"]').click();
   const cards=page.locator('#tab-orders details');
@@ -308,16 +309,33 @@ try {
     const card=cards.nth(i);
     await card.locator('summary').click();
     if(i===0){
+      if(!(await card.locator('summary').textContent()).includes('26121200001')||(await card.locator('summary').textContent()).includes('normal'))throw Error('Short order number not displayed');
+      await card.getByRole('button',{name:'View invoice',exact:true}).click();
+      const preview=page.locator('.kpm-billing-preview[open]');
+      await preview.waitFor({timeout:8000});
+      await preview.getByRole('img',{name:'Invoice page 1 of 1'}).waitFor();
+      await page.waitForFunction(()=>document.querySelector('.kpm-billing-preview img')?.naturalWidth>0,null,{timeout:5000});
+      await page.setViewportSize({width:360,height:760});
+      if(await preview.evaluate(n=>n.scrollWidth>n.clientWidth+1))throw Error('Invoice preview overflows mobile');
+      await page.keyboard.press('Escape');
+      await preview.waitFor({state:'detached'});
+      await page.setViewportSize({width:1365,height:900});
+      await card.getByRole('button',{name:'View payment receipt',exact:true}).click();
+      await preview.waitFor({timeout:8000});
+      await preview.getByRole('img',{name:'Payment receipt page 1 of 1'}).waitFor();
+      await page.goBack();
+      await preview.waitFor({state:'detached'});
+      if(!page.url().includes('/customer/'))throw Error('Back closed customer portal instead of preview');
       const downloadInvoice=await Promise.all([page.waitForEvent('download',{timeout:8000}),card.getByRole('button',{name:'Download invoice PDF'}).click()]).then(v=>v[0]);
       if(downloadInvoice.suggestedFilename()!=='KPM-invoice-KPM_26-27_000001.pdf')throw Error('Invoice filename incorrect');
       const invoiceChunks=[];for await(const chunk of await downloadInvoice.createReadStream())invoiceChunks.push(chunk);
       const invoiceBytes=Buffer.concat(invoiceChunks);if(!invoiceBytes.subarray(0,8).equals(Buffer.from('%PDF-1.4'))||!invoiceBytes.subarray(-6).equals(Buffer.from('%%EOF\n')))throw Error('Invoice is not an actual PDF');
       const receipt=await Promise.all([page.waitForEvent('download',{timeout:8000}),card.getByRole('button',{name:'Download payment receipt'}).click()]).then(v=>v[0]);
-      if(receipt.suggestedFilename()!=='KPM-receipt-normal.pdf')throw Error('Receipt filename is not PDF');
+      if(receipt.suggestedFilename()!=='KPM-receipt-26121200001.pdf')throw Error('Receipt filename is not PDF');
       const chunks=[];for await(const chunk of await receipt.createReadStream())chunks.push(chunk);
       const bytes=Buffer.concat(chunks);
       if(!bytes.subarray(0,8).equals(Buffer.from('%PDF-1.4'))||!bytes.subarray(-6).equals(Buffer.from('%%EOF\n'))||!bytes.includes(Buffer.from('/Type /Page ')))throw Error('Receipt is not an actual PDF');
-    }else if(await card.getByRole('button',{name:'Download payment receipt'}).count()||await card.getByRole('button',{name:'Download invoice PDF'}).count())throw Error('Unauthorized billing document exposed');
+    }else if(await card.getByRole('button',{name:'Download payment receipt'}).count()||await card.getByRole('button',{name:'Download invoice PDF'}).count()||await card.getByRole('button',{name:'View invoice',exact:true}).count()||await card.getByRole('button',{name:'View payment receipt',exact:true}).count())throw Error('Unauthorized billing document exposed');
     const steps=card.locator('.kp-step');
     if(await steps.count()!==count || await card.locator('[aria-current=step]').getAttribute('data-stage')!==current ||
        await card.locator('.kp-pending').count()!==pending || await card.locator('.kp-step time').count()!==count-pending ||
@@ -374,6 +392,18 @@ try {
   await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
   if(await page.locator("#kpm-setup").count())throw Error("Public admin setup is still available");
   await signIn("admin");
+  orderFixtures=[billingFixture];
+  await page.locator('button[data-tab="orders"]').click();
+  const adminOrder=page.locator('#tab-orders details').filter({hasText:'normal'});
+  await adminOrder.locator('summary').click({timeout:5000});
+  await adminOrder.getByRole('button',{name:'View invoice',exact:true}).click();
+  const adminPreview=page.locator('.kpm-billing-preview[open]');
+  await adminPreview.getByRole('img',{name:'Invoice page 1 of 1'}).waitFor({timeout:8000});
+  const adminInvoice=await Promise.all([page.waitForEvent('download',{timeout:8000}),adminPreview.getByRole('button',{name:'Download PDF',exact:true}).click()]).then(v=>v[0]);
+  if(adminInvoice.suggestedFilename()!=='KPM-invoice-KPM_26-27_000001.pdf')throw Error('Admin invoice download filename incorrect');
+  await adminPreview.getByRole('button',{name:'Back to orders'}).click();
+  await adminPreview.waitFor({state:'detached'});
+  orderFixtures=[];
   await page.locator('button[data-tab="dashboard"]').click();
   await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
   if(await page.locator('#kpi-confirmed').textContent()!=='1'||await page.locator('#kpi-refund-pending').textContent()!=='1')throw Error('Incorrect dashboard data');

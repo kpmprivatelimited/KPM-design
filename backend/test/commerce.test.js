@@ -9,11 +9,11 @@ const cases=DatabaseSync?test:test.skip;
 cases("requests calculate server price, reserve stock, replay idempotently and release exactly once",async()=>{
  const s=await setup();try{
  const items=[{variantId:"v1",quantity:2},{variantId:"v2",quantity:1}];
- const r=await s.request("order-request-123456",items);assert.equal(r.status,201);const o=await r.json();assert.equal(o.totalMinor,1700);assert.equal(s.qty("v1"),3);assert.equal(s.qty("v2"),2);
- assert.equal((await s.request("order-request-123456",items)).status,200);assert.equal(s.qty("v1"),3);
+ const r=await s.request("order-request-123456",items);assert.equal(r.status,201);const o=await r.json();assert.equal(o.totalMinor,1700);assert.match(o.orderNumber,/^\d{6}00001$/);assert.equal(s.qty("v1"),3);assert.equal(s.qty("v2"),2);
+ const replay=await s.request("order-request-123456",items);assert.equal(replay.status,200);assert.equal((await replay.json()).orderNumber,o.orderNumber);assert.equal(s.qty("v1"),3);
  assert.equal((await s.request("order-request-123456",[{variantId:"v1",quantity:1}])).status,409);
- const partner=await(await s.call("/orders","partner")).json();assert.equal(partner.data[0].totalMinor,1000);assert.equal(partner.data[0].items.length,1);
- assert.equal((await(await s.call("/orders","other")).json()).data.length,0);
+ const partner=await(await s.call("/orders","partner")).json();assert.equal(partner.data[0].totalMinor,1000);assert.equal(partner.data[0].orderNumber,o.orderNumber);assert.equal(partner.data[0].items.length,1);
+ assert.equal((await(await s.call("/orders","other")).json()).data.length,0);assert.equal((await(await s.call("/orders","admin")).json()).data[0].orderNumber,o.orderNumber);assert.throws(()=>s.db.prepare("UPDATE commerce_order_numbers SET sequence=2 WHERE order_id=?").run(o.id),/IMMUTABLE/);
  assert.equal((await s.call("/orders/"+o.id,"other","PATCH",{status:"cancelled"})).status,409);
  assert.equal((await s.call("/orders/"+o.id,"partner","PATCH",{status:"accepted"})).status,403);
  assert.equal((await s.call("/orders/"+o.id,"admin","PATCH",{status:"rejected"})).status,200);
@@ -26,7 +26,7 @@ cases("requests calculate server price, reserve stock, replay idempotently and r
 cases("atomic rollback prevents partial order and oversell; disabled and role gates fail closed",async()=>{
  const s=await setup();try{
  assert.equal((await s.request("order-request-234567",[{variantId:"v1",quantity:2},{variantId:"v2",quantity:4}])).status,409);
- assert.equal(s.qty("v1"),5);assert.equal(s.db.prepare("SELECT count(*) n FROM orders").get().n,0);
+ assert.equal(s.qty("v1"),5);assert.equal(s.db.prepare("SELECT count(*) n FROM orders").get().n,0);assert.equal(s.db.prepare("SELECT count(*) n FROM commerce_order_numbers").get().n,0);
  assert.equal((await s.call("/inventory",null)).status,401);
  assert.equal((await s.call("/inventory","noMFA")).status,401);
  assert.equal((await s.call("/inventory","customer")).status,403);
@@ -64,6 +64,8 @@ cases("portal checkout, account isolation, manual payment, tracking and moderati
  assert.equal((await orders("other")).length,0);
  assert.equal((await orders("admin"))[0].delivery.pin,delivery.pin);
  assert.equal((await orders("partner"))[0].delivery,undefined);
+ assert.match((await orders("customer"))[0].orderNumber,/^\d{11}$/);
+ assert.equal((await orders("admin"))[0].orderNumber,(await orders("customer"))[0].orderNumber);
  const reference="123456789012";
  await post("payment","customer",{id,reference},409);
  assert.equal((await call("/orders/"+id,"admin","PATCH",{status:"accepted"})).status,200);
@@ -489,6 +491,8 @@ cases("KPM rewards earn at each two deliveries, redeem atomically and reverse ex
   const allocated=db.prepare("SELECT sequence,order_id FROM order_invoice_numbers ORDER BY sequence").all();
   assert.deepEqual(allocated.map(x=>x.sequence),[1,2,3,4,5,6,7,8,9]);
   assert.equal(new Set(allocated.map(x=>x.order_id)).size,9);
+  const orderNumbers=db.prepare("SELECT sequence FROM commerce_order_numbers ORDER BY sequence").all();
+  assert.deepEqual(orderNumbers.map(x=>x.sequence),Array.from({length:orderNumbers.length},(_,i)=>i+1));
   assert.equal(db.prepare("SELECT sum(points_delta) n FROM loyalty_transactions WHERE customer_id='customer'").get().n,20);
   Object.assign(env,{MANUAL_UPI_ENABLED:'true',MERCHANT_UPI_ID:'mohaneng0011@oksbi',MERCHANT_UPI_NAME:'KPM'});
   db.exec("INSERT INTO portal_rates(id,fee,actor) VALUES('600001',100,'admin')");

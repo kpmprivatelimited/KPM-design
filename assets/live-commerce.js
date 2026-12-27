@@ -44,7 +44,7 @@ async function refresh(){
  }));
  }
  if(token!==session)return;const r=await api("commerce/orders?limit=100");if(token!==session)return;orders.append(node("h2","Recent order requests"));
- for(const o of r.data){const row=node("div");row.className="line";row.append(node("strong",o.id+" · "+KPMOrderProgress.label(o.status)),node("p",money(o.totalMinor)),KPMOrderProgress.render(o));for(const i of o.items)row.append(node("p",(i.name||i.variantId)+" × "+i.quantity));
+ for(const o of r.data){const row=node("div");row.className="line";row.append(node("strong",(o.orderNumber||o.id)+" · "+KPMOrderProgress.label(o.status)),node("p",money(o.totalMinor)),KPMOrderProgress.render(o));for(const i of o.items)row.append(node("p",(i.name||i.variantId)+" × "+i.quantity));
  const actions=role==="admin"?(o.status==="requested"?["accepted","rejected","cancelled"]:o.status==="accepted"?["cancelled"]:[]):role==="customer"&&o.status==="requested"?["cancelled"]:[];
  for(const status of actions)row.append(button(status==="accepted"?"Approve request":status==="rejected"?"Reject request":"Cancel request",async()=>{await api("commerce/orders/"+encodeURIComponent(o.id),"PATCH",{status});await refresh();}));orders.append(row);}
  if(!r.data.length)orders.append(node("p","No requests yet."));

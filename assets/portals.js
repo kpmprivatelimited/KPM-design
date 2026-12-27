@@ -140,9 +140,17 @@
   box.append(el('h3','Checkout payment methods'),el('strong',(cfg.upi?'UPI · '+cfg.upi:'UPI unavailable')+' · '+(cfg.gateway?'NetBanking '+cfg.gateway:'NetBanking unavailable')),
    line('UPI receipts require bank verification. Online payments require a delivery rate for the PIN code.'));
   const cod=enabled('Cash on delivery',cfg.cod);
-  box.append(button('Save payment methods',()=>{
+  const unlimited=enabled('Unlimited open orders per customer',!cfg.openOrderLimit);
+  const label=el('label','Maximum open orders per customer '),limit=el('input');
+  Object.assign(limit,{type:'number',min:'1',max:'2147483647',step:'1',required:true,value:cfg.openOrderLimit||'',inputMode:'numeric'});
+  label.append(limit);
+  const toggle=()=>{label.hidden=limit.disabled=unlimited.checked;label.style.display=unlimited.checked?'none':'block'};
+  unlimited.onchange=()=>{toggle();if(!unlimited.checked)limit.focus()};toggle();
+  box.append(label,line('Requested and accepted orders count toward the limit. Changing it does not cancel existing orders.'));
+  box.append(button('Save checkout settings',()=>{
+   if(!unlimited.checked&&!limit.reportValidity())return;
    if(!cod.checked&&!cfg.gateway&&!cfg.upi)return alert('Enable online checkout before disabling cash on delivery.');
-   return save('checkout-config',{bank:null,cod:cod.checked,version:cfg.version});
+   return save('checkout-config',{bank:cfg.bank??null,cod:cod.checked,version:cfg.version,openOrderLimit:unlimited.checked?0:limit.valueAsNumber});
   }));
   area.prepend(box);
  }

@@ -285,7 +285,8 @@ form.onsubmit=async event=>{
    if(data.error==='METHOD_UNAVAILABLE'){await quote();throw Error('Choose an available payment method.')}
    if(data.error==='IDEMPOTENCY_CONFLICT')throw Error('A previous request may already exist. Check My orders before starting a new bag.');
    if(response.status<500)sessionStorage.removeItem(key);
-   throw Error(({400:'Check the address and quantities.',409:'Stock or pricing changed. Return to the store and review your bag.',429:'You have reached the open order limit.'})[response.status]||'Could not submit. Check My orders before retrying.');
+   if(data.error==='ORDER_LIMIT')throw Error('You can have up to '+data.openOrderLimit+' open order(s). Check My orders or contact KPM for help.');
+   throw Error(({400:'Check the address and quantities.',409:'Stock or pricing changed. Return to the store and review your bag.',429:'Please wait a moment and try again.'})[response.status]||'Could not submit. Check My orders before retrying.');
   }
   if(data.state){
    sessionStorage.setItem(pendingKey(user),JSON.stringify({id:data.id,bag:sessionStorage.getItem('kpm-bag')}));

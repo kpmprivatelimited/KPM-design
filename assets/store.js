@@ -511,7 +511,11 @@
         reviews.textContent = rows.length ? "" : "No published reviews yet.";
         for (const review of rows) {
           const entry = document.createElement("p");
-          entry.textContent = review.rating + " / 5 · " + review.body;
+          const stars=document.createElement("strong");
+          stars.textContent="★".repeat(review.rating)+"☆".repeat(5-review.rating)+" · Verified purchase";
+          stars.setAttribute("aria-label",review.rating+" out of 5 · Verified purchase");
+          entry.style.overflowWrap="anywhere";
+          entry.append(stars,document.createElement("br"),document.createTextNode(review.body));
           reviews.append(entry);
         }
       })

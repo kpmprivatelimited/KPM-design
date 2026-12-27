@@ -260,6 +260,86 @@
   }));
   area.prepend(box);
  }
+ // Check only while the customer is looking at orders or the account overview.
+ let reviewTimer,reviewDialog,reviewBusy=false;
+ const skipped=new Set();
+ function reviewPage(){
+  return user()?.role==='customer'&&!document.hidden&&
+   !!document.querySelector('#tab-overview:not(.hidden),#tab-orders:not(.hidden),#tab-tracking:not(.hidden)')&&
+   !document.querySelector('dialog[open],#kpm-login-gate')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
+ }
+ function checkReviewsLater(delay=30000){
+  clearTimeout(reviewTimer);
+  if(user()?.role!=='customer')return;
+  reviewTimer=setTimeout(async()=>{
+   const account=user();
+   try{
+    if(!reviewPage()||reviewBusy)return;
+    const list=await api('portal/review-requests');
+    if(account!==user()||!reviewPage())return;
+    const next=list.find(x=>!skipped.has(x.itemId));
+    if(next)reviewProduct(next);
+   }catch{/* My orders remains available if an automatic check fails. */}
+   finally{if(account===user())checkReviewsLater()}
+  },delay);
+ }
+ function reviewProduct(item){
+  if(reviewDialog||reviewBusy||user()?.role!=='customer')return;
+  const account=user(),dialog=reviewDialog=el('dialog',null,'kpm-review'),form=el('form');
+  const heading=el('h2','How was your product?'),name=el('strong',item.name||item.variantId);
+  heading.id='review-heading';dialog.setAttribute('aria-labelledby',heading.id);
+  const later=el('button','Maybe later'),send=el('button','Submit review'),actions=el('div',null,'review-actions');
+  const rating=el('fieldset'),stars=el('div',null,'review-stars'),caption=el('span','Select a rating');
+  caption.setAttribute('aria-live','polite');
+  rating.append(el('legend','Your rating'),stars,caption);
+  for(let i=1;i<=5;i++){
+   const label=el('label'),radio=el('input'),star=el('span','★');
+   Object.assign(radio,{type:'radio',name:'rating',value:String(i),required:true});
+   radio.setAttribute('aria-label',i+(i===1?' star':' stars'));
+   star.setAttribute('aria-hidden','true');label.append(radio,star);stars.append(label);
+   radio.onchange=()=>{
+    [...stars.children].forEach((node,index)=>node.classList.toggle('chosen',index<i));
+    caption.textContent=i+' out of 5';
+   };
+  }
+  const label=el('label','Your review'),body=el('textarea'),message=line('');
+  Object.assign(body,{name:'body',rows:4,required:true,maxLength:1000,placeholder:'What did you like? What could be better?'});
+  body.oninput=()=>body.setCustomValidity('');
+  label.append(body);message.setAttribute('role','status');
+  later.type='button';send.type='submit';actions.append(later,send);
+  const product=el('div',null,'review-item');product.append(name,el('small','Order '+item.orderId));
+  form.append(el('small','DELIVERED'),heading,product,rating,label,
+   el('small','Your rating and review will appear after approval. Please leave out personal details.'),message,actions);
+  dialog.append(form);document.body.append(dialog);
+  later.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(send.disabled)e.preventDefault()};
+  dialog.onclose=()=>{
+   if(account===user())skipped.add(item.itemId);
+   if(reviewDialog===dialog)reviewDialog=null;
+   dialog.remove();
+  };
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   if(reviewBusy||account!==user())return;
+   if(!body.value.trim()){body.setCustomValidity('Please enter your review.');body.reportValidity();return}
+   reviewBusy=send.disabled=later.disabled=true;
+   message.textContent='Submitting…';
+   try{
+    await api('portal/reviews',{id:item.itemId,rating:Number(form.elements.rating.value),body:body.value.trim()});
+    if(user()!==account||!dialog.open)return;
+    skipped.add(item.itemId);
+    const done=el('button','Done');done.type='button';done.onclick=()=>dialog.close();
+    heading.textContent='Thank you for your review';
+    dialog.replaceChildren(heading,line('Your review of '+name.textContent+' is awaiting approval.'),done);
+    done.focus();
+    show(document.querySelector('[data-tab].active')?.dataset.tab);
+   }catch(err){message.textContent=err.message}
+   finally{reviewBusy=send.disabled=later.disabled=false}
+  };
+  dialog.showModal();
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReviewsLater(500)});
+ window.addEventListener('pageshow',()=>checkReviewsLater(500));
  function orderList(host,rows,refresh,mode){
   const admin=user().role==='admin',can=key=>admin&&(!user().access||user().access[key]==='full');
   const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer';
@@ -330,8 +410,8 @@
     for(const i of o.items){
      n.append(line((i.name||i.variantId)+' × '+i.quantity+' · '+money(i.unitPriceMinor*i.quantity)));
      if(buyer&&o.status==='delivered'){
-      if(i.reviewed)n.append(line('Review · '+i.reviewed));
-      else n.append(form('Submit review',[['rating','Rating 1–5','number'],['body','Your review','text','',1000]],v=>save('reviews',{id:i.itemId,rating:Number(v.rating),body:v.body})));
+      if(i.reviewed)n.append(line('Review · '+(i.reviewed==='pending'?'Awaiting approval':i.reviewed)));
+      else n.append(button('Review product',()=>reviewProduct({...i,orderId:o.id})));
      }
     }
     async function save(key,v){await api('portal/'+key,v);await refresh()}
@@ -536,7 +616,11 @@
    if(['reviews','listings','settlements','audit','rewards'].includes(dataset)){
     if(key==='payments')area.append(el('h3','Partner settlements'));
     const rows=await all('portal/'+dataset);
-    if(!rows.length)area.append(line('No records yet.'));
+    if(dataset==='reviews'&&admin){
+     const pending=rows.filter(x=>x.moderation_status==='pending').length;
+     area.append(line(pending+' awaiting approval · Only approved reviews appear on products.'));
+    }
+    if(!rows.length)area.append(line(dataset==='reviews'?'No customer reviews yet.':'No records yet.'));
     for(const x of rows){
      if(dataset==='listings'){
       const n=record(area,x.name,x.display_name,x.description,money(x.price_minor));
@@ -544,7 +628,13 @@
      }
      if(dataset==='reviews'){
       const n=record(area,x.name,x.rating+' / 5 · '+x.moderation_status,x.body);
-      if(admin)for(const s of ['approved','rejected'])act(n,dataset,x.id,s);
+      if(admin){
+       if(x.orderId)n.append(line('Order '+x.orderId));
+       for(const status of ['approved','rejected']){
+        if(status===x.moderation_status)continue;
+        n.append(button(status==='approved'?'Approve':'Reject',()=>save('reviews',{id:x.id,status,previous:x.moderation_status})));
+       }
+      }
      }
      if(dataset==='settlements')record(area,money(x.amount_minor),x.status,x.partner_id,[x.period_start,x.period_end].filter(Boolean).join(' – '));
      if(dataset==='audit')record(area,x.action,date(x.created_at),x.entity_type,x.entity_id,x.actor_user_id);
@@ -559,11 +649,13 @@
  }
  function show(key){
   if(!user())return;
+  if(['orders','overview','tracking'].includes(key))checkReviewsLater(500);
   if(document.getElementById('tab-'+key)?.hasAttribute('data-denied'))return;
   const host=document.getElementById('tab-'+key)?.querySelector('[data-live]');
   if(host)load(host,host.dataset.live);
  }
  function signIn(){
+  checkReviewsLater(600);
   const hash=location.hash.replace(/^#(tab-)?/,'');
   if(hash&&Array.from(document.querySelectorAll('[data-tab]')).some(b=>b.dataset.tab===hash))showTab(hash);
   const business=document.querySelector('.business-card b');
@@ -577,6 +669,7 @@
  });
  window.addEventListener('kpm-signed-in',signIn);
  window.addEventListener('kpm-signed-out',()=>{
+  clearTimeout(reviewTimer);skipped.clear();reviewDialog?.close();
   document.querySelectorAll('[data-live],#customer-orders,#customer-care-history').forEach(n=>n.replaceChildren());
   const b=document.querySelector('.business-card b');if(b)b.textContent='Business partner';
  });

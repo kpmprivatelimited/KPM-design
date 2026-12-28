@@ -195,6 +195,161 @@ async function receiveForm(req,db,now,json){
  fail(409,'Connection or CRM configuration changed.');
 }
 
+// Lead workflow is additive: the original Lead remains the source of truth.
+const leadField=(m,kind)=>{const specs={
+ name:[['name'],['lead name','contact name','company name','name'],['Single Line']],
+ company:[['company','customer'],['company','customer / company','company name','organization','account name'],['Single Line']],
+ email:[['email'],['email','email id','email address','customer email'],['Email']],
+ phone:[['phone'],['phone','phone number','mobile','mobile number'],['Phone Number']],
+ address:[['address'],['address','mailing address','billing address'],['Address']],
+ notes:[['notes'],['notes','description'],['Notes','Description','Multiple Lines']],
+ interest:[['interest'],['interested in','product of interest','product interest'],['Single Line']],
+ owner:[['owner','assigned_to','user_assign'],['owner','lead owner','user assign','assigned to'],['User Assign']],
+ followup:[['followup'],['follow-up','follow-up date','next follow-up'],['Date']],
+ status:[['status'],['status','lead status'],['Picklist']],
+ source:[['source'],['source','lead source'],['Picklist']],
+ title:[['title'],['deal title','deal name','title','name'],['Single Line']],
+ stage:[['stage'],['stage','deal stage'],['Picklist']],
+ value:[['value'],['value','deal value','amount'],['Currency','Number']],
+ close:[['close'],['expected close','closing date','expected closing date'],['Date']]
+ }[kind];if(!specs)return null;
+ const [ids,names,types]=specs;
+ return m.fields.find(f=>types.includes(f.type)&&ids.includes(f.id))||m.fields.find(f=>types.includes(f.type)&&names.includes(f.name.trim().toLowerCase()))||null;};
+const leadKinds=['Note','Call','Meeting','Follow-up'];
+const nextTimestamp=old=>new Date(Math.max(Date.now(),(Date.parse(old.updated)||0)+1)).toISOString();
+const fieldValue=(m,kind,values,u)=>{const f=leadField(m,kind);return f&&visible(f,u)?values[f.id]??null:null;};
+function conversionLinks(row,cfg,u){if(!row)return null;const links=[];
+ for(const [module,id] of [['contacts',row.contact_id],['companies',row.company_id],['deals',row.deal_id]])if(id&&cfg.modules.some(m=>m.id===module&&!m.archived&&permitted(m,u,'read')))links.push({module,id});
+ return {created:row.created,links};}
+function duplicateSpec(m,values,u){
+ const criteria=[];
+ const normalize=(v,k)=>k==='phone'?v.replace(/[+() .-]/g,''):v.trim().toLowerCase();
+ const add=(kind)=>{const f=leadField(m,kind);if(!f||!visible(f,u))return;
+  const val=values[f.id];if(typeof val!=='string'||!val.trim())return;
+  const raw='CAST(json_extract(values_json, ?) AS TEXT)';
+  const norm=kind==='phone'?['+','(',')',' ','.','-'].reduce((s,c)=>"replace("+s+",'"+c+"','')",raw):'lower(trim('+raw+'))';
+  criteria.push({sql:norm+' = ?',args:['$.'+f.id,normalize(val,kind)]});
+ };
+ if(m.id==='contacts'){add('name');add('email');add('phone');}
+ if(m.id==='companies')add('name');
+ if(m.id==='deals'){add('title');add('company');}
+ assert(criteria.length&&(m.id!=='deals'||criteria.length===2),'Cannot safely find duplicates in '+m.name+'; check the required visible identity fields.');
+ return {sql:'('+criteria.map(c=>c.sql).join(m.id==='deals'?' AND ':' OR ')+')',args:criteria.flatMap(c=>c.args)};
+}
+async function prepareConversion(db,cfg,u,lead,row,data){
+ const raw=JSON.parse(row.values_json),status=leadField(lead,'status');
+ assert(status&&writable(status,u)&&status.options.includes('Qualified')&&status.options.includes('Converted'),'Configure editable Qualified and Converted lead status options first.');
+ assert(raw[status.id]==='Qualified','Save this lead with Qualified status before converting.');
+ const name=fieldValue(lead,'name',raw,u);assert(typeof name==='string'&&name.trim(),'A visible lead name is required.');
+ const company=fieldValue(lead,'company',raw,u),interest=fieldValue(lead,'interest',raw,u);
+ const plans=[];
+ const target=async(mid,entries)=>{
+  const m=moduleFor(cfg,mid,u,'read'),values=Object.create(null),matched=new Set();
+  const identity=mid==='deals'?'title':'name';
+  // Never move a hidden field or write a field denied by the destination layout.
+  for(const [kind,value] of entries){if(value===null||value===undefined||value==='')continue;
+   const f=leadField(m,kind);if(!f||!visible(f,u))continue;
+   if(f.type==='User Assign'&&typeof value==='string'&&value.toLowerCase()!==u.username.toLowerCase()&&!m.grants.some(g=>g.read&&g.username.toLowerCase()===value.toLowerCase()))continue;
+   if(writable(f,u))try{values[f.id]=validate(f,value);matched.add(kind);}catch(e){if(kind===identity||kind==='company'&&mid==='deals')throw e;}
+   else if([identity,'email','phone'].includes(kind)||kind==='company'&&mid==='deals')try{values[f.id]=validate(f,value);}catch(e){if(kind===identity||kind==='company')throw e;} // compare visible identities without writing them
+  }
+  const identityField=leadField(m,identity);
+  assert(identityField&&visible(identityField,u)&&typeof values[identityField.id]==='string','Configure a visible '+identity+' field in '+m.name+' before converting.');
+  const duplicate=duplicateSpec(m,values,u);
+  const candidateRows=(await db.prepare('SELECT * FROM crm_records WHERE module=? AND deleted=0 AND '+duplicate.sql+' ORDER BY seq DESC LIMIT 51').bind(mid,...duplicate.args).all()).results;
+  assert(candidateRows.length<=50,'Too many possible matches in '+m.name+'. Clean up duplicates before converting.');
+  const required=m.fields.filter(f=>f.required&&!computed(f)&&(!own(values,f.id)||values[f.id]===null||!writable(f,u))).map(f=>visible(f,u)?f.name:'A restricted required field');
+  // Unwritable identity fields may locate an existing record but cannot be written.
+  const canCreate=permitted(m,u,'create')&&!required.length&&writable(identityField,u)&&
+   (mid!=='deals'||writable(leadField(m,'company'),u));
+  const writableValues=Object.fromEntries(Object.entries(values).filter(([id])=>writable(m.fields.find(f=>f.id===id),u)));
+  for(const f of m.fields)if(writable(f,u)&&!computed(f)&&!own(writableValues,f.id)&&!f.required)writableValues[f.id]=null;
+  const candidates=candidateRows.map(r=>{
+   const v=projected(r,m,u).values,details=[];
+   for(const kind of [identity,'email','phone','company']){const f=leadField(m,kind),value=f&&v[f.id];if(value&&!details.some(x=>x.label===f.name))details.push({label:f.name,value});}
+   return {id:r.id,details};
+  });
+  plans.push({mid,m,values:writableValues,duplicate,candidates,canCreate,required,
+   mapped:m.fields.filter(f=>visible(f,u)&&own(writableValues,f.id)&&writableValues[f.id]!==null).map(f=>({label:f.name,value:writableValues[f.id]})),
+   unmapped:entries.filter(([k,v])=>v!==null&&v!==undefined&&v!==''&&!matched.has(k)).map(([k])=>k)});
+ };
+ const sourceEntries=(...keys)=>keys.map(k=>[k,fieldValue(lead,k,raw,u)]);
+ await target('contacts',[['name',name],...sourceEntries('email','phone','address','notes','company','interest','source','owner')]);
+ if(typeof company==='string'&&company.trim())await target('companies',[['name',company],...sourceEntries('address','notes')]);
+ if(data.createDeal===true){
+  const title=(typeof data.dealTitle==='string'&&data.dealTitle.trim())||((typeof interest==='string'&&interest.trim())?interest+' · '+name:name+' · Opportunity');
+  assert(text(title,500),'Enter a deal title up to 500 characters.');
+  if(data.dealValue!==undefined&&data.dealValue!==null)assert(finite(data.dealValue)&&data.dealValue>=0,'Enter a valid non-negative deal value.');
+  if(data.dealClose!==undefined&&data.dealClose!==null&&data.dealClose!=='')assert(date(data.dealClose),'Enter a valid expected close date.');
+  await target('deals',[['title',title],['company',company||name],['stage','Qualified'],['value',data.dealValue??null],['close',data.dealClose??null],...sourceEntries('notes','owner','interest')]);
+ }
+ return {status,raw,plans};
+}
+async function manageLeadWorkflow(req,db,cfg,rev,u,rid,action,json){
+ const lead=moduleFor(cfg,'leads',u,'read'),row=await db.prepare('SELECT * FROM crm_records WHERE id=? AND module=\'leads\' AND deleted=0').bind(rid).first();
+ if(!row)fail(404,'Lead not found.');
+ const prior=()=>db.prepare('SELECT * FROM crm_lead_conversions WHERE lead_id=?').bind(rid).first();
+ const previous=await prior(),now=nextTimestamp(row),basePath='leads/'+rid;
+ if(!action&&req.method==='GET'){
+  const activities=(await db.prepare('SELECT actor,kind,summary,followup,created FROM crm_lead_activities WHERE lead_id=? ORDER BY seq DESC LIMIT 100').bind(rid).all()).results;
+  const raw=JSON.parse(row.values_json),status=leadField(lead,'status'),followup=leadField(lead,'followup');
+  return json({activities:followup&&visible(followup,u)?activities:activities.map(a=>({...a,followup:null})),conversion:conversionLinks(previous,cfg,u),canLog:permitted(lead,u,'edit'),canSetFollowup:!!followup&&writable(followup,u)&&permitted(lead,u,'edit'),
+   canConvert:!previous&&permitted(lead,u,'edit')&&!!status&&writable(status,u)&&raw[status.id]==='Qualified',
+   savedStatus:status&&visible(status,u)?raw[status.id]??null:null});
+ }
+ if(req.method!=='POST'||!['activity','preview','convert'].includes(action))fail(405,'Method not allowed.');
+ moduleFor(cfg,'leads',u,'edit');
+ if(action==='convert'&&previous)return json({alreadyConverted:true,conversion:conversionLinks(previous,cfg,u)});
+ const data=await body(req,16000);
+ if(data.revision!==rev||data.updated!==row.updated)fail(409,'Lead or layout changed; reopen it before continuing.');
+ const audit=(action,target)=>db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE changes()=1').bind(u.username,action,target,now);
+ if(action==='activity'){
+  assert(leadKinds.includes(data.kind),'Choose a valid activity type.');
+  assert(typeof data.summary==='string'&&data.summary.trim().length>0&&data.summary.length<=2000,'Enter activity notes (up to 2,000 characters).');
+  const values=JSON.parse(row.values_json);let followup=null;
+  if(own(data,'followup')){const f=leadField(lead,'followup');if(!f||!writable(f,u))fail(403,'Follow-up is not editable.');
+   assert(data.followup===null||date(data.followup),'Enter a valid follow-up date.');
+   followup=validate(f,data.followup);values[f.id]=followup;
+  }
+  const results=await db.batch([
+   db.prepare('UPDATE crm_records SET values_json=?,updated=? WHERE id=? AND module=\'leads\' AND updated=? AND deleted=0 AND (SELECT revision FROM crm_config WHERE id=1)=?').bind(JSON.stringify(values),now,rid,row.updated,rev),
+   db.prepare('INSERT INTO crm_lead_activities(lead_id,actor,kind,summary,followup,created) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(rid,u.username,data.kind,data.summary.trim(),followup,now),
+   audit('Log lead activity',basePath)
+  ]);
+  if(results[0].meta.changes!==1)fail(409,'Lead or layout changed; reopen it.');
+  return json({ok:true,updated:now},201);
+ }
+ if(previous)fail(409,'Lead was already converted.');
+ const plan=await prepareConversion(db,cfg,u,lead,row,data);
+ if(action==='preview')return json({targets:plan.plans.map(p=>({module:p.mid,name:p.m.name,candidates:p.candidates,canCreate:p.canCreate,missingRequired:p.required,mapped:p.mapped,unmapped:p.unmapped}))});
+ assert(data.choices&&typeof data.choices==='object'&&!Array.isArray(data.choices),'Choose how each target is handled.');
+ const op=crypto.randomUUID(),chosen=Object.create(null),guards=[],args=[];
+ for(const p of plan.plans){
+  const pick=data.choices[p.mid];assert(own(data.choices,p.mid),'Confirm each conversion target.');
+  if(p.candidates.length){assert(recordID(pick)&&p.candidates.some(c=>c.id===pick),'Possible duplicate in '+p.m.name+'. Select the existing record to reuse.');chosen[p.mid]={id:pick,new:false};}
+  else{assert(pick===null&&p.canCreate,'Select an authorized target or configure missing required fields in '+p.m.name+'.');chosen[p.mid]={id:crypto.randomUUID(),new:true};}
+  // Recheck matching records in the same D1 transaction; concurrent conversions cannot create duplicates.
+  const {id,new:isNew}=chosen[p.mid];
+  guards.push((isNew?'NOT ':'')+'EXISTS(SELECT 1 FROM crm_records WHERE module=? AND deleted=0 AND '+p.duplicate.sql+(isNew?'':' AND id=?')+')');args.push(p.mid,...p.duplicate.args,...(isNew?[]:[id]));
+ }
+ assert(Object.keys(data.choices).length===plan.plans.length,'Unexpected conversion target.');
+ const statements=[
+  db.prepare('INSERT OR IGNORE INTO crm_lead_conversions(lead_id,operation_id,contact_id,company_id,deal_id,actor,created) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM crm_records WHERE id=? AND module=\'leads\' AND updated=? AND deleted=0 AND json_extract(values_json,?)=\'Qualified\') AND (SELECT revision FROM crm_config WHERE id=1)=? AND '+guards.join(' AND '))
+   .bind(rid,op,chosen.contacts.id,chosen.companies?.id??null,chosen.deals?.id??null,u.username,now,rid,row.updated,'$.'+plan.status.id,rev,...args)
+ ];
+ const gate="EXISTS(SELECT 1 FROM crm_lead_conversions WHERE lead_id=? AND operation_id=?)";
+ for(const p of plan.plans){if(!chosen[p.mid].new)continue;
+  statements.push(db.prepare('INSERT INTO crm_records(id,module,values_json,created,updated) SELECT ?,?,?,?,? WHERE '+gate).bind(chosen[p.mid].id,p.mid,JSON.stringify(p.values),now,now,rid,op));
+  statements.push(db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE '+gate).bind(u.username,'Create conversion record',p.mid+'/'+chosen[p.mid].id,now,rid,op));
+ }
+ plan.raw[plan.status.id]='Converted';
+ statements.push(db.prepare('UPDATE crm_records SET values_json=?,updated=? WHERE id=? AND '+gate).bind(JSON.stringify(plan.raw),now,rid,rid,op));
+ statements.push(db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE '+gate).bind(u.username,'Convert lead',basePath,now,rid,op));
+ const result=await db.batch(statements),converted=await prior();
+ if(!result[0].meta.changes){if(converted)return json({alreadyConverted:true,conversion:conversionLinks(converted,cfg,u)});fail(409,'Possible duplicate, record or layout changed; reopen the lead and preview again.');}
+ return json({conversion:conversionLinks(converted,cfg,u)},201);
+}
+
 async function handler(req,env,fetcher=fetch){
  const origin=req.headers.get('Origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'};
  if(origin===ORIGIN){headers['Access-Control-Allow-Origin']=origin;headers['Access-Control-Allow-Headers']='Authorization, Content-Type';headers['Access-Control-Allow-Methods']='GET, POST, PUT, DELETE, OPTIONS';}
@@ -210,6 +365,8 @@ async function handler(req,env,fetcher=fetch){
  const audit=(action,target)=>db.prepare('INSERT INTO crm_audit(actor,action,target,created) VALUES(?,?,?,?)').bind(u.username,action,target,now);
  const formPath=path.match(/^\/api\/crm\/google-forms(?:\/([a-f0-9-]{36}))?$/);
  if(formPath)return await manageForms(req,db,cfg,u,formPath[1],now,json);
+ const leadPath=path.match(/^\/api\/crm\/lead-workflow\/([a-f0-9-]{36})(?:\/(activity|preview|convert))?$/);
+ if(leadPath)return await manageLeadWorkflow(req,db,cfg,rev,u,leadPath[1],leadPath[2],json);
  if(path==='/api/crm/config'&&req.method==='GET'){
  const modules=u.superAdmin===true?cfg.modules:cfg.modules.filter(m=>!m.archived&&permitted(m,u,'read')).map(m=>({id:m.id,name:m.name,fields:m.fields.filter(f=>visible(f,u)),assignees:[u.username,...m.grants.filter(g=>g.read).map(g=>g.username)],permissions:Object.fromEntries(['read','create','edit','delete'].map(p=>[p,permitted(m,u,p)]))}));
  return json({revision:rev,modules,superAdmin:u.superAdmin===true,username:u.username,types:TYPES});

@@ -50,8 +50,52 @@ async function list(id=++generation){
 function table(m){const q=$('search').value.toLowerCase(),fields=m.fields,filtered=rows.filter(r=>fields.some(f=>display(f,r.values[f.id]).toLowerCase().includes(q))||r.id.includes(q));$('table').innerHTML='<table><thead><tr><th>Record ID</th>'+fields.map(f=>'<th>'+esc(f.name)+'</th>').join('')+'<th>Action</th></tr></thead><tbody>'+filtered.map(r=>'<tr><td title="'+esc(r.id)+'">'+esc(r.id.slice(0,8))+'</td>'+fields.map(f=>'<td title="'+esc(display(f,r.values[f.id]))+'">'+esc(display(f,r.values[f.id]))+'</td>').join('')+'<td><button class="btn light" data-record="'+esc(r.id)+'">'+(permitted(m,'edit')?'Edit':'View')+'</button> '+(permitted(m,'delete')?'<button class="btn danger" data-delete="'+esc(r.id)+'">Archive</button>':'')+'</td></tr>').join('')+'</tbody></table>'+(!filtered.length?'<div class="empty">No records found.</div>':'');
  document.querySelectorAll('[data-record]').forEach(b=>b.onclick=()=>openRecord(m,b.dataset.record));document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Archive this record? It will be removed from active lists.'))return;b.disabled=true;try{await api('/records/'+m.id+'/'+b.dataset.delete,'DELETE');await list()}catch(e){alert(e.message);b.disabled=false;}});
 }
-async function openRecord(m,id){
- const session=generation;try{record=id?(await api('/records/'+m.id+'/'+id)).record:null;if(session!==generation)return;recordModule=m;attachments={};$('record-heading').textContent=(id?'Record details':'Create record')+' · '+m.name;$('record-error').textContent='';$('record-inputs').innerHTML='';const canSave=id?permitted(m,'edit'):permitted(m,'create');
+function leadPanel(title,html){const e=document.createElement('section');e.className='lead-workflow';e.id='lead-workflow';e.innerHTML='<h3>'+esc(title)+'</h3>'+html;$('record-inputs').after(e);return e;}
+async function renderLeadWorkflow(m,r){
+ $('lead-workflow')?.remove();
+ const panel=leadPanel('Lead workflow','<p class="muted">Loading activity history…</p>');
+ const active=()=>recordModule===m&&record?.id===r.id&&panel.isConnected;
+ panel.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input,select'))e.preventDefault()});
+ const path='/lead-workflow/'+r.id,version={revision:cfg.revision,updated:r.updated};
+ // Keep the modal open while refreshing. A queued native close event could
+ // otherwise clear the newly reopened record on a fast response.
+ const reload=async()=>{if(!active())return;await list();if(!active()||!$('record-dialog').open)return;await openRecord(m,r.id,true);};
+ const showError=e=>{if(active())panel.querySelector('.lead-error').textContent=e.message;};
+ try{
+  const flow=await api(path);if(!active())return;
+  panel.innerHTML='<h3>Lead workflow <span class="badge">'+esc(flow.savedStatus||'No status')+'</span></h3><p class="muted">Workflow actions use the saved record. Save any edits above before logging an activity or converting.</p>'+
+   (flow.conversion?'<div class="lead-notice"><b>Converted</b> · '+esc(new Date(flow.conversion.created).toLocaleString())+'<div class="toolbar">'+flow.conversion.links.map(l=>'<button class="btn light" type="button" data-lead-link="'+esc(l.module)+'" data-id="'+esc(l.id)+'">Open '+esc(moduleBy(l.module)?.name||l.module)+'</button>').join('')+'</div><p class="muted">Original lead and its history are retained. Related records may have their own module permissions.</p></div>':'')+
+   (flow.canLog?'<div class="lead-actions"><h4>Log activity</h4><div class="formgrid"><div class="field"><label for="lead-kind">Type</label><select id="lead-kind">'+['Note','Call','Meeting','Follow-up'].map(k=>'<option>'+k+'</option>').join('')+'</select></div>'+(flow.canSetFollowup?'<div class="field"><label for="lead-followup">Set next follow-up (optional)</label><input id="lead-followup" type="date"></div>':'')+'</div><div class="field"><label for="lead-summary">Notes</label><textarea id="lead-summary" rows="2" maxlength="2000" placeholder="Record the discussion or next action"></textarea></div><button class="btn light" type="button" id="lead-log">Log activity</button></div>':'')+
+   '<h4>Activity history</h4><div class="lead-history">'+(flow.activities.length?flow.activities.map(a=>'<article><b>'+esc(a.kind)+'</b><small>'+esc(a.actor)+' · '+esc(new Date(a.created).toLocaleString())+'</small><p>'+esc(a.summary)+'</p>'+(a.followup?'<small>Next follow-up: '+esc(a.followup)+'</small>':'')+'</article>').join(''):'<p class="muted">No activities logged yet.</p>')+'</div>'+
+   (!flow.conversion?(flow.canConvert?'<div class="lead-actions"><h4>Convert qualified lead</h4><p class="muted">Create or reuse a contact and company (if supplied), and optionally open a deal. Review every matched record before confirming. Existing matches are linked, not overwritten.</p><label class="check"><input type="checkbox" id="lead-deal"> Create a deal</label><div id="lead-deal-fields" hidden><div class="formgrid"><div class="field"><label for="lead-deal-title">Deal title (optional)</label><input id="lead-deal-title" maxlength="500" placeholder="Defaults to product interest and name"></div><div class="field"><label for="lead-deal-value">Deal value (₹, optional)</label><input type="number" id="lead-deal-value" min="0" step="any"></div><div class="field"><label for="lead-deal-close">Expected close (optional)</label><input type="date" id="lead-deal-close"></div></div></div><button class="btn light" type="button" id="lead-preview">Review conversion</button><div id="lead-conversion-preview"></div></div>':'<p class="muted">To convert, save this lead with Qualified status and ensure you have access to the target modules.</p>'):'')+
+   '<p class="lead-error" role="alert"></p>';
+  panel.querySelectorAll('[data-lead-link]').forEach(b=>b.onclick=async()=>{const target=moduleBy(b.dataset.leadLink);if(!target)return;$('record-dialog').close();await go('module:'+target.id,true);await openRecord(target,b.dataset.id);});
+  $('lead-log')?.addEventListener('click',async()=>{const b=$('lead-log'),summary=$('lead-summary').value.trim();if(!summary){showError(Error('Enter activity notes.'));return;}b.disabled=true;try{await api(path+'/activity','POST',{...version,kind:$('lead-kind').value,summary,...($('lead-followup')?.value?{followup:$('lead-followup').value}:{})});await reload();}catch(e){showError(e);b.disabled=false;}});
+  const deal=$('lead-deal');
+  let previewGeneration=0;const reset=()=>{previewGeneration++;$('lead-conversion-preview')?.replaceChildren();panel.querySelector('.lead-error').textContent='';};
+  deal?.addEventListener('change',()=>{$('lead-deal-fields').hidden=!deal.checked;reset()});
+  for(const id of ['lead-deal-title','lead-deal-value','lead-deal-close'])$(id)?.addEventListener('input',reset);
+  $('lead-preview')?.addEventListener('click',async()=>{
+   const b=$('lead-preview'),preview=$('lead-conversion-preview'),details={...version,createDeal:deal.checked,
+    ...(deal.checked?{dealTitle:$('lead-deal-title').value,dealValue:$('lead-deal-value').value===''?null:Number($('lead-deal-value').value),dealClose:$('lead-deal-close').value||null}:{})};
+   b.disabled=true;reset();const pg=previewGeneration;try{const {targets}=await api(path+'/preview','POST',details);if(!active()||pg!==previewGeneration)return;
+    preview.innerHTML='<p class="lead-notice">Review destination data and duplicate candidates. Unmapped source values remain on the original lead.</p>'+
+     targets.map(t=>'<section class="lead-target"><h4>'+esc(t.name)+'</h4>'+(t.candidates.length?'<p class="muted">Possible duplicate: choose an existing matching record only after checking its details. It will not be overwritten.</p><label class="field">Choose matching record<select data-lead-choice="'+esc(t.module)+'"><option value="">Choose…</option>'+t.candidates.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.details.map(x=>x.label+': '+x.value).join(' · ')+' · '+c.id.slice(0,8))+'</option>').join('')+'</select></label>':
+      t.canCreate?'<p><b>Create new record</b></p>':'<p class="lead-error">Cannot create: '+esc(t.missingRequired.length?'missing/locked required fields '+t.missingRequired.join(', '):'module create permission is missing')+'.</p>')+
+      '<dl>'+t.mapped.map(f=>'<dt>'+esc(f.label)+'</dt><dd>'+esc(f.value)+'</dd>').join('')+'</dl>'+(t.unmapped.length?'<small>Unmapped source fields: '+esc(t.unmapped.join(', '))+'</small>':'')+'</section>').join('')+
+     '<button type="button" class="btn" id="lead-confirm-conversion" '+(targets.some(t=>!t.candidates.length&&!t.canCreate)?'disabled':'')+'>Confirm conversion</button>';
+    const confirmButton=$('lead-confirm-conversion');confirmButton.onclick=async()=>{
+     const choices={};for(const t of targets){if(t.candidates.length){const pick=preview.querySelector('[data-lead-choice="'+t.module+'"]').value;if(!pick){showError(Error('Select the existing '+t.name+' record.'));return;}choices[t.module]=pick;}else choices[t.module]=null;}
+     if(!confirm('Convert the saved lead now? The existing lead will be retained, and matched records will not be overwritten.'))return;
+     confirmButton.disabled=true;try{await api(path+'/convert','POST',{...details,choices});await reload();}catch(e){showError(e);confirmButton.disabled=false;}
+    };
+   }catch(e){showError(e);}finally{if(active())b.disabled=false;}
+  });
+ }catch(e){if(active())panel.innerHTML='<h3>Lead workflow</h3><p class="muted">Workflow is unavailable. Existing lead editing still works. '+esc(e.message)+'</p>';}
+}
+
+async function openRecord(m,id,refresh=false){
+ const session=generation;try{const loaded=id?(await api('/records/'+m.id+'/'+id)).record:null;if(session!==generation||refresh&&(!$('record-dialog').open||recordModule!==m||record?.id!==id))return;record=loaded;$('lead-workflow')?.remove();recordModule=m;attachments={};$('record-heading').textContent=(id?'Record details':'Create record')+' · '+m.name;$('record-error').textContent='';$('record-inputs').innerHTML='';const canSave=id?permitted(m,'edit'):permitted(m,'create');
  for(const f of m.fields){const val=record?.values[f.id],canEdit=canSave&&writable(f),container=document.createElement('div');container.className='field';const lab=document.createElement('label');lab.textContent=f.name+(f.required?' *':'');lab.htmlFor='record-'+f.id;container.append(lab);let el;
  if(!canEdit){el=document.createElement('div');el.textContent=display(f,val);el.className='permission-info';}
  else if(f.type==='Address'){el=window.KPMCRMAddress.mount(f,val);}
@@ -68,11 +112,12 @@ async function openRecord(m,id){
    KPMInvoiceDraft.open({source:'CRM invoice record',reference:v.number,date:v.date,due:v.due,buyer:v.customer,buyeremail:v.email,buyeraddr:v.address,buyerphone:v.phone,items:[{name:v.item,qty:v.qty,price:v.price}],tax:v.tax,packing:v.packing,courier:v.courier,discount:v.discount,paymentstatus},'../invoices/');};
   $('record-save').after(print);
  }
- $('record-dialog').showModal();
+ if(!$('record-dialog').open)$('record-dialog').showModal();
+ if(record&&m.id==='leads')renderLeadWorkflow(m,record);
  }catch(e){alert(e.message);}
 }
 $('record-close').onclick=()=>$('record-dialog').close();
-$('record-dialog').onclose=()=>{record=null;recordModule=null;attachments={};$('crm-invoice-draft')?.remove();$('record-inputs').replaceChildren()};
+$('record-dialog').onclose=()=>{if($('record-dialog').open)return;$('lead-workflow')?.remove();record=null;recordModule=null;attachments={};$('crm-invoice-draft')?.remove();$('record-inputs').replaceChildren()};
 $('record-form').onsubmit=async e=>{e.preventDefault();const m=recordModule;if(!m||$('record-save').disabled)return;const values={};for(const el of $('record-inputs').querySelectorAll('[data-field]')){if(el.disabled)continue;const f=m.fields.find(f=>f.id===el.dataset.field);values[f.id]=el.type==='checkbox'?el.checked:el.multiple?[...el.selectedOptions].map(o=>o.value):['Number','Currency'].includes(f.type)?(el.value===''?null:Number(el.value)):el.value;}Object.assign(values,attachments);$('record-save').disabled=true;try{await api('/records/'+m.id+(record?'/'+record.id:''),record?'PUT':'POST',{values,updated:record?.updated,revision:cfg.revision});$('record-dialog').close();await list();}catch(err){$('record-error').textContent=err.message;}finally{$('record-save').disabled=false;}};
 function renderSettings(){
  if(!dmodule())selectedModule=draft[0]?.id;if(!dfield())selectedField=dmodule()?.fields[0]?.id||null;

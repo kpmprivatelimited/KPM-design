@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {readFileSync,existsSync,statSync} from 'node:fs';
+import {join,resolve,extname} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {DEFAULT,handler} from '../backend/crm/worker.mjs';
+const base='https://kpmprivatelimited.github.io/KPM-design/',api='https://kpm-crm.kpmprivatelimited.workers.dev',user={id:'mock-owner',username:'owner',role:'admin',superAdmin:true};
+const sql=new DatabaseSync(':memory:');
+for(const file of ['schema.sql','google-forms.sql','lead-workflow.sql'])sql.exec(readFileSync(new URL('../backend/crm/'+file,import.meta.url),'utf8'));
+const cfg=structuredClone(DEFAULT);
+const contacts=cfg.modules.find(m=>m.id==='contacts');contacts.fields.push({id:'email',name:'Email',type:'Email',required:false,access:'edit'},{id:'phone',name:'Phone Number',type:'Phone Number',required:false,access:'edit'});
+sql.prepare('INSERT INTO crm_config VALUES(1,1,?)').run(JSON.stringify(cfg));
+const stm=(query,args=[])=>({bind:(...a)=>stm(query,a),async first(){return sql.prepare(query).get(...args)},async all(){return {results:sql.prepare(query).all(...args)}},run(){const r=sql.prepare(query).run(...args);return {meta:{changes:Number(r.changes)}}}});
+const DB={prepare:stm,async batch(stmts){sql.exec('BEGIN');try{const results=stmts.map(x=>x.run());sql.exec('COMMIT');return results}catch(e){sql.exec('ROLLBACK');throw e}}};
+const auth=async(url)=>new Response(JSON.stringify(url.endsWith('/admins')?{data:[user]}:{user}),{headers:{'Content-Type':'application/json'}});
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
+const browser=await chromium.launch({headless:true});
+try{
+ const context=await browser.newContext({serviceWorkers:'block'});
+ await context.route('**/*',async route=>{
+  const req=route.request(),u=new URL(req.url());
+  if(u.href.startsWith(base)){
+   const p=u.pathname.slice(new URL(base).pathname.length);
+   if(p==='assets/kpm-login.js')return route.fulfill({contentType:'text/javascript',body:'window.KPMAuth={getUser:()=>('+JSON.stringify(user)+')};sessionStorage.setItem("kpm-account-session-admin",JSON.stringify({user:KPMAuth.getUser(),expiresAt:Date.now()+3600000,token:"'+'a'.repeat(64)+'"}));'});
+   let file=resolve(p);if(existsSync(file)&&statSync(file).isDirectory())file=join(file,'index.html');
+   if(existsSync(file)&&statSync(file).isFile())return route.fulfill({path:file,contentType:mime[extname(file)]||'application/octet-stream'});
+   return route.fulfill({status:404,body:'not found'});
+  }
+  if(u.origin===api){
+   const options={method:req.method(),headers:req.headers()};if(req.postDataBuffer())options.body=req.postDataBuffer();
+   const result=await handler(new Request(req.url(),options),{DB},auth);
+   return route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:await result.text()});
+  }
+  return route.abort();
+ });
+ const page=await context.newPage();
+ const failures=[];page.on('pageerror',e=>failures.push(e.message));
+ await page.goto(base+'admin/crm/#module:leads');
+ await page.getByRole('button',{name:'+ New record'}).click();
+ await page.locator('#record-name').fill('Browser synthetic lead');
+ await page.locator('#record-company').fill('Browser synthetic company');
+ await page.locator('#record-email').fill('browser@example.test');
+ await page.locator('#record-phone').fill('0123456789');
+ await page.locator('#record-status').selectOption('New');
+ await page.locator('#record-interest').fill('Hospital Billing');
+ await page.locator('#record-save').click();
+ await page.locator('#record-dialog').waitFor({state:'hidden'});
+ const row=page.getByRole('row').filter({hasText:'Browser synthetic lead'});
+ await row.getByRole('button',{name:'Edit'}).click();
+ await page.locator('#lead-workflow').getByText('To convert, save this lead with Qualified status', {exact:false}).waitFor();
+ await page.locator('#record-status').selectOption('Qualified');
+ await page.locator('#record-save').click();await page.locator('#record-dialog').waitFor({state:'hidden'});
+ await row.getByRole('button',{name:'Edit'}).click();
+ await page.getByRole('heading',{name:'Convert qualified lead'}).waitFor();
+ // Refreshing a saved workflow action must not close and reopen the native
+ // dialog: its asynchronous close event can wipe the reopened record.
+ await page.evaluate(()=>{const dialog=document.querySelector('#record-dialog');dialog.dataset.workflowCloses='0';dialog.addEventListener('close',()=>{dialog.dataset.workflowCloses=String(Number(dialog.dataset.workflowCloses)+1)});});
+ await page.locator('#lead-kind').selectOption('Call');
+ await page.locator('#lead-followup').fill('2027-01-08');
+ await page.locator('#lead-summary').fill('Discussed synthetic billing requirements');
+ const activityResponse=page.waitForResponse(r=>r.url().endsWith('/activity')&&r.request().method()==='POST');
+ await page.locator('#lead-log').click();assert.equal((await activityResponse).status(),201);
+ await page.locator('.lead-history').getByText('Discussed synthetic billing requirements').waitFor();
+ assert.equal(await page.locator('#record-dialog').getAttribute('data-workflow-closes'),'0');
+ assert.equal(await page.locator('#record-followup').inputValue(),'2027-01-08');
+ await page.locator('#lead-deal').check();
+ await page.locator('#lead-deal-title').fill('Hospital billing opportunity');
+ await page.locator('#lead-deal-value').fill('500');
+ await page.locator('#lead-deal-close').fill('2027-01-20');
+ await page.locator('#lead-preview').click();
+ await page.locator('#lead-conversion-preview').getByRole('heading',{name:'Contacts'}).waitFor();
+ assert.equal(await page.locator('#lead-conversion-preview').getByText('browser@example.test').count(),1);
+ const conversionResponse=page.waitForResponse(r=>r.url().endsWith('/convert')&&r.request().method()==='POST');
+ page.once('dialog',d=>d.accept());await page.locator('#lead-confirm-conversion').click();assert.equal((await conversionResponse).status(),201);
+ await page.locator('#lead-workflow').getByRole('button',{name:'Open Contacts'}).waitFor();
+ assert.equal(await page.locator('#record-dialog').getAttribute('data-workflow-closes'),'0');
+ assert.equal(await page.locator('#record-status').inputValue(),'Converted');
+ assert.equal(await page.locator('#lead-workflow').getByRole('button',{name:'Open Companies'}).count(),1);
+ assert.equal(await page.locator('#lead-workflow').getByRole('button',{name:'Open Deals'}).count(),1);
+ await page.locator('#lead-workflow').getByRole('button',{name:'Open Contacts'}).click();
+ await page.locator('#record-heading').getByText('Record details · Contacts').waitFor();
+ assert.equal(await page.locator('#record-email').inputValue(),'browser@example.test');
+ await page.locator('#record-close').click();
+ await page.getByRole('button',{name:'Leads',exact:false}).click();
+ await page.getByRole('button',{name:'+ New record'}).click();
+ await page.locator('#record-name').fill('Browser duplicate enquiry');
+ await page.locator('#record-email').fill('BROWSER@example.test');
+ await page.locator('#record-status').selectOption('Qualified');
+ await page.locator('#record-save').click();await page.locator('#record-dialog').waitFor({state:'hidden'});
+ await page.getByRole('row').filter({hasText:'Browser duplicate enquiry'}).getByRole('button',{name:'Edit'}).click();
+ await page.locator('#lead-preview').click();
+ await page.locator('[data-lead-choice=contacts]').waitFor();
+ await page.locator('#lead-confirm-conversion').click();
+ await page.locator('.lead-error[role=alert]').getByText('Select the existing Contacts record.').waitFor();
+ const choices=await page.locator('[data-lead-choice=contacts] option').evaluateAll(options=>options.map(o=>o.value));assert.equal(choices.length,2);
+ await page.locator('[data-lead-choice=contacts]').selectOption(choices[1]);
+ page.once('dialog',d=>d.accept());await page.locator('#lead-confirm-conversion').click();
+ await page.locator('#lead-workflow').getByRole('button',{name:'Open Contacts'}).waitFor();
+ assert.equal(sql.prepare("SELECT count(*) AS n FROM crm_records WHERE module='contacts'").get().n,1);
+ assert.equal(sql.prepare("SELECT count(*) AS n FROM crm_records WHERE module='companies'").get().n,1);
+ assert.equal(sql.prepare("SELECT count(*) AS n FROM crm_records WHERE module='deals'").get().n,1);
+ assert.equal(sql.prepare("SELECT count(*) AS n FROM crm_lead_conversions").get().n,2);
+ assert.equal(sql.prepare("SELECT count(*) AS n FROM crm_lead_activities").get().n,1);
+ assert.deepEqual(failures,[]);
+ console.log('CRM live-entry browser + in-memory Worker: create, qualify, log follow-up, preview, convert, open related records, duplicate selection and idempotent matching passed.');
+}finally{await browser.close();sql.close();}

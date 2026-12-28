@@ -6,7 +6,7 @@ const base=(id,name,fields)=>({id,name,fields,grants:[],archived:false});
 const named=(id,name,label)=>base(id,name,[field('name',label,'Single Line',{required:true}),field('notes','Notes','Notes')]);
 const DEFAULT={modules:[
 base('customers','Customers',[field('name','Customer Name','Single Line',{required:true}),field('email','Email','Email'),field('phone','Phone Number','Phone Number'),field('address','Address','Address'),field('status','Status','Picklist',{options:['Active','Inactive']}),field('notes','Notes','Notes')]),
-base('leads','Leads',[field('name','Lead Name','Single Line',{required:true}),field('company','Company'),field('email','Email','Email'),field('phone','Phone Number','Phone Number'),field('source','Source','Picklist',{options:['Website','Google Forms','Facebook','Instagram','WhatsApp','Referral','Other']}),field('status','Status','Picklist',{options:['New','Contacted','Qualified','Converted','Lost']}),field('interest','Interested in'),field('followup','Follow-up','Date'),field('notes','Notes','Notes')]),
+base('leads','Leads',[field('name','Lead Name','Single Line',{required:true}),field('company','Company'),field('email','Email','Email'),field('phone','Phone Number','Phone Number'),field('source','Source','Picklist',{options:['Website','Google Forms','Facebook','Instagram','WhatsApp','Referral','Other']}),field('status','Status','Picklist',{options:['New','Contacted','Qualified','Converted','Lost']}),field('interest','Interested in'),field('address','Address','Address'),field('followup','Follow-up','Date'),field('notes','Notes','Notes')]),
 base('deals','Deals',[field('title','Deal Title','Single Line',{required:true}),field('customer','Customer / Company','Single Line',{required:true}),field('value','Value','Currency'),field('stage','Stage','Picklist',{options:['New','Qualified','Proposal','Negotiation','Won','Lost']}),field('close','Expected close','Date'),field('owner','Owner','User Assign'),field('notes','Notes','Notes')]),
 base('invoices','Invoices',[field('number','Invoice reference','Auto Number'),field('customer','Customer','Single Line',{required:true}),field('email','Customer email','Email'),field('date','Invoice date','Date'),field('due','Due date','Date'),field('item','Item'),field('qty','Quantity','Number'),field('price','Unit Price','Currency'),field('subtotal','Subtotal','Formula',{formula:{left:'qty',op:'*',right:'price'}}),field('tax','Tax rate (%)','Number'),field('status','Payment status','Picklist',{options:['Unpaid','Partially paid','Paid','Void']})]),
 named('contacts','Contacts','Contact Name'),named('companies','Companies','Company Name'),named('products','Products','Product Name'),named('quotations','Quotations','Quotation Title'),named('partners','Business Partners','Business Name'),named('tasks','Tasks','Task Name'),named('meetings','Meetings','Meeting Title'),named('documents','Documents','Document Name')
@@ -97,7 +97,7 @@ function projected(row,m,u,detail=false){const values=JSON.parse(row.values_json
 }
 async function getStaff(req,fetcher){const r=await fetcher(AUTH.replace(/me$/,'admins'),{headers:{Authorization:req.headers.get('Authorization')},redirect:'manual'});if(!r.ok)fail(503,'Admin directory unavailable.');const data=(await r.json()).data;assert(Array.isArray(data),'Invalid admin directory.');return data.filter(x=>typeof x.id==='string'&&username(x.username)).map(x=>({id:x.id,username:x.username,name:x.name,superAdmin:x.superAdmin===true}));}
 // Each credential can only pair once or insert responses for one mapped form.
-const enquiryMapping={name:'Full name',phone:'Phone number',email:'Email address',company:'Company',interest:'Product of interest',notes:'Enquiry details'};
+const enquiryMapping={name:'Full name',phone:'Phone number',email:'Email address',company:'Company',interest:'Product of interest',notes:'Enquiry details',address:{street:'Street / Address',city:'City',pin:'PIN Code'}};
 const validFormId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{10,200}$/.test(value);
 const formTargets=['leads','customers','contacts'];
 const formField=f=>['Single Line','Multiple Lines','Description','Notes','Address','Phone Number','Email','URL','Picklist'].includes(f.type);
@@ -136,8 +136,14 @@ async function manageForms(req,db,cfg,u,id,now,json){
  for(const f of m.fields){
   const q=data.mapping?.[f.id];
   if(!q){assert(!f.required||computed(f)||leadDefault(m,f),'Map the required field '+f.name+'.');continue}
-  assert(formField(f)&&typeof q==='string'&&q.trim()&&q.length<=250,'Invalid question for '+f.name+'.');
-  mapping[f.id]=q.trim();
+  if(f.type==='Address'&&q&&typeof q==='object'&&!Array.isArray(q)){
+   const parts=['street','city','pin'];
+   assert(Object.keys(q).length===parts.length&&parts.every(k=>own(q,k)&&typeof q[k]==='string'&&q[k].trim()&&q[k].length<=250)&&new Set(parts.map(k=>q[k].trim())).size===parts.length,'Map three distinct address questions for '+f.name+'.');
+   mapping[f.id]=Object.fromEntries(parts.map(k=>[k,q[k].trim()]));
+  }else{
+   assert(formField(f)&&typeof q==='string'&&q.trim()&&q.length<=250,'Invalid question for '+f.name+'.');
+   mapping[f.id]=q.trim();
+  }
  }
  assert(Object.keys(mapping).length,'Map at least one question.');
  const key=token(),link=crypto.randomUUID(),expires=Date.now()+30*60000;

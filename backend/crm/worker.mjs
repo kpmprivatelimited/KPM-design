@@ -350,6 +350,180 @@ async function manageLeadWorkflow(req,db,cfg,rev,u,rid,action,json){
  return json({conversion:conversionLinks(converted,cfg,u)},201);
 }
 
+// Developer Tools: deliberately bounded manual functions and server-side, write-only intake.
+const functionTypes=new Set(['Single Line','Picklist','Multiple Lines','Notes','Description','User Assign','Number','Currency','Date','Date & Time','Checkbox']);
+const apiTypes=new Set(['Single Line','Picklist','Multi-select Picklist','Email','Phone Number','Address','Multiple Lines','Notes','Description','Number','Currency','Date','Date & Time','Checkbox','URL']);
+const numeric=f=>['Number','Currency'].includes(f.type);
+const emptyValue=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length);
+const functionField=f=>f.access==='edit'&&functionTypes.has(f.type);
+const conditionOps=f=>['equals','not_equals','is_empty','is_not_empty',...(numeric(f)?['gt','gte','lt','lte']:[])];
+function normalizedValue(f,v){return validate(f,typeof v==='string'?v.trim():v);}
+function allowedAssignment(m,u,f,v){if(f.type==='User Assign'&&v)assert(v.toLowerCase()===u.username.toLowerCase()||m.grants.some(g=>g.read&&g.username.toLowerCase()===v.toLowerCase()),'Choose a user granted module read access.');return v;}
+function functionDefinition(m,u,raw){
+ assert(raw&&Array.isArray(raw.conditions)&&raw.conditions.length<=5&&Array.isArray(raw.actions)&&raw.actions.length>=1&&raw.actions.length<=5,'Use up to five conditions and one to five actions.');
+ const get=id=>{const f=m.fields.find(x=>x.id===id&&functionField(x));assert(f,'Use a supported editable field from this module.');return f;};
+ const conditions=raw.conditions.map(c=>{assert(c&&typeof c==='object','Invalid condition.');const f=get(c.field);assert(conditionOps(f).includes(c.op),'Unsupported condition.');if(['is_empty','is_not_empty'].includes(c.op))return {field:f.id,op:c.op};const value=normalizedValue(f,c.value);assert(value!==null,'Choose an explicit comparison value or use an empty condition.');if(['gt','gte','lt','lte'].includes(c.op))assert(finite(value),'Enter a bounded numeric comparison.');return {field:f.id,op:c.op,value};});
+ const seen=new Set();
+ const actions=raw.actions.map(a=>{
+  assert(a&&typeof a==='object','Invalid action.');const f=get(a.field);assert(!seen.has(f.id)&&['set','clear',...(numeric(f)?['add']:[])].includes(a.op),'Use each action field only once with a supported operation.');seen.add(f.id);
+  let value=null;if(a.op==='set'){value=normalizedValue(f,a.value);assert(value!==null,'Use Clear to remove a value.');allowedAssignment(m,u,f,value);}
+  if(a.op==='clear')validate(f,null);
+  if(a.op==='add'){assert(finite(a.value),'Enter a bounded number to add.');value=a.value;}
+  if(m.id==='leads'&&f.id===leadField(m,'status')?.id)assert(a.op==='set'&&value!=='Converted','Use the lead conversion flow for Converted status.');
+  return {field:f.id,op:a.op,...(a.op==='clear'?{}:{value})};
+ });
+ return {conditions,actions};
+}
+function evaluateFunction(m,u,def,row){
+ const values=Object.assign(Object.create(null),JSON.parse(row.values_json));
+ const matches=def.conditions.every(c=>{
+  const actual=values[c.field]??null;
+  switch(c.op){case 'is_empty':return emptyValue(actual);case 'is_not_empty':return !emptyValue(actual);case 'equals':return actual===c.value;case 'not_equals':return actual!==c.value;case 'gt':return finite(actual)&&actual>c.value;case 'gte':return finite(actual)&&actual>=c.value;case 'lt':return finite(actual)&&actual<c.value;case 'lte':return finite(actual)&&actual<=c.value;default:return false;}
+ });
+ if(!matches)return {matched:false,changes:[],values};
+ const changes=[];
+ for(const a of def.actions){const f=m.fields.find(x=>x.id===a.field),before=values[f.id]??null;
+  if(m.id==='leads'&&f.id===leadField(m,'status')?.id&&before==='Converted')fail(409,'Converted leads cannot have status changed by a custom function.');
+  let after=a.op==='clear'?null:a.value;if(a.op==='add'){assert(finite(before),'Set a numeric value before adding to '+f.name+'.');after=before+a.value;}
+  after=allowedAssignment(m,u,f,validate(f,after));if(before!==after)changes.push({field:f.id,label:f.name,before,after});values[f.id]=after;
+ }
+ assert(JSON.stringify(values).length<700000,'Record is too large.');
+ return {matched:true,changes,values};
+}
+function functionModule(cfg,id,u){return moduleFor(cfg,id,u,'edit');}
+function functionMetadata(cfg){return cfg.modules.filter(m=>!m.archived).map(m=>({id:m.id,name:m.name,fields:m.fields.filter(functionField).map(f=>({id:f.id,name:f.name,type:f.type,required:f.required===true,options:f.options,conditionOps:conditionOps(f),actionOps:['set',...(!f.required?['clear']:[]),...(numeric(f)?['add']:[])],...(f.type==='User Assign'?{assignees:m.grants.filter(g=>g.read).map(g=>g.username)}:{})}))})).filter(m=>m.fields.length);}
+async function manageFunctions(req,db,cfg,rev,u,id,action,now,json){
+ if(u.superAdmin!==true)fail(403,'Super Admin access required.');
+ const audit=(a,t)=>db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE changes()=1').bind(u.username,a,t,now);
+ if(!id&&req.method==='GET'){
+  const functions=(await db.prepare('SELECT id,name,module,revision,definition,archived,created,updated,(SELECT COUNT(*) FROM crm_function_runs WHERE function_id=crm_custom_functions.id) AS runs FROM crm_custom_functions ORDER BY archived,updated DESC LIMIT 200').all()).results;
+  return json({functions:functions.map(f=>({...f,definition:JSON.parse(f.definition)})),modules:functionMetadata(cfg)});
+ }
+ if(!id&&req.method==='POST'){
+  const data=await body(req,24000);if(data.revision!==rev)fail(409,'CRM layout changed; refresh before creating a function.');assert(label(data.name),'Enter a function name.');
+  const m=functionModule(cfg,data.module,u),def=functionDefinition(m,u,data.definition),fid=crypto.randomUUID();
+  const r=await db.batch([db.prepare('INSERT OR IGNORE INTO crm_custom_functions(id,name,module,revision,definition,actor,created,updated) SELECT ?,?,?,1,?,?,?,? WHERE (SELECT revision FROM crm_config WHERE id=1)=? AND (SELECT COUNT(*) FROM crm_custom_functions WHERE archived=0)<100').bind(fid,data.name.trim(),m.id,JSON.stringify(def),u.username,now,now,rev),audit('Create custom function',fid)]);
+  if(r[0].meta.changes!==1)fail(409,'Function name already exists, limit reached or layout changed.');
+  return json({id:fid,revision:1},201);
+ }
+ if(!id)fail(405,'Method not allowed.');
+ const stored=await db.prepare('SELECT * FROM crm_custom_functions WHERE id=?').bind(id).first();if(!stored)fail(404,'Function not found.');
+ if(action==='runs'&&req.method==='GET'){
+  const rows=(await db.prepare('SELECT module,record_id,actor,changes,created FROM crm_function_runs WHERE function_id=? ORDER BY seq DESC LIMIT 50').bind(id).all()).results;return json({rows});
+ }
+ if(!action&&req.method==='DELETE'){
+  const data=await body(req,2000);assert(Number.isInteger(data.functionRevision),'Function revision required.');
+  const r=await db.batch([db.prepare('UPDATE crm_custom_functions SET archived=1,revision=revision+1,updated=? WHERE id=? AND revision=? AND archived=0').bind(now,id,data.functionRevision),audit('Archive custom function',id)]);
+  if(r[0].meta.changes!==1)fail(409,'Function changed or was archived.');return json({ok:true});
+ }
+ if(stored.archived)fail(409,'Function is archived.');
+ if(!action&&req.method==='PUT'){
+  const data=await body(req,24000);assert(label(data.name)&&data.module===stored.module,'Enter a valid name; a saved function stays in its original module.');
+  if(data.functionRevision!==stored.revision||data.revision!==rev)fail(409,'Function or layout changed.');
+  const m=functionModule(cfg,stored.module,u),def=functionDefinition(m,u,data.definition);
+  const r=await db.batch([db.prepare('UPDATE OR IGNORE crm_custom_functions SET name=?,definition=?,revision=revision+1,updated=? WHERE id=? AND revision=? AND archived=0 AND (SELECT revision FROM crm_config WHERE id=1)=?').bind(data.name.trim(),JSON.stringify(def),now,id,stored.revision,rev),audit('Update custom function',id)]);
+  if(r[0].meta.changes!==1)fail(409,'Function name, layout or revision changed.');return json({id,revision:stored.revision+1});
+ }
+ if(!['preview','run'].includes(action)||req.method!=='POST')fail(405,'Method not allowed.');
+ const data=await body(req,4000);
+ if(data.revision!==rev||data.functionRevision!==stored.revision)fail(409,'Function or layout changed; refresh before continuing.');
+ assert(recordID(data.recordId),'Select a record.');
+ const m=functionModule(cfg,stored.module,u),def=functionDefinition(m,u,JSON.parse(stored.definition));
+ const row=await db.prepare('SELECT * FROM crm_records WHERE id=? AND module=? AND deleted=0').bind(data.recordId,m.id).first();if(!row)fail(404,'Record not found in this module.');
+ const result=evaluateFunction(m,u,def,row),out={matched:result.matched,changes:result.changes,updated:row.updated};
+ if(action==='preview')return json(out);
+ if(data.updated!==row.updated)fail(409,'Record changed; preview again.');
+ if(!result.matched||!result.changes.length)return json({...out,applied:false});
+ const timestamp=nextTimestamp(row);
+ const r=await db.batch([
+  db.prepare('UPDATE crm_records SET values_json=?,updated=? WHERE id=? AND module=? AND updated=? AND deleted=0 AND (SELECT revision FROM crm_config WHERE id=1)=? AND EXISTS(SELECT 1 FROM crm_custom_functions WHERE id=? AND revision=? AND archived=0)').bind(JSON.stringify(result.values),timestamp,row.id,m.id,row.updated,rev,id,stored.revision),
+  db.prepare('INSERT INTO crm_function_runs(function_id,module,record_id,actor,changes,created) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(id,m.id,row.id,u.username,result.changes.length,timestamp),
+  audit('Run custom function',m.id+'/'+row.id)
+ ]);
+ if(r[0].meta.changes!==1)fail(409,'Record, layout or function changed; preview again.');
+ return json({...out,applied:true,updated:timestamp});
+}
+const apiModuleAllowed=m=>!!m&&!m.archived&&(m.id==='leads'||/^m[a-f0-9]{32}$/.test(m.id));
+function intakeField(m,f){
+ if(f.access!=='edit'||!apiTypes.has(f.type))return false;
+ if(m.id==='leads'&&['status','source','followup','owner'].some(k=>leadField(m,k)?.id===f.id))return false;
+ return true;
+}
+function intakeDefault(m,f){
+ if(m.id!=='leads'||f.type!=='Picklist')return null;
+ if(leadField(m,'status')?.id===f.id)return f.options.includes('New')?'New':null;
+ if(leadField(m,'source')?.id===f.id)return f.options.includes('API')?'API':f.options.includes('Other')?'Other':null;
+ return null;
+}
+function intakeModules(cfg){
+ return cfg.modules.filter(apiModuleAllowed).map(m=>({
+  id:m.id,name:m.name,fields:m.fields.filter(f=>intakeField(m,f)).map(f=>({id:f.id,name:f.name,type:f.type,required:f.required===true})),
+  blocked:m.fields.filter(f=>f.required&&!computed(f)&&!intakeField(m,f)&&intakeDefault(m,f)===null).map(f=>f.name)
+ }));
+}
+function intakeScope(cfg,mid,fields){
+ const m=cfg.modules.find(x=>x.id===mid&&apiModuleAllowed(x));assert(m,'Only active Leads and custom modules may receive intake records.');
+ assert(Array.isArray(fields)&&fields.length>=1&&fields.length<=30&&new Set(fields).size===fields.length&&fields.every(id=>typeof id==='string'&&m.fields.some(f=>f.id===id&&intakeField(m,f))),'Select 1–30 supported editable field IDs.');
+ for(const f of m.fields)if(f.required&&!computed(f))assert(fields.includes(f.id)||intakeDefault(m,f)!==null,'Map required field '+f.name+' or make it optional before issuing a credential.');
+ return m;
+}
+const intakeToken=()=> 'kpm_api_'+Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+const apiActor=id=>'CRM API '+id.slice(0,8);
+async function manageIntakeCredentials(req,db,cfg,rev,u,id,now,json){
+ if(u.superAdmin!==true)fail(403,'Super Admin access required.');
+ if(!id&&req.method==='GET'){
+  const rows=(await db.prepare('SELECT id,name,module,method,fields,created,expires,revoked,last_used,day_count,day_window FROM crm_api_credentials ORDER BY CASE WHEN revoked IS NULL AND expires>? THEN 0 ELSE 1 END,created DESC LIMIT 200').bind(Date.now()).all()).results;
+  return json({credentials:rows.map(({day_window,...r})=>({...r,fields:JSON.parse(r.fields),day_count:day_window===Math.floor(Date.now()/86400000)?r.day_count:0})),modules:intakeModules(cfg),limits:{perMinute:30,perDay:500,maxActive:20}});
+ }
+ const audit=(a,t)=>db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE changes()=1').bind(u.username,a,t,now);
+ if(id&&req.method==='DELETE'){
+  const r=await db.batch([db.prepare('UPDATE crm_api_credentials SET revoked=? WHERE id=? AND revoked IS NULL').bind(now,id),audit('Revoke API credential',id)]);
+  if(!r[0].meta.changes)fail(404,'Active credential not found.');return json({ok:true});
+ }
+ if(id||req.method!=='POST')fail(405,'Method not allowed.');
+ const data=await body(req,12000);assert(label(data.name)&&data.method==='POST'&&Number.isInteger(data.expiryDays)&&data.expiryDays>=1&&data.expiryDays<=90,'Use a name, POST method and 1–90 expiry days.');
+ if(data.revision!==rev)fail(409,'CRM layout changed; refresh before issuing.');
+ const m=intakeScope(cfg,data.module,data.fields),key=intakeToken(),cid=crypto.randomUUID(),expires=Date.now()+data.expiryDays*86400000;
+ const fields=m.fields.filter(f=>data.fields.includes(f.id)).map(f=>({id:f.id,type:f.type})); // stable typed field IDs
+ const r=await db.batch([
+  db.prepare("INSERT INTO crm_api_credentials(id,name,module,method,fields,token_hash,actor,created,expires) SELECT ?,?,?,'POST',?,?,?,?,? WHERE (SELECT revision FROM crm_config WHERE id=1)=? AND (SELECT COUNT(*) FROM crm_api_credentials WHERE revoked IS NULL AND expires>?)<20").bind(cid,data.name.trim(),m.id,JSON.stringify(fields),await digest(key),u.username,now,expires,rev,Date.now()),
+  audit('Issue scoped API credential',cid)
+ ]);
+ if(r[0].meta.changes!==1)fail(409,'Layout changed or twenty active credentials already exist.');
+ return json({id:cid,key,module:m.id,method:'POST',fields,expires},201);
+}
+async function receiveIntake(req,db,mid,now,json){
+ if(req.method!=='POST')fail(405,'Only POST intake is supported.');
+ if(req.headers.has('Origin'))fail(403,'Use a server-to-server integration, not a browser API credential.');
+ const match=/^Bearer (kpm_api_[a-f0-9]{64})$/.exec(req.headers.get('Authorization')||'');
+ if(!match)fail(401,'A scoped CRM API credential is required.');
+ const hash=await digest(match[1]),link=await db.prepare('SELECT * FROM crm_api_credentials WHERE token_hash=?').bind(hash).first();
+ const ms=Date.now();if(!link||link.revoked||link.expires<=ms)fail(401,'Credential expired, revoked or invalid.');
+ if(link.module!==mid||link.method!==req.method)fail(403,'Credential scope does not permit this module or method.');
+ const minute=Math.floor(ms/60000),day=Math.floor(ms/86400000);
+ const meter=await db.batch([db.prepare('UPDATE crm_api_credentials SET minute_count=CASE WHEN minute_window=? THEN minute_count+1 ELSE 1 END,minute_window=?,day_count=CASE WHEN day_window=? THEN day_count+1 ELSE 1 END,day_window=?,last_used=? WHERE id=? AND token_hash=? AND revoked IS NULL AND expires>? AND (minute_window<>? OR minute_count<30) AND (day_window<>? OR day_count<500)').bind(minute,minute,day,day,now,link.id,hash,ms,minute,day)]);
+ if(!meter[0].meta.changes){const active=await db.prepare('SELECT 1 AS active FROM crm_api_credentials WHERE id=? AND token_hash=? AND revoked IS NULL AND expires>?').bind(link.id,hash,Date.now()).first();if(!active)fail(401,'Credential expired, revoked or invalid.');fail(429,'Credential rate limit exceeded. Retry later.');}
+ const idem=req.headers.get('Idempotency-Key')||'';assert(/^[a-zA-Z0-9_.:-]{8,128}$/.test(idem),'Provide a unique Idempotency-Key header (8–128 characters).');
+ const state=await db.prepare('SELECT revision,data FROM crm_config WHERE id=1').first();if(!state)fail(503,'CRM layout unavailable.');
+ const cfg=JSON.parse(state.data),scope=JSON.parse(link.fields);
+ let m;try{m=intakeScope(cfg,link.module,scope.map(f=>f.id));assert(scope.every(f=>m.fields.some(x=>x.id===f.id&&x.type===f.type)),'Field type changed.');}
+ catch{fail(403,'CRM layout no longer matches this credential. Ask Super Admin to issue a new credential.');}
+ const data=await body(req,65536);assert(data.values&&typeof data.values==='object'&&!Array.isArray(data.values)&&Object.keys(data).length===1,'Send only a values object.');
+ const allowed=scope.map(f=>f.id);for(const id of Object.keys(data.values))if(!allowed.includes(id))fail(403,'Credential scope does not permit this field.');
+ const values=Object.create(null);for(const f of m.fields){if(computed(f))continue;values[f.id]=normalizedValue(f,allowed.includes(f.id)?data.values[f.id]:intakeDefault(m,f));}
+ assert(JSON.stringify(values).length<700000,'Record is too large.');
+ const idemHash=await digest(idem),requestHash=await digest(JSON.stringify(Object.fromEntries([...allowed].sort().map(id=>[id,values[id]])))),rid=crypto.randomUUID();
+ const r=await db.batch([
+  db.prepare('INSERT OR IGNORE INTO crm_api_receipts(credential_id,idempotency_hash,request_hash,record_id) SELECT id,?,?,? FROM crm_api_credentials WHERE id=? AND token_hash=? AND revoked IS NULL AND expires>? AND (SELECT revision FROM crm_config WHERE id=1)=?').bind(idemHash,requestHash,rid,link.id,hash,Date.now(),state.revision),
+  db.prepare('INSERT INTO crm_records(id,module,values_json,created,updated) SELECT ?,?,?,?,? WHERE changes()=1').bind(rid,m.id,JSON.stringify(values),now,now),
+  db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE changes()=1').bind(apiActor(link.id),'Import API record',m.id+'/'+rid,now)
+ ]);
+ if(r[0].meta.changes)return json({accepted:true,id:rid},201);
+ const prior=await db.prepare('SELECT request_hash,record_id FROM crm_api_receipts WHERE credential_id=? AND idempotency_hash=?').bind(link.id,idemHash).first();
+ if(prior){const active=await db.prepare('SELECT 1 AS active FROM crm_api_credentials WHERE id=? AND token_hash=? AND revoked IS NULL AND expires>?').bind(link.id,hash,Date.now()).first();if(!active)fail(401,'Credential expired, revoked or invalid.');if(prior.request_hash!==requestHash)fail(409,'Idempotency key was already used with different values.');return json({duplicate:true,id:prior.record_id});}
+ fail(409,'Credential or layout changed. Retry after verifying scope.');
+}
+
 async function handler(req,env,fetcher=fetch){
  const origin=req.headers.get('Origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'};
  if(origin===ORIGIN){headers['Access-Control-Allow-Origin']=origin;headers['Access-Control-Allow-Headers']='Authorization, Content-Type';headers['Access-Control-Allow-Methods']='GET, POST, PUT, DELETE, OPTIONS';}
@@ -360,9 +534,12 @@ async function handler(req,env,fetcher=fetch){
  const url=new URL(req.url),path=url.pathname;
  if(path==='/health'&&req.method==='GET')return json({ok:true,service:'KPM CRM'});
  if(path==='/api/crm/google-forms/submit'&&req.method==='POST')return await receiveForm(req,env.DB,new Date().toISOString(),json);
+ const intakePath=path.match(/^\/api\/crm\/integration\/records\/([a-z0-9_-]{1,64})$/);if(intakePath)return await receiveIntake(req,env.DB,intakePath[1],new Date().toISOString(),json);
  const u=await authenticate(req,fetcher),db=env.DB,now=new Date().toISOString();
  const state=await db.prepare('SELECT revision,data FROM crm_config WHERE id=1').first();const cfg=state?JSON.parse(state.data):DEFAULT,rev=state?.revision||0;
  const audit=(action,target)=>db.prepare('INSERT INTO crm_audit(actor,action,target,created) VALUES(?,?,?,?)').bind(u.username,action,target,now);
+ const fnPath=path.match(/^\/api\/crm\/developer\/functions(?:\/([a-f0-9-]{36})(?:\/(preview|run|runs))?)?$/);if(fnPath)return await manageFunctions(req,db,cfg,rev,u,fnPath[1],fnPath[2],now,json);
+ const credentialPath=path.match(/^\/api\/crm\/developer\/credentials(?:\/([a-f0-9-]{36}))?$/);if(credentialPath)return await manageIntakeCredentials(req,db,cfg,rev,u,credentialPath[1],now,json);
  const formPath=path.match(/^\/api\/crm\/google-forms(?:\/([a-f0-9-]{36}))?$/);
  if(formPath)return await manageForms(req,db,cfg,u,formPath[1],now,json);
  const leadPath=path.match(/^\/api\/crm\/lead-workflow\/([a-f0-9-]{36})(?:\/(activity|preview|convert))?$/);

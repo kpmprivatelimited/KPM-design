@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {readFileSync,existsSync,statSync} from 'node:fs';
+import {join,resolve,extname} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {DEFAULT,handler} from '../backend/crm/worker.mjs';
+const base='https://kpmprivatelimited.github.io/KPM-design/',api='https://kpm-crm.kpmprivatelimited.workers.dev';
+let user={id:'mock-owner',username:'owner',role:'admin',superAdmin:true};
+const sql=new DatabaseSync(':memory:');
+for(const file of ['schema.sql','google-forms.sql','lead-workflow.sql','developer-tools.sql'])sql.exec(readFileSync(new URL('../backend/crm/'+file,import.meta.url),'utf8'));
+sql.prepare('INSERT INTO crm_config VALUES(1,1,?)').run(JSON.stringify(DEFAULT));
+const rid=crypto.randomUUID();
+const seed={name:'Developer synthetic lead',status:'Qualified',notes:'Original note',phone:'0123456789'};
+sql.prepare("INSERT INTO crm_records(id,module,values_json,created,updated) VALUES(?,'leads',?,?,?)").run(rid,JSON.stringify(seed),new Date().toISOString(),new Date().toISOString());
+const stm=(query,args=[])=>({bind:(...a)=>stm(query,a),async first(){return sql.prepare(query).get(...args)},async all(){return {results:sql.prepare(query).all(...args)}},run(){const r=sql.prepare(query).run(...args);return {meta:{changes:Number(r.changes)}}}});
+const DB={prepare:stm,async batch(stmts){sql.exec('BEGIN');try{const results=stmts.map(x=>x.run());sql.exec('COMMIT');return results}catch(e){sql.exec('ROLLBACK');throw e}}};
+const auth=async(url)=>new Response(JSON.stringify(url.endsWith('/admins')?{data:[user]}:{user}),{headers:{'Content-Type':'application/json'}});
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
+const browser=await chromium.launch({headless:true});
+try{
+ const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1365,height:900}});
+ await context.route('**/*',async route=>{
+  const req=route.request(),u=new URL(req.url());
+  if(u.href.startsWith(base)){
+   const p=u.pathname.slice(new URL(base).pathname.length);
+   if(p==='assets/kpm-login.js')return route.fulfill({contentType:'text/javascript',body:'window.KPMAuth={getUser:()=>('+JSON.stringify(user)+')};sessionStorage.setItem("kpm-account-session-admin",JSON.stringify({user:KPMAuth.getUser(),expiresAt:Date.now()+3600000,token:"'+'a'.repeat(64)+'"}));'});
+   let file=resolve(p);if(existsSync(file)&&statSync(file).isDirectory())file=join(file,'index.html');
+   if(existsSync(file)&&statSync(file).isFile())return route.fulfill({path:file,contentType:mime[extname(file)]||'application/octet-stream'});
+   return route.fulfill({status:404,body:'not found'});
+  }
+  if(u.origin===api){const options={method:req.method(),headers:req.headers()};if(req.postDataBuffer())options.body=req.postDataBuffer();const result=await handler(new Request(req.url(),options),{DB},auth);return route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:await result.text()});}
+  return route.abort();
+ });
+ const page=await context.newPage(),failures=[];
+ page.on('pageerror',e=>failures.push(e.message));
+ await page.goto(base+'admin/crm/#developer');
+ await page.getByRole('heading',{name:'Developer Tools'}).waitFor();
+ await page.getByRole('button',{name:'+ New function'}).click();
+ await page.locator('#dev-function-name').fill('Browser synthetic function');
+ await page.getByRole('button',{name:'+ Add condition'}).click();
+ await page.getByLabel('Condition field 1',{exact:true}).selectOption('status');
+ await page.getByLabel('Condition value 1',{exact:true}).selectOption('Qualified');
+ await page.getByLabel('Action field 1',{exact:true}).selectOption('notes');
+ await page.getByLabel('Action value 1',{exact:true}).fill('Changed through controlled function');
+ const saved=page.waitForResponse(r=>r.url().endsWith('/developer/functions')&&r.request().method()==='POST');
+ await page.locator('#dev-save-function').click();assert.equal((await saved).status(),201);
+ const card=page.locator('.dev-card').filter({hasText:'Browser synthetic function'});
+ await card.getByRole('button',{name:'Preview & run'}).click();
+ await page.locator('#dev-run-select').selectOption(rid);
+ await page.locator('#dev-preview-function').click();
+ await page.getByText('Conditions matched',{exact:true}).waitFor();
+ assert.equal(JSON.parse(sql.prepare('SELECT values_json FROM crm_records WHERE id=?').get(rid).values_json).notes,'Original note');
+ assert.equal(await page.locator('#dev-preview-output').getByText('Changed through controlled function').count(),1);
+ const ran=page.waitForResponse(r=>r.url().endsWith('/run')&&r.request().method()==='POST');
+ page.once('dialog',d=>d.accept());await page.locator('#dev-apply-function').click();assert.equal((await ran).status(),200);
+ await page.getByText('Applied 1 field change(s). Run recorded in audit history.').waitFor();
+ assert.equal(JSON.parse(sql.prepare('SELECT values_json FROM crm_records WHERE id=?').get(rid).values_json).notes,'Changed through controlled function');
+ await card.getByRole('button',{name:'Run history'}).click();
+ await page.locator('#dev-runner').getByRole('cell',{name:'owner'}).waitFor();
+ await card.getByRole('button',{name:'Edit'}).click();
+ await page.locator('#dev-function-name').fill('Browser edited function');
+ await page.locator('#dev-save-function').click();
+ const edited=page.locator('.dev-card').filter({hasText:'Browser edited function'});
+ await edited.getByText('revision 2',{exact:false}).waitFor();
+ page.once('dialog',d=>d.accept());await edited.getByRole('button',{name:'Archive'}).click();
+ await edited.getByText('Archived',{exact:true}).waitFor();
+ // Create an intake key at mobile size, then use it only in the local server fixture.
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('tab',{name:'API Credentials'}).click();
+ await page.locator('#dev-key-name').fill('Synthetic website key');
+ await page.locator('#dev-key-module').selectOption('leads');
+ await page.locator('[data-key-field=phone]').check();
+ await page.locator('#dev-key-expiry').fill('14');
+ const generated=page.waitForResponse(r=>r.url().endsWith('/developer/credentials')&&r.request().method()==='POST');
+ await page.locator('#dev-issue-key').click();assert.equal((await generated).status(),201);
+ await page.locator('#dev-generated-key').waitFor();
+ const key=await page.locator('#dev-generated-key').inputValue();assert.match(key,/^kpm_api_[a-f0-9]{64}$/);
+ assert.equal(await page.locator('#dev-content').evaluate(e=>e.scrollWidth<=e.clientWidth+2),true);
+ const intake=key=>handler(new Request(api+'/api/crm/integration/records/leads',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':'browser-fixture-intake'},body:JSON.stringify({values:{name:'Browser API synthetic',phone:'0123456789'}})}),{DB},()=>{throw Error('API key must not use staff auth')});
+ const received=await intake(key);assert.equal(received.status,201);
+ const newRecord=(await received.json()).id;
+ assert.equal(JSON.parse(sql.prepare('SELECT values_json FROM crm_records WHERE id=?').get(newRecord).values_json).status,'New');
+ const row=sql.prepare('SELECT token_hash FROM crm_api_credentials').get();assert.notEqual(row.token_hash,key);assert.match(row.token_hash,/^[a-f0-9]{64}$/);
+ await page.locator('#dev-hide-key').click();assert.equal(await page.locator('#dev-generated-key').count(),0);
+ const keyCard=page.locator('.dev-card').filter({hasText:'Synthetic website key'});
+ await keyCard.getByText('Active',{exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());await keyCard.getByRole('button',{name:'Revoke'}).click();
+ await keyCard.getByText('Revoked',{exact:true}).waitFor();
+ assert.equal((await intake(key)).status,401);
+ // A regular Admin cannot navigate into this page by its hash or call management endpoints.
+ user={id:'mock-staff',username:'staff',role:'admin',superAdmin:false};
+ await page.reload();await page.getByRole('heading',{name:'CRM overview'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Developer Tools',exact:false}).count(),0);
+ const denied=await handler(new Request(api+'/api/crm/developer/credentials',{headers:{Authorization:'Bearer '+'a'.repeat(64)}}),{DB},auth);
+ assert.equal(denied.status,403);
+ assert.deepEqual(failures,[]);
+ console.log('Developer Tools browser + in-memory Worker: create/edit/archive custom function, conditional preview and explicit run, history, mobile one-time scoped key, actual synthetic intake, revoke, and regular Admin denial passed.');
+}finally{await browser.close();sql.close();}

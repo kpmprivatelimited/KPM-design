@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 370" width="370" height="370" role="img" aria-label="KPM"><style>
+@media (prefers-reduced-motion:no-preference){
+.stem{animation:build .65s cubic-bezier(.2,.8,.2,1) both;transform-origin:86px 315px}
+.fold1{animation:appear .8s .25s ease both;transform-origin:129px 188px}
+.fold2{animation:appear .8s .57s ease both;transform-origin:129px 188px}
+.word{animation:word 1s .65s ease both}
+@keyframes build{from{opacity:0;transform:scaleY(.04)}to{opacity:1;transform:scaleY(1)}}
+@keyframes appear{from{opacity:0;transform:scale(.63)}to{opacity:1;transform:scale(1)}}
+@keyframes word{from{opacity:0;transform:translateX(25px)}to{opacity:1;transform:translateX(0)}}
+}
+</style><g class="stem"><path d="M54 56H122V315H54Z" fill="#122B36"/></g><g class="fold1"><path d="M129 188L251 56H333L194 205Z" fill="#187653"/></g><g class="fold2"><path d="M129 188L194 205L333 315H241Z" fill="#64B694"/></g></svg>

@@ -119,8 +119,8 @@
 @media(max-width:620px){#invoice.tpl-reference{padding:16px;font-size:12px;min-height:520px}#invoice.tpl-reference .invoice-head{flex-direction:row;gap:10px}#invoice.tpl-reference .company{font-size:17px}#invoice.tpl-reference .invoice-title{font-size:22px}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{padding:5px;font-size:11px;overflow-wrap:anywhere}#invoice.tpl-reference .item-picture{width:36px;height:36px}}
 @page{size:A4 portrait;margin:12mm}
 @media print{#invoice.tpl-reference{padding:0;box-shadow:none;min-height:0}#invoice.tpl-reference .invoice-head{flex-direction:row}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{font-size:11pt}#invoice.tpl-reference .items thead{display:table-header-group}#invoice.tpl-reference .items tr{break-inside:avoid}#invoice.tpl-reference .foot{break-inside:avoid}#invoice.tpl-reference .totals,#invoice.tpl-reference .meta{break-inside:avoid}}
-</style><link rel="stylesheet" href="../../assets/admin.css?v=49"></head><body class="ka-tool ka-invoices">
-<header class="top"><b>KPM · INVOICE STUDIO</b><a href="../">← Back to portal</a><div class="top-right"></div></header>
+</style><link rel="stylesheet" href="../../assets/admin.css?v=49"><link rel="stylesheet" href="../../assets/kpm-brand.css?v=1"></head><body class="ka-tool ka-invoices">
+<header class="top"><b class="kpm-brand-heading"><picture class="kpm-brand-lockup kpm-brand-inverse"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/kpm-brand-static.svg?v=1"><img src="../../assets/kpm-brand-animated.svg?v=1" alt="KPM Private Limited" width="1050" height="370"></picture><small class="kpm-brand-caption">INVOICE STUDIO</small></b><a href="../">← Back to portal</a><div class="top-right"></div></header>
 <div class="wrap"><div class="head"><div><div class="label">BILLING DOCUMENT WORKSPACE</div><h1 id="page-title">KPM Private Limited Invoice</h1><div class="muted">Create a branded invoice, review it, then print or save as PDF.</div></div><span class="tag">EDITABLE TEMPLATE · PREVIEW</span></div>
 <div class="layout"><section class="panel"><h2>Invoice details</h2>
 <div id="billing-actions"><a href="../#tab-settings">Edit KPM invoice settings</a> <button class="btn alt" type="button" id="billing-reload">Reload</button></div>
@@ -306,4 +306,4 @@ window.addEventListener('kpm-signed-in',()=>queueMicrotask(()=>{
 window.addEventListener('kpm-signed-out',()=>{$('invno').readOnly=false;$('invno').value='';$('extra-items').replaceChildren();$('pv-order-reference').textContent='';$('pv-order-reference').hidden=true;$('pv-itemphoto').removeAttribute('src');$('pv-itemphoto').hidden=true;});
 $('date').value=new Date(Date.now()+330*60000).toISOString().slice(0,10);applyDesign();readLogo();update();window.addEventListener('storage',e=>{if(e.key===logoKey)readLogo();});
 })();
-</script><script src="../../assets/invoice-draft.js?v=1" defer></script><script src="../../assets/kpm-login.js?v=57" defer></script><script src="../../assets/invoice-profile.js?v=1" defer></script></body></html>
+</script><script src="../../assets/invoice-draft.js?v=1" defer></script><script src="../../assets/kpm-login.js?v=58" defer></script><script src="../../assets/invoice-profile.js?v=1" defer></script></body></html>

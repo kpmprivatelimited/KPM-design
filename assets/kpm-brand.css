@@ -1,0 +1,32 @@
+/* KPM corporate identity: self-hosted vector art, not a change to portal data or document templates. */
+.kpm-brand-lockup{display:inline-flex;align-items:center;flex:none;vertical-align:middle;max-width:100%;line-height:0}
+.kpm-brand-lockup img{display:block;width:170px;height:auto;max-width:100%;aspect-ratio:1050/370;object-fit:contain;pointer-events:none}
+.kpm-brand-inverse .kpm-brand-lockup,.kpm-brand-inverse.kpm-brand-lockup{background:#fff;border-radius:9px}
+.kpm-brand-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;text-decoration:none;max-width:100%}
+.kpm-brand-heading .kpm-brand-caption{display:block;font:600 10px/1.25 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+.ka-admin #admin-header-brand{gap:0;padding-left:5px}
+.ka-admin #admin-header-brand .kpm-brand-lockup img{width:186px}
+.ka-admin .ka-menu::after{content:none}
+.ka-admin .ka-menu .kpm-brand-mobile-icon{background:white;border-radius:7px;width:31px;height:31px;object-fit:contain;flex:none}
+.ka-tool header.top .kpm-brand-heading{font:inherit}
+#storefront .top .brand{gap:0}
+#storefront .top .brand .kpm-brand-lockup img{width:184px}
+#storefront .foot .brand .kpm-brand-lockup img{width:184px}
+#kpm-login-gate .kpm-login-brand .kpm-brand-lockup img{width:226px}
+#kpm-login-gate .kpm-login-brand{justify-content:center}
+body:is(.ka-admin,.ka-tool) #kpm-login-gate .kpm-login-brand .kpm-brand-lockup{background:#fff;border-radius:9px}
+body:is(.ka-admin,.ka-tool) #kpm-login-gate .kpm-login-brand .kpm-brand-lockup img{width:242px}
+@media(max-width:740px){
+  #storefront .top .brand .kpm-brand-lockup img{width:110px}
+  .kpm-brand-lockup img{width:133px}
+  .kpm-brand-heading{gap:6px}
+  header.top .kpm-brand-heading .kpm-brand-caption{display:none}
+  header.top>.kpm-brand-heading{margin-right:10px}
+}
+@media(max-width:360px){
+  #storefront .top .brand .kpm-brand-lockup img{width:94px}
+  .kpm-brand-lockup img{width:115px}
+}
+@media(max-width:760px),(max-height:500px){
+  body:is(.ka-admin,.ka-tool) #kpm-login-gate .kpm-login-brand .kpm-brand-lockup img{width:210px}
+}

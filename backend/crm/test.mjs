@@ -351,6 +351,43 @@ assert.ok((await request(credentialsRoute)).data.credentials.some(k=>k.id===olde
 assert.equal((await request(credentialsRoute+'/'+older.data.id,'DELETE')).status,200);
 console.log('Scoped API: issue/hash/list/revoke/expiry, server-only POST, typed field scopes, no admin impersonation, rate limits, idempotency, custom module and layout-change fail-closed passed.');
 
+
+// Explicit no-expiry is opt-in; zero alone, ambiguous settings and nonboolean flags are rejected.
+const {expiryDays:ignoredExpiry,...permanentSpec}={...keySpec,revision,name:'Synthetic never-expiring intake',fields:['name']};
+assert.equal((await request(credentialsRoute,'POST',{...permanentSpec,expiryDays:0})).status,400);
+assert.equal((await request(credentialsRoute,'POST',{...permanentSpec,neverExpires:true,expiryDays:30})).status,400);
+assert.equal((await request(credentialsRoute,'POST',{...permanentSpec,neverExpires:'true'})).status,400);
+assert.equal((await request(credentialsRoute,'POST',permanentSpec)).status,400);
+const permanent=await request(credentialsRoute,'POST',{...permanentSpec,neverExpires:true});
+assert.equal(permanent.status,201);assert.equal(permanent.data.expires,0);
+const permanentId=permanent.data.id,permanentKey=permanent.data.key;
+assert.equal(sql.prepare('SELECT expires FROM crm_api_credentials WHERE id=?').get(permanentId).expires,0);
+assert.ok((await request(credentialsRoute)).data.credentials.some(k=>k.id===permanentId&&k.expires===0&&!k.revoked));
+const permanentCall={key:permanentKey,idempotency:'permanent-fixture-0001',values:{name:'Synthetic permanent intake'}};
+const oldClock=Date.now;
+try{
+ Date.now=()=>oldClock()+365*86400000;
+ assert.equal((await intake(permanentCall)).status,201);
+ assert.equal((await intake(permanentCall)).data.duplicate,true);
+ assert.equal((await intake({...permanentCall,values:{name:'Changed permanent payload'}})).status,409);
+ const minute=Math.floor(Date.now()/60000),day=Math.floor(Date.now()/86400000);
+ sql.prepare('UPDATE crm_api_credentials SET minute_window=?,minute_count=30,day_window=?,day_count=30 WHERE id=?').run(minute,day,permanentId);
+ assert.equal((await intake({...permanentCall,idempotency:'permanent-rate-check'})).status,429);
+}finally{Date.now=oldClock;}
+// Permanent keys count toward the same twenty-active-key cap; historical revoked/expired keys don't.
+const fixtureActive=sql.prepare("INSERT INTO crm_api_credentials(id,name,module,method,fields,token_hash,actor,created,expires) VALUES(?,'Synthetic cap','leads','POST','[]',?,'fixture',?,?)");
+const capIDs=[];
+for(let i=0;i<19;i++){const id=crypto.randomUUID();capIDs.push(id);fixtureActive.run(id,'synthetic-active-hash-'+i,'2020-01-01T00:00:00.000Z',i%2===0?0:Date.now()+86400000);}
+assert.equal((await request(credentialsRoute,'POST',{...permanentSpec,expiryDays:30})).status,409);
+assert.equal((await request(credentialsRoute,'POST',{...permanentSpec,neverExpires:true})).status,409);
+assert.equal((await request(credentialsRoute+'/'+permanentId,'DELETE')).status,200);
+assert.equal((await intake(permanentCall)).status,401);
+const freed=await request(credentialsRoute,'POST',{...permanentSpec,expiryDays:30});
+assert.equal(freed.status,201);assert.ok(freed.data.expires>Date.now());
+assert.equal((await request(credentialsRoute+'/'+freed.data.id,'DELETE')).status,200);
+for(const id of capIDs)assert.equal((await request(credentialsRoute+'/'+id,'DELETE')).status,200);
+console.log('No-expiry API credentials: explicit opt-in, persistence, future intake/idempotency, rate cap, active-key cap and revocation passed.');
+
 // Partner CRM: separate tenant storage, default deny and immutable authenticated partner ID.
 const globalCount=sql.prepare('SELECT COUNT(*) AS n FROM crm_records').get().n;
 sql.exec(readFileSync(new URL('./partner-crm.sql',import.meta.url),'utf8'));

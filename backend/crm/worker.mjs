@@ -472,7 +472,7 @@ const apiActor=id=>'CRM API '+id.slice(0,8);
 async function manageIntakeCredentials(req,db,cfg,rev,u,id,now,json){
  if(u.superAdmin!==true)fail(403,'Super Admin access required.');
  if(!id&&req.method==='GET'){
-  const rows=(await db.prepare('SELECT id,name,module,method,fields,created,expires,revoked,last_used,day_count,day_window FROM crm_api_credentials ORDER BY CASE WHEN revoked IS NULL AND expires>? THEN 0 ELSE 1 END,created DESC LIMIT 200').bind(Date.now()).all()).results;
+  const rows=(await db.prepare('SELECT id,name,module,method,fields,created,expires,revoked,last_used,day_count,day_window FROM crm_api_credentials ORDER BY CASE WHEN revoked IS NULL AND (expires=0 OR expires>?) THEN 0 ELSE 1 END,created DESC LIMIT 200').bind(Date.now()).all()).results;
   return json({credentials:rows.map(({day_window,...r})=>({...r,fields:JSON.parse(r.fields),day_count:day_window===Math.floor(Date.now()/86400000)?r.day_count:0})),modules:intakeModules(cfg),limits:{perMinute:30,perDay:500,maxActive:20}});
  }
  const audit=(a,t)=>db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE changes()=1').bind(u.username,a,t,now);
@@ -481,12 +481,13 @@ async function manageIntakeCredentials(req,db,cfg,rev,u,id,now,json){
   if(!r[0].meta.changes)fail(404,'Active credential not found.');return json({ok:true});
  }
  if(id||req.method!=='POST')fail(405,'Method not allowed.');
- const data=await body(req,12000);assert(label(data.name)&&data.method==='POST'&&Number.isInteger(data.expiryDays)&&data.expiryDays>=1&&data.expiryDays<=90,'Use a name, POST method and 1–90 expiry days.');
+ const data=await body(req,12000);const neverExpires=data.neverExpires===true;
+ assert(label(data.name)&&data.method==='POST'&&((neverExpires&&data.expiryDays===undefined)||((data.neverExpires===undefined||data.neverExpires===false)&&Number.isInteger(data.expiryDays)&&data.expiryDays>=1&&data.expiryDays<=90)),'Use a name, POST method and 1–90 expiry days, or explicitly select Never expires.');
  if(data.revision!==rev)fail(409,'CRM layout changed; refresh before issuing.');
- const m=intakeScope(cfg,data.module,data.fields),key=intakeToken(),cid=crypto.randomUUID(),expires=Date.now()+data.expiryDays*86400000;
+ const m=intakeScope(cfg,data.module,data.fields),key=intakeToken(),cid=crypto.randomUUID(),expires=neverExpires?0:Date.now()+data.expiryDays*86400000;
  const fields=m.fields.filter(f=>data.fields.includes(f.id)).map(f=>({id:f.id,type:f.type})); // stable typed field IDs
  const r=await db.batch([
-  db.prepare("INSERT INTO crm_api_credentials(id,name,module,method,fields,token_hash,actor,created,expires) SELECT ?,?,?,'POST',?,?,?,?,? WHERE (SELECT revision FROM crm_config WHERE id=1)=? AND (SELECT COUNT(*) FROM crm_api_credentials WHERE revoked IS NULL AND expires>?)<20").bind(cid,data.name.trim(),m.id,JSON.stringify(fields),await digest(key),u.username,now,expires,rev,Date.now()),
+  db.prepare("INSERT INTO crm_api_credentials(id,name,module,method,fields,token_hash,actor,created,expires) SELECT ?,?,?,'POST',?,?,?,?,? WHERE (SELECT revision FROM crm_config WHERE id=1)=? AND (SELECT COUNT(*) FROM crm_api_credentials WHERE revoked IS NULL AND (expires=0 OR expires>?))<20").bind(cid,data.name.trim(),m.id,JSON.stringify(fields),await digest(key),u.username,now,expires,rev,Date.now()),
   audit('Issue scoped API credential',cid)
  ]);
  if(r[0].meta.changes!==1)fail(409,'Layout changed or twenty active credentials already exist.');
@@ -498,11 +499,11 @@ async function receiveIntake(req,db,mid,now,json){
  const match=/^Bearer (kpm_api_[a-f0-9]{64})$/.exec(req.headers.get('Authorization')||'');
  if(!match)fail(401,'A scoped CRM API credential is required.');
  const hash=await digest(match[1]),link=await db.prepare('SELECT * FROM crm_api_credentials WHERE token_hash=?').bind(hash).first();
- const ms=Date.now();if(!link||link.revoked||link.expires<=ms)fail(401,'Credential expired, revoked or invalid.');
+ const ms=Date.now();if(!link||link.revoked||(link.expires!==0&&link.expires<=ms))fail(401,'Credential expired, revoked or invalid.');
  if(link.module!==mid||link.method!==req.method)fail(403,'Credential scope does not permit this module or method.');
  const minute=Math.floor(ms/60000),day=Math.floor(ms/86400000);
- const meter=await db.batch([db.prepare('UPDATE crm_api_credentials SET minute_count=CASE WHEN minute_window=? THEN minute_count+1 ELSE 1 END,minute_window=?,day_count=CASE WHEN day_window=? THEN day_count+1 ELSE 1 END,day_window=?,last_used=? WHERE id=? AND token_hash=? AND revoked IS NULL AND expires>? AND (minute_window<>? OR minute_count<30) AND (day_window<>? OR day_count<500)').bind(minute,minute,day,day,now,link.id,hash,ms,minute,day)]);
- if(!meter[0].meta.changes){const active=await db.prepare('SELECT 1 AS active FROM crm_api_credentials WHERE id=? AND token_hash=? AND revoked IS NULL AND expires>?').bind(link.id,hash,Date.now()).first();if(!active)fail(401,'Credential expired, revoked or invalid.');fail(429,'Credential rate limit exceeded. Retry later.');}
+ const meter=await db.batch([db.prepare('UPDATE crm_api_credentials SET minute_count=CASE WHEN minute_window=? THEN minute_count+1 ELSE 1 END,minute_window=?,day_count=CASE WHEN day_window=? THEN day_count+1 ELSE 1 END,day_window=?,last_used=? WHERE id=? AND token_hash=? AND revoked IS NULL AND (expires=0 OR expires>?) AND (minute_window<>? OR minute_count<30) AND (day_window<>? OR day_count<500)').bind(minute,minute,day,day,now,link.id,hash,ms,minute,day)]);
+ if(!meter[0].meta.changes){const active=await db.prepare('SELECT 1 AS active FROM crm_api_credentials WHERE id=? AND token_hash=? AND revoked IS NULL AND (expires=0 OR expires>?)').bind(link.id,hash,Date.now()).first();if(!active)fail(401,'Credential expired, revoked or invalid.');fail(429,'Credential rate limit exceeded. Retry later.');}
  const idem=req.headers.get('Idempotency-Key')||'';assert(/^[a-zA-Z0-9_.:-]{8,128}$/.test(idem),'Provide a unique Idempotency-Key header (8–128 characters).');
  const state=await db.prepare('SELECT revision,data FROM crm_config WHERE id=1').first();if(!state)fail(503,'CRM layout unavailable.');
  const cfg=JSON.parse(state.data),scope=JSON.parse(link.fields);
@@ -514,13 +515,13 @@ async function receiveIntake(req,db,mid,now,json){
  assert(JSON.stringify(values).length<700000,'Record is too large.');
  const idemHash=await digest(idem),requestHash=await digest(JSON.stringify(Object.fromEntries([...allowed].sort().map(id=>[id,values[id]])))),rid=crypto.randomUUID();
  const r=await db.batch([
-  db.prepare('INSERT OR IGNORE INTO crm_api_receipts(credential_id,idempotency_hash,request_hash,record_id) SELECT id,?,?,? FROM crm_api_credentials WHERE id=? AND token_hash=? AND revoked IS NULL AND expires>? AND (SELECT revision FROM crm_config WHERE id=1)=?').bind(idemHash,requestHash,rid,link.id,hash,Date.now(),state.revision),
+  db.prepare('INSERT OR IGNORE INTO crm_api_receipts(credential_id,idempotency_hash,request_hash,record_id) SELECT id,?,?,? FROM crm_api_credentials WHERE id=? AND token_hash=? AND revoked IS NULL AND (expires=0 OR expires>?) AND (SELECT revision FROM crm_config WHERE id=1)=?').bind(idemHash,requestHash,rid,link.id,hash,Date.now(),state.revision),
   db.prepare('INSERT INTO crm_records(id,module,values_json,created,updated) SELECT ?,?,?,?,? WHERE changes()=1').bind(rid,m.id,JSON.stringify(values),now,now),
   db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE changes()=1').bind(apiActor(link.id),'Import API record',m.id+'/'+rid,now)
  ]);
  if(r[0].meta.changes)return json({accepted:true,id:rid},201);
  const prior=await db.prepare('SELECT request_hash,record_id FROM crm_api_receipts WHERE credential_id=? AND idempotency_hash=?').bind(link.id,idemHash).first();
- if(prior){const active=await db.prepare('SELECT 1 AS active FROM crm_api_credentials WHERE id=? AND token_hash=? AND revoked IS NULL AND expires>?').bind(link.id,hash,Date.now()).first();if(!active)fail(401,'Credential expired, revoked or invalid.');if(prior.request_hash!==requestHash)fail(409,'Idempotency key was already used with different values.');return json({duplicate:true,id:prior.record_id});}
+ if(prior){const active=await db.prepare('SELECT 1 AS active FROM crm_api_credentials WHERE id=? AND token_hash=? AND revoked IS NULL AND (expires=0 OR expires>?)').bind(link.id,hash,Date.now()).first();if(!active)fail(401,'Credential expired, revoked or invalid.');if(prior.request_hash!==requestHash)fail(409,'Idempotency key was already used with different values.');return json({duplicate:true,id:prior.record_id});}
  fail(409,'Credential or layout changed. Retry after verifying scope.');
 }
 

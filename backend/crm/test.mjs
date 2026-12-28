@@ -108,3 +108,16 @@ assert.equal((await receive(created.body.key,submit)).status,403);
 assert.equal((await receive(created.body.key,{...submit,formId:'newForm_123456'})).status,201);
 assert.ok((await get('/google-forms')).data.forms.some(x=>x.form_id==='newForm_123456'&&x.imported===1));
 console.log('New Google Form linked to Leads.');
+
+// Composite address mapping must preserve pre-existing single-text connections.
+const composite={name:'Website enquiry address',formId:'addressForm_12345',module:'leads',mapping:{name:'Full Name',phone:'Phone Number',address:{street:'Street / Address',city:'City',pin:'PIN Code'}}};
+assert.equal((await request(route,'POST',{...composite,mapping:{name:'Full Name',address:{street:'Street',pin:'PIN'}}})).status,400);
+assert.equal((await request(route,'POST',{...composite,mapping:{name:'Full Name',address:{street:'Same',city:'Same',pin:'PIN'}}})).status,400);
+const cLink=await request(route,'POST',composite);assert.equal(cLink.status,201);assert.deepEqual(cLink.data.mapping.address,composite.mapping.address);
+const cPair=await receive(cLink.data.key,{action:'pair',formId:composite.formId});assert.equal(cPair.status,200);
+const address='Street / Address: Synthetic street\nCity: Test city\nDistrict: Test district\nState: Test state\nPIN Code: 123456';
+assert.equal((await receive(cPair.body.key,{action:'submit',formId:composite.formId,responseId:'address-r1',answers:{name:'Synthetic address lead',phone:'0000000000',address}})).status,201);
+const imported=(await get('/records/leads')).data.rows.find(r=>r.values.name==='Synthetic address lead');
+assert.equal(imported.values.address,address);assert.equal(imported.values.source,'Google Forms');
+assert.equal((await receive(cPair.body.key,{action:'submit',formId:composite.formId,responseId:'address-r1',answers:{name:'Synthetic address lead',phone:'0000000000',address}})).body.duplicate,true);
+console.log('Composite address mapping and imported record deduplication passed.');

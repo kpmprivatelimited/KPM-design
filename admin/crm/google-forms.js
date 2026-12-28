@@ -4,14 +4,15 @@
  // Only the short-lived pairing code is in its source. The live credential stays in User Properties.
  function newKPMForm(){
   const form=FormApp.create(KPM.name,false);
-  form.setDescription('Tell KPM Private Limited what you need. Our team will use your contact details to respond to your enquiry.');
+  form.setDescription('Tell KPM Private Limited what you need. Our team will use your contact details to respond to your enquiry. If entered, your PIN may be used to look up State and District.');
   form.setConfirmationMessage('Thank you. KPM Private Limited has received your enquiry.');
   const names=KPM.mapping;
   form.addTextItem().setTitle(names.name).setRequired(true);
   form.addTextItem().setTitle(names.phone).setRequired(true).setValidation(FormApp.createTextValidation().requireTextMatchesPattern('^[+0-9() .-]{5,40}$').setHelpText('Enter a phone number with its area or country code.').build());
   if(names.email)form.addTextItem().setTitle(names.email).setValidation(FormApp.createTextValidation().requireTextIsEmail().build());
   if(names.company)form.addTextItem().setTitle(names.company);
-  if(names.interest)form.addListItem().setTitle(names.interest).setChoiceValues(['Fresh coconut','Coconut with shell','Coconut oil','Copra','Other']);
+  if(names.interest)form.addListItem().setTitle(names.interest).setChoiceValues(['E-commerce (KPM Portal)','Hospital Billing','Store Billing & Portal Booking Application']);
+  if(names.address&&typeof names.address==='object'){form.addTextItem().setTitle(names.address.street);form.addTextItem().setTitle(names.address.city);form.addTextItem().setTitle(names.address.pin).setValidation(FormApp.createTextValidation().requireTextMatchesPattern('^[1-9][0-9]{5}$').setHelpText('Enter a six-digit Indian PIN.').build());}
   if(names.notes)form.addParagraphTextItem().setTitle(names.notes);
   return form;
  }
@@ -23,17 +24,19 @@
   const formId=form.getId();
   props.setProperty(slot+'_form',formId);
   const items=form.getItems(),ids={};
-  for(const field of Object.keys(KPM.mapping)){
-   const title=KPM.mapping[field];
+  function questionId(title){
    if(title==='@email'){
     if(!form.collectsEmail())throw Error('Enable Collect email addresses on the form or map an email question.');
-    ids[field]='@email';
-    continue;
+    return '@email';
    }
    const matches=items.filter(item=>item.getTitle().trim()===title);
    if(matches.length!==1)throw Error('Expected one question titled "'+title+'". Check spelling and duplicate titles.');
    if(['FILE_UPLOAD','PAGE_BREAK','SECTION_HEADER','IMAGE','VIDEO'].includes(String(matches[0].getType())))throw Error('Choose a response question for '+title);
-   ids[field]=String(matches[0].getId());
+   return String(matches[0].getId());
+  }
+  for(const field of Object.keys(KPM.mapping)){
+   const title=KPM.mapping[field];
+   ids[field]=typeof title==='object'?Object.fromEntries(['street','city','pin'].map(k=>[k,questionId(title[k])])):questionId(title);
   }
   let key=props.getProperty(slot);
   if(!key){
@@ -60,15 +63,39 @@
   if(!event||!event.response||event.source.getId()!==formId)throw Error('Submit a response through Google Forms.');
   const ids=JSON.parse(props.getProperty(slot+'_items')),answers={};
   const items=event.response.getItemResponses();
+  function answerFor(id){
+   if(id==='@email')return event.response.getRespondentEmail()||'';
+   const item=items.find(r=>String(r.getItem().getId())===id);
+   if(!item)return '';
+   const answer=item.getResponse();
+   return Array.isArray(answer)?answer.join(', '):String(answer);
+  }
   for(const field of Object.keys(ids)){
    const id=ids[field];
-   if(id==='@email'){answers[field]=event.response.getRespondentEmail()||'';continue}
-   const item=items.find(r=>String(r.getItem().getId())===id);
-   if(!item)continue;
-   const answer=item.getResponse();
-   answers[field]=Array.isArray(answer)?answer.join(', '):String(answer);
+   if(typeof id==='object')answers[field]=composeKPMAddress(answerFor(id.street),answerFor(id.city),answerFor(id.pin));
+   else answers[field]=answerFor(id);
   }
   postKPM(props.getProperty(slot),{action:'submit',formId:formId,responseId:event.response.getId(),answers});
+ }
+ function composeKPMAddress(street,city,pin){
+  street=String(street||'').trim();city=String(city||'').trim().replace(/[\r\n]/g,' ');pin=String(pin||'').trim().replace(/[\r\n]/g,' ');
+  if(!street&&!city&&!pin)return '';
+  let state='',district='';
+  // Only a valid postal PIN is sent to the lookup provider. Failure never loses the enquiry.
+  if(/^[1-9][0-9]{5}$/.test(pin))try{
+   const res=UrlFetchApp.fetch('https://api.postalpincode.in/pincode/'+pin,{muteHttpExceptions:true,followRedirects:false});
+   if(res.getResponseCode()===200){
+    const [result]=JSON.parse(res.getContentText());
+    if(result?.Status==='Success'&&Array.isArray(result.PostOffice)){
+     const rows=result.PostOffice.filter(r=>r&&(!r.Pincode||String(r.Pincode)===pin));
+     const unique=k=>[...new Set(rows.map(r=>String(r[k]||'').trim().replace(/[\r\n]/g,' ')).filter(x=>x&&!/^(na|n\/a|null)$/i.test(x)))];
+     const states=unique('State'),districts=unique('District');
+     if(states.length===1)state=states[0];
+     if(districts.length===1)district=districts[0];
+    }
+   }
+  }catch{}
+  return 'Street / Address: '+street+'\nCity: '+city+'\nDistrict: '+district+'\nState: '+state+'\nPIN Code: '+pin;
  }
  function removeKPM(){
   const slot='KPM_'+KPM.linkId,props=PropertiesService.getUserProperties();
@@ -103,7 +130,7 @@
     const state=f.imported?'Receiving responses':f.connected?'Paired · Awaiting response':Date.now()>=f.expires?'Setup expired':'Setup pending';
     return `<article class="gf-card"><div class="panel-head"><h3>${esc(f.name)}</h3><span class="gf-state ${f.imported?'ok':''}">${state}</span></div>
     <p>${esc(m?.name||f.module)} · ${Number(f.imported)} imported${f.last_import?' · Last import '+esc(time(f.last_import)):''}</p>
-    <details><summary>Field mapping</summary>${Object.entries(f.mapping).map(([k,v])=>'<p>'+esc(v==='@email'?'Collected email':v)+' → '+esc(m?.fields.find(x=>x.id===k)?.name||k)+'</p>').join('')}</details>
+    <details><summary>Field mapping</summary>${Object.entries(f.mapping).map(([k,v])=>'<p>'+esc(typeof v==='object'?Object.values(v).join(' / '):v==='@email'?'Collected email':v)+' → '+esc(m?.fields.find(x=>x.id===k)?.name||k)+'</p>').join('')}</details>
     <div class="toolbar">${f.form_id.startsWith('pending:')?'':'<a class="btn light" href="'+formUrl(f.form_id)+'" target="_blank" rel="noopener noreferrer">Open form ↗</a>'}
     ${m?'<button class="btn light" data-records="'+i+'">View records</button>':''}
     <button class="btn light" data-refresh>Check status</button><button class="btn danger" data-remove="${i}">Disconnect</button></div></article>`;
@@ -163,6 +190,7 @@
     $('gf-mapping').innerHTML=m.fields.filter(eligible).map(f=>{
      const fallback=label(f,m),required=f.required&&!fallback;
      const hint=fallback?'Default · '+fallback:f.type==='Picklist'?f.options.join(' / '):'Question title';
+     if(f.type==='Address')return '<div class="field"><label>'+esc(f.name)+(required?' *':'')+'</label><input data-field="'+esc(f.id)+'" maxlength="250" placeholder="One existing address question (optional)"> <small>Or map the three address questions below:</small>'+['street','city','pin'].map(k=>'<input data-address="'+esc(f.id)+'" data-part="'+k+'" maxlength="250" aria-label="'+esc(f.name)+' '+k+'" placeholder="'+({street:'Street question title',city:'City question title',pin:'PIN question title'})[k]+'">').join('')+'</div>';
      return '<label class="field">'+esc(f.name)+(required?' *':'')+'<input data-field="'+esc(f.id)+'" '+(required?'required':'')+' maxlength="250" placeholder="'+esc(hint)+'"></label>';
     }).join('');
    };
@@ -175,13 +203,19 @@
     const match=create?['','']:fields.get('url').trim().match(/^https:\/\/docs\.google\.com\/forms\/(?:u\/\d+\/)?d\/([\w-]{10,200})\/edit(?:[?#].*)?$/);
     if(!match){$('gf-error').textContent='Copy the editor link ending in /edit. A public response link cannot install the connection.';return}
     const mapping=Object.fromEntries([...form.querySelectorAll('[data-field]')].filter(n=>n.value.trim()).map(n=>[n.dataset.field,n.value.trim()]));
+    const addressParts={};
+    for(const n of form.querySelectorAll('[data-address]'))if(n.value.trim())(addressParts[n.dataset.address]??={})[n.dataset.part]=n.value.trim();
+    for(const [id,parts] of Object.entries(addressParts)){
+     if(mapping[id]||Object.keys(parts).length!==3||new Set(Object.values(parts)).size!==3){$('gf-error').textContent='Map either one address question, or three distinct Street, City and PIN questions.';return;}
+     mapping[id]=parts;
+    }
     button.disabled=true;
     const formId=match[1];
     try{
      const result=await api('/google-forms','POST',{name:fields.get('name'),module:fields.get('module'),formId,mapping,create});
      if(!current())return;
      const config={formId,name:fields.get('name'),expires:result.expires,linkId:result.id,code:result.key,mapping:result.mapping,endpoint:endpoint+'/google-forms/submit'};
-     const script='const KPM = '+JSON.stringify(config)+';\n\n'+[setupKPM,postKPM,submitKPM,removeKPM,...(create?[newKPMForm]:[])].join('\n\n');
+     const script='const KPM = '+JSON.stringify(config)+';\n\n'+[setupKPM,postKPM,submitKPM,composeKPMAddress,removeKPM,...(create?[newKPMForm]:[])].join('\n\n');
      box.dataset.link=result.id;
      box.innerHTML=`<h2>Finish in Google Apps Script</h2>
       <p>Your private setup code expires at ${esc(time(result.expires))}. Use one private project per form. Do not share the script.</p>

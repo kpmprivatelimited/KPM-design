@@ -23,3 +23,5 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Test lead activity and conversion in browser
         run: node scripts/crm-lead-browser.mjs
+      - name: Test Developer Tools and scoped API intake in browser
+        run: node scripts/crm-developer-browser.mjs

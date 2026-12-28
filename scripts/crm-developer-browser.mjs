@@ -70,9 +70,13 @@ try{
  await page.locator('#dev-key-name').fill('Synthetic website key');
  await page.locator('#dev-key-module').selectOption('leads');
  await page.locator('[data-key-field=phone]').check();
- await page.locator('#dev-key-expiry').fill('14');
+ assert.equal(await page.locator('#dev-key-expiry').inputValue(),'30');
+ assert.equal(await page.locator('#dev-key-never-expires').isChecked(),false);
+ await page.locator('#dev-key-never-expires').check();
+ assert.equal(await page.locator('#dev-key-expiry').isDisabled(),true);
+ await page.locator('#dev-key-never-warning').waitFor({state:'visible'});
  const generated=page.waitForResponse(r=>r.url().endsWith('/developer/credentials')&&r.request().method()==='POST');
- await page.locator('#dev-issue-key').click();assert.equal((await generated).status(),201);
+ await page.locator('#dev-issue-key').click();const issued=await generated;assert.equal(issued.status(),201);assert.equal((await issued.json()).expires,0);
  await page.locator('#dev-generated-key').waitFor();
  const key=await page.locator('#dev-generated-key').inputValue();assert.match(key,/^kpm_api_[a-f0-9]{64}$/);
  assert.equal(await page.locator('#dev-content').evaluate(e=>e.scrollWidth<=e.clientWidth+2),true);
@@ -84,6 +88,7 @@ try{
  await page.locator('#dev-hide-key').click();assert.equal(await page.locator('#dev-generated-key').count(),0);
  const keyCard=page.locator('.dev-card').filter({hasText:'Synthetic website key'});
  await keyCard.getByText('Active',{exact:true}).waitFor();
+ await keyCard.getByText('Never expires',{exact:false}).waitFor();
  page.once('dialog',d=>d.accept());await keyCard.getByRole('button',{name:'Revoke'}).click();
  await keyCard.getByText('Revoked',{exact:true}).waitFor();
  assert.equal((await intake(key)).status,401);
@@ -94,5 +99,5 @@ try{
  const denied=await handler(new Request(api+'/api/crm/developer/credentials',{headers:{Authorization:'Bearer '+'a'.repeat(64)}}),{DB},auth);
  assert.equal(denied.status,403);
  assert.deepEqual(failures,[]);
- console.log('Developer Tools browser + in-memory Worker: create/edit/archive custom function, conditional preview and explicit run, history, mobile one-time scoped key, actual synthetic intake, revoke, and regular Admin denial passed.');
+ console.log('Developer Tools browser + in-memory Worker: create/edit/archive custom function, conditional preview and explicit run, history, mobile explicitly selected never-expiring one-time scoped key, actual synthetic intake, revoke, and regular Admin denial passed.');
 }finally{await browser.close();sql.close();}

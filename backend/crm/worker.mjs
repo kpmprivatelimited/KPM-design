@@ -27,13 +27,13 @@ const permitted=(m,u,p)=>u.superAdmin===true||m.grants.some(g=>g.userId===u.id&&
 const visible=(f,u)=>u.superAdmin===true||f.access!=='hidden';
 const writable=(f,u)=>!computed(f)&&(u.superAdmin===true||f.access==='edit');
 function moduleFor(cfg,id,u,p){const m=cfg.modules.find(x=>x.id===id&&!x.archived);if(!m||!permitted(m,u,p))fail(403,'Module access denied.');return m;}
-async function authenticate(req,fetcher=fetch){
+async function authenticate(req,fetcher=fetch,role='admin'){
  const token=req.headers.get('Authorization')||'';
  if(!/^Bearer [a-f0-9]{64}$/.test(token))fail(401,'Sign in to your KPM Admin account.');
  let r;try{r=await fetcher(AUTH,{headers:{Authorization:token},redirect:'manual'});}catch(e){console.error(JSON.stringify({event:'crm_auth_unavailable',stage:'binding',name:e.name}));fail(503,'KPM authentication is unavailable.');}
  if(r.status===401||r.status===403)fail(401,'Your KPM session is not valid.');
  if(!r.ok){console.error(JSON.stringify({event:'crm_auth_unavailable',stage:'upstream',status:r.status}));fail(503,'KPM authentication is unavailable.');}
- const {user}=await r.json();if(user?.role!=='admin'||!username(user.username)||typeof user.id!=='string'||!user.id)fail(403,'Admin access required.');
+ const {user}=await r.json();if(user?.role!==role||!username(user.username)||typeof user.id!=='string'||!user.id)fail(403,role==='partner'?'Approved Partner access required.':'Admin access required.');
  return user;
 }
 async function body(req,limit=800000){
@@ -524,6 +524,192 @@ async function receiveIntake(req,db,mid,now,json){
  fail(409,'Credential or layout changed. Retry after verifying scope.');
 }
 
+// Partner CRM is a separate, fixed-layout, account-scoped workspace.
+// Marketplace account/me is authoritative for current partner role/approval and immutable user ID.
+const partnerID=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
+const PARTNER_MODULES=[
+ {id:'leads',name:'Leads',fields:[
+  field('name','Lead name','Single Line',{required:true}),field('company','Company'),field('email','Email','Email'),field('phone','Phone number','Phone Number'),field('address','Address','Address'),
+  field('source','Source','Picklist',{options:['Direct','Website','Google Forms','Facebook','Instagram','WhatsApp','Referral','Other']}),
+  field('status','Status','Picklist',{options:['New','Contacted','Qualified','Converted','Lost']}),
+  field('interest','Interested in'),field('followup','Next follow-up','Date'),field('notes','Notes','Notes')]},
+ {id:'customers',name:'Customers',fields:[
+  field('name','Customer name','Single Line',{required:true}),field('company','Company'),field('email','Email','Email'),field('phone','Phone number','Phone Number'),field('address','Address','Address'),
+  field('status','Status','Picklist',{options:['Active','Inactive']}),field('notes','Notes','Notes')]},
+ {id:'deals',name:'Deals',fields:[
+  field('title','Deal title','Single Line',{required:true}),field('customer','Customer / company','Single Line',{required:true}),field('customerId','Linked customer','Lookup',{target:'customers'}),
+  field('value','Value','Currency'),field('stage','Stage','Picklist',{options:['New','Qualified','Proposal','Negotiation','Won','Lost']}),field('close','Expected close','Date'),field('notes','Notes','Notes')]}
+];
+const partnerModule=id=>{const m=PARTNER_MODULES.find(m=>m.id===id);if(!m)fail(404,'Module not available in Partner CRM.');return m;};
+const partnerGate="EXISTS(SELECT 1 FROM crm_partner_access WHERE partner_id=? AND state='enabled' AND revision=?)";
+const gateArgs=(owner,grant)=>[owner,grant.revision];
+const partnerGrant=(db,owner)=>db.prepare('SELECT partner_id,state,revision FROM crm_partner_access WHERE partner_id=?').bind(owner).first();
+function partnerView(m,row){const raw=JSON.parse(row.values_json),values=Object.create(null);for(const f of m.fields)values[f.id]=raw[f.id]??null;return {id:row.id,values,created:row.created,updated:row.updated};}
+function partnerName(u){return typeof u.name==='string'&&u.name.trim()?u.name.trim().slice(0,100):u.username;}
+function strictKeys(value,allowed){assert(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>allowed.includes(k)),'Unsupported request field.');}
+function partnerQuery(url,allowed){for(const k of url.searchParams.keys())assert(allowed.includes(k)&&url.searchParams.getAll(k).length===1,'Unsupported query parameter.');}
+function partnerPagination(url){const q=(url.searchParams.get('q')||'').trim().toLowerCase(),offset=Number(url.searchParams.get('offset')||0);assert(q.length<=100&&Number.isSafeInteger(offset)&&offset>=0&&offset<=100000,'Invalid search or page.');return {q,offset};}
+async function partnerOwned(db,owner,grant,mid,id){
+ const row=await db.prepare('SELECT * FROM crm_partner_records WHERE partner_id=? AND module=? AND id=? AND '+partnerGate).bind(owner,mid,id,...gateArgs(owner,grant)).first();
+ if(!row)fail(404,'Record not found in your Partner CRM.');return row;
+}
+async function checkPartnerEnabled(db,owner,grant){const current=await partnerGrant(db,owner);if(!current||current.state!=='enabled'||current.revision!==grant.revision)fail(403,'Partner CRM access is disabled or changed. Refresh your workspace.');}
+async function adminPartnerAccess(req,db,u,id,now,json){
+ if(u.superAdmin!==true)fail(403,'Super Admin access required.');
+ const url=new URL(req.url);
+ if(!id&&req.method==='GET'){
+  partnerQuery(url,['q','offset']);const {q,offset}=partnerPagination(url);
+  const where=q?' WHERE instr(lower(username),?)>0 OR instr(lower(label),?)>0':'';
+  const rows=(await db.prepare('SELECT partner_id,username,label,state,revision,requested,updated,reviewed_by FROM crm_partner_access'+where+" ORDER BY CASE state WHEN 'pending' THEN 0 WHEN 'enabled' THEN 1 ELSE 2 END,updated DESC,partner_id LIMIT 51 OFFSET ?").bind(...(q?[q,q]:[]),offset).all()).results;
+  return json({rows:rows.slice(0,50),next:rows.length>50?offset+50:null});
+ }
+ if(!id||req.method!=='PUT')fail(405,'Method not allowed.');
+ partnerQuery(url,[]);const data=await body(req,2000);strictKeys(data,['revision','enabled']);
+ assert(Number.isInteger(data.revision)&&typeof data.enabled==='boolean','Confirm access and the current revision.');
+ const state=data.enabled?'enabled':'revoked',rows=await db.batch([
+  db.prepare('UPDATE crm_partner_access SET state=?,revision=revision+1,updated=?,reviewed_by=? WHERE partner_id=? AND revision=? AND state<>?').bind(state,now,u.username,id,data.revision,state),
+  db.prepare('INSERT INTO crm_audit(actor,action,target,created) SELECT ?,?,?,? WHERE changes()=1').bind(u.username,data.enabled?'Enable Partner CRM':'Revoke Partner CRM','partner/'+id,now)
+ ]);
+ if(rows[0].meta.changes!==1)fail(409,'Request changed, is unavailable or already has that state. Refresh.');
+ return json({ok:true,state});
+}
+function partnerDefault(mid,id){if(mid==='leads'&&id==='status')return 'New';if(mid==='leads'&&id==='source')return 'Direct';if(mid==='customers'&&id==='status')return 'Active';if(mid==='deals'&&id==='stage')return 'New';return null;}
+async function partnerRecordValues(db,owner,grant,m,old,data){
+ strictKeys(data.values,m.fields.map(f=>f.id));
+ const values=Object.create(null),previous=old?JSON.parse(old.values_json):{};
+ for(const f of m.fields){
+  const raw=own(data.values,f.id)?data.values[f.id]:old?previous[f.id]:partnerDefault(m.id,f.id);
+  values[f.id]=validate(f,typeof raw==='string'?raw.trim():raw);
+ }
+ if(m.id==='leads'&&((values.status==='Converted'&&previous.status!=='Converted')||(previous.status==='Converted'&&values.status!=='Converted')))fail(409,'Use lead conversion for Converted status.');
+ let linked=null;
+ if(m.id==='deals'&&values.customerId){
+  linked=await partnerOwned(db,owner,grant,'customers',values.customerId);
+  values.customer=validate(m.fields.find(f=>f.id==='customer'),JSON.parse(linked.values_json).name);
+ }
+ assert(JSON.stringify(values).length<=32000,'Partner record is too large.');
+ return {values,linked};
+}
+function partnerDuplicateSpec(values){
+ const parts=[],args=[];
+ for(const id of ['name','email','phone']){
+  const value=values[id];if(typeof value!=='string'||!value.trim())continue;
+  const raw='CAST(json_extract(values_json, ?) AS TEXT)';
+  const normalized=id==='phone'?['+','(',')',' ','.','-'].reduce((s,c)=>"replace("+s+",'"+c+"','')",raw):'lower(trim('+raw+'))';
+  parts.push(normalized+'=?');args.push('$.'+id,id==='phone'?value.replace(/[+() .-]/g,''):value.trim().toLowerCase());
+ }
+ return {sql:'('+parts.join(' OR ')+')',args};
+}
+async function partnerConversionPlan(db,owner,grant,lead,data){
+ const v=partnerView(partnerModule('leads'),lead).values;
+ assert(v.status==='Qualified','Save the lead with Qualified status before converting.');
+ assert(typeof data.createDeal==='boolean','Choose whether to create a deal.');
+ const customer=Object.create(null);
+ for(const f of partnerModule('customers').fields)customer[f.id]=validate(f,f.id==='status'?'Active':v[f.id]);
+ const dup=partnerDuplicateSpec(customer);
+ const matches=(await db.prepare("SELECT * FROM crm_partner_records WHERE partner_id=? AND module='customers' AND "+dup.sql+' AND '+partnerGate+' ORDER BY seq DESC LIMIT 51').bind(owner,...dup.args,...gateArgs(owner,grant)).all()).results;
+ assert(matches.length<=50,'Too many matching customers. Review the duplicates first.');
+ let deal=null;
+ if(data.createDeal){
+  const title=(typeof data.dealTitle==='string'&&data.dealTitle.trim())||((v.interest?v.interest+' · ':'')+v.name+' · Opportunity');
+  assert(text(title,500),'Enter a valid deal title.');
+  if(data.dealValue!==undefined&&data.dealValue!==null)assert(finite(data.dealValue)&&data.dealValue>=0,'Enter a non-negative deal value.');
+  if(data.dealClose!==undefined&&data.dealClose!==null&&data.dealClose!=='')assert(date(data.dealClose),'Enter a valid expected close date.');
+  deal=Object.create(null);for(const f of partnerModule('deals').fields)deal[f.id]=validate(f,({title,customer:customer.name,stage:'Qualified',value:data.dealValue??null,close:data.dealClose??null,notes:v.notes??null})[f.id]);
+ }
+ return {customer,deal,dup,matches:matches.map(r=>partnerView(partnerModule('customers'),r))};
+}
+function partnerConversionView(row){return row?{created:row.created,customerId:row.customer_id,dealId:row.deal_id??null}:null;}
+async function managePartnerCRM(req,db,u,path,now,json){
+ assert(partnerID(u.id),'Partner identity is unavailable.');
+ const owner=u.id,url=new URL(req.url);
+ if(path==='/api/crm/partner/status'&&req.method==='GET'){
+  partnerQuery(url,[]);const grant=await partnerGrant(db,owner),state=grant?.state||'none',details={name:partnerName(u),username:u.username};
+  if(state!=='enabled')return json({state,details});
+  const counts=(await db.prepare('SELECT module,COUNT(*) count FROM crm_partner_records WHERE partner_id=? AND '+partnerGate+' GROUP BY module').bind(owner,...gateArgs(owner,grant)).all()).results;
+  await checkPartnerEnabled(db,owner,grant);
+  return json({state,details,modules:PARTNER_MODULES,counts:PARTNER_MODULES.map(m=>({id:m.id,count:counts.find(c=>c.module===m.id)?.count||0}))});
+ }
+ if(path==='/api/crm/partner/request'&&req.method==='POST'){
+  partnerQuery(url,[]);strictKeys(await body(req,1000),[]);
+  // No claimed partner ID or username; the signed-in, currently approved account is the identity.
+  await db.batch([db.prepare("INSERT OR IGNORE INTO crm_partner_access(partner_id,username,label,state,revision,requested,updated) VALUES(?,?,?,'pending',1,?,?)").bind(owner,u.username,partnerName(u),now,now)]);
+  const grant=await partnerGrant(db,owner);return json({state:grant.state});
+ }
+ const grant=await partnerGrant(db,owner);if(!grant||grant.state!=='enabled')fail(403,'Partner CRM access has not been enabled by Super Admin.');
+ const match=path.match(/^\/api\/crm\/partner\/records\/([a-z]+)(?:\/([a-f0-9-]{36})(?:\/(activity|preview-conversion|convert))?)?$/);
+ if(!match)fail(404,'Partner CRM route not found.');
+ const [,mid,rid,action]=match,m=partnerModule(mid),method=req.method;
+ if(!rid&&method==='GET'){
+  partnerQuery(url,['q','offset']);const {q,offset}=partnerPagination(url);
+  const rows=(await db.prepare('SELECT * FROM crm_partner_records WHERE partner_id=? AND module=? AND '+partnerGate+(q?' AND instr(lower(values_json),?)>0':'')+' ORDER BY seq DESC LIMIT 26 OFFSET ?').bind(owner,mid,...gateArgs(owner,grant),...(q?[q]:[]),offset).all()).results;
+  await checkPartnerEnabled(db,owner,grant);return json({rows:rows.slice(0,25).map(r=>partnerView(m,r)),next:rows.length>25?offset+25:null});
+ }
+ partnerQuery(url,[]);
+ if(action&&mid!=='leads')fail(404,'Lead workflow only applies to Leads.');
+ const old=rid?await partnerOwned(db,owner,grant,mid,rid):null;
+ const converted=rid&&mid==='leads'?()=>db.prepare('SELECT * FROM crm_partner_conversions WHERE partner_id=? AND lead_id=? AND '+partnerGate).bind(owner,rid,...gateArgs(owner,grant)).first():async()=>null;
+ if(!action&&rid&&method==='GET'){
+  const workflow=mid==='leads'?{
+   activities:(await db.prepare('SELECT kind,summary,followup,created FROM crm_partner_activities WHERE partner_id=? AND lead_id=? AND '+partnerGate+' ORDER BY seq DESC LIMIT 100').bind(owner,rid,...gateArgs(owner,grant)).all()).results,
+   conversion:partnerConversionView(await converted())
+  }:null;
+  await checkPartnerEnabled(db,owner,grant);return json({record:partnerView(m,old),...(workflow?{workflow}:{})});
+ }
+ if(action&&method==='POST'){
+  const data=await body(req,12000),timestamp=nextTimestamp(old);
+  if(action==='activity'){
+   strictKeys(data,['updated','kind','summary','followup']);
+   if(data.updated!==old.updated)fail(409,'Record changed; reopen it before logging activity.');
+   assert(leadKinds.includes(data.kind)&&typeof data.summary==='string'&&data.summary.trim()&&data.summary.length<=2000,'Enter a valid activity and notes.');
+   const values=partnerView(m,old).values;let followup=null;
+   if(own(data,'followup')){followup=validate(m.fields.find(f=>f.id==='followup'),data.followup);values.followup=followup;}
+   const r=await db.batch([
+    db.prepare('UPDATE crm_partner_records SET values_json=?,updated=? WHERE partner_id=? AND id=? AND module=\'leads\' AND updated=? AND '+partnerGate).bind(JSON.stringify(values),timestamp,owner,rid,old.updated,...gateArgs(owner,grant)),
+    db.prepare('INSERT INTO crm_partner_activities(partner_id,lead_id,kind,summary,followup,created) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(owner,rid,data.kind,data.summary.trim(),followup,timestamp)
+   ]);
+   if(r[0].meta.changes!==1)fail(409,'Record or access changed; reopen it.');
+   return json({ok:true,updated:timestamp},201);
+  }
+  strictKeys(data,action==='preview-conversion'?['updated','createDeal','dealTitle','dealValue','dealClose']:['updated','createDeal','dealTitle','dealValue','dealClose','customerId']);
+  const prev=await converted();if(prev){if(action==='convert')return json({alreadyConverted:true,conversion:partnerConversionView(prev)});fail(409,'Lead was already converted.');}
+  if(data.updated!==old.updated)fail(409,'Record changed; reopen it before converting.');
+  const plan=await partnerConversionPlan(db,owner,grant,old,data);
+  await checkPartnerEnabled(db,owner,grant);
+  if(action==='preview-conversion')return json({customer:plan.customer,deal:plan.deal,candidates:plan.matches});
+  assert(own(data,'customerId'),'Confirm the customer selection.');
+  const createCustomer=!plan.matches.length;
+  if(createCustomer)assert(data.customerId===null,'Reopen the conversion preview.');
+  else assert(recordID(data.customerId)&&plan.matches.some(r=>r.id===data.customerId),'Select a matching customer within your own workspace.');
+  const cid=createCustomer?crypto.randomUUID():data.customerId,did=plan.deal?crypto.randomUUID():null,operation=crypto.randomUUID();
+  const dupGuard=(createCustomer?'NOT ':'')+"EXISTS(SELECT 1 FROM crm_partner_records WHERE partner_id=? AND module='customers' AND "+plan.dup.sql+(createCustomer?'':' AND id=?')+')';
+  const statements=[db.prepare('INSERT OR IGNORE INTO crm_partner_conversions(partner_id,lead_id,operation_id,customer_id,deal_id,created) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM crm_partner_records WHERE partner_id=? AND id=? AND module=\'leads\' AND updated=? AND json_extract(values_json,\'$.status\')=\'Qualified\') AND '+partnerGate+' AND '+dupGuard+
+   (createCustomer?" AND (SELECT count(*) FROM crm_partner_records WHERE partner_id=? AND module='customers')<5000":'')+
+   (did?" AND (SELECT count(*) FROM crm_partner_records WHERE partner_id=? AND module='deals')<5000":''))
+   .bind(owner,rid,operation,cid,did,timestamp,owner,rid,old.updated,...gateArgs(owner,grant),owner,...plan.dup.args,...(createCustomer?[]:[cid]),...(createCustomer?[owner]:[]),...(did?[owner]:[]))];
+  const gate='EXISTS(SELECT 1 FROM crm_partner_conversions WHERE partner_id=? AND lead_id=? AND operation_id=?)';
+  if(createCustomer)statements.push(db.prepare("INSERT INTO crm_partner_records(id,partner_id,module,values_json,created,updated) SELECT ?,?,'customers',?,?,? WHERE "+gate).bind(cid,owner,JSON.stringify(plan.customer),timestamp,timestamp,owner,rid,operation));
+  if(did){plan.deal.customerId=cid;statements.push(db.prepare("INSERT INTO crm_partner_records(id,partner_id,module,values_json,created,updated) SELECT ?,?,'deals',?,?,? WHERE "+gate).bind(did,owner,JSON.stringify(plan.deal),timestamp,timestamp,owner,rid,operation));}
+  const values=partnerView(m,old).values;values.status='Converted';
+  statements.push(db.prepare('UPDATE crm_partner_records SET values_json=?,updated=? WHERE partner_id=? AND id=? AND '+gate).bind(JSON.stringify(values),timestamp,owner,rid,owner,rid,operation));
+  statements.push(db.prepare("INSERT INTO crm_partner_activities(partner_id,lead_id,kind,summary,followup,created) SELECT ?,?,'Converted','Lead converted to your own customer and optional deal.',NULL,? WHERE "+gate).bind(owner,rid,timestamp,owner,rid,operation));
+  const result=await db.batch(statements),conversion=await converted();
+  if(!result[0].meta.changes){if(conversion)return json({alreadyConverted:true,conversion:partnerConversionView(conversion)});fail(409,'Customer match, record or access changed; preview again.');}
+  return json({conversion:partnerConversionView(conversion)},201);
+ }
+ if(action||!(method==='POST'&&!rid||method==='PUT'&&rid))fail(405,'Method not allowed.');
+ const data=await body(req,40000);strictKeys(data,old?['values','updated']:['values']);
+ assert(data.values&&typeof data.values==='object'&&!Array.isArray(data.values),'Field values required.');
+ if(old&&data.updated!==old.updated)fail(409,'Record changed; reopen it before saving.');
+ const {values,linked}=await partnerRecordValues(db,owner,grant,m,old,data);
+ const id=rid||crypto.randomUUID(),timestamp=old?nextTimestamp(old):now;
+ const linkGuard=linked?" AND EXISTS(SELECT 1 FROM crm_partner_records WHERE partner_id=? AND module='customers' AND id=?)":'',linkArgs=linked?[owner,linked.id]:[];
+ const stmt=old?db.prepare('UPDATE crm_partner_records SET values_json=?,updated=? WHERE partner_id=? AND module=? AND id=? AND updated=? AND '+partnerGate+linkGuard).bind(JSON.stringify(values),timestamp,owner,mid,id,old.updated,...gateArgs(owner,grant),...linkArgs):
+  db.prepare('INSERT INTO crm_partner_records(id,partner_id,module,values_json,created,updated) SELECT ?,?,?,?,?,? WHERE '+partnerGate+' AND (SELECT count(*) FROM crm_partner_records WHERE partner_id=? AND module=?)<5000'+linkGuard).bind(id,owner,mid,JSON.stringify(values),timestamp,timestamp,...gateArgs(owner,grant),owner,mid,...linkArgs);
+ const r=await db.batch([stmt]);if(r[0].meta.changes!==1)fail(409,'Record, access or workspace limit changed. Refresh and try again.');
+ return json({id,updated:timestamp},old?200:201);
+}
+
 async function handler(req,env,fetcher=fetch){
  const origin=req.headers.get('Origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff'};
  if(origin===ORIGIN){headers['Access-Control-Allow-Origin']=origin;headers['Access-Control-Allow-Headers']='Authorization, Content-Type';headers['Access-Control-Allow-Methods']='GET, POST, PUT, DELETE, OPTIONS';}
@@ -535,7 +721,9 @@ async function handler(req,env,fetcher=fetch){
  if(path==='/health'&&req.method==='GET')return json({ok:true,service:'KPM CRM'});
  if(path==='/api/crm/google-forms/submit'&&req.method==='POST')return await receiveForm(req,env.DB,new Date().toISOString(),json);
  const intakePath=path.match(/^\/api\/crm\/integration\/records\/([a-z0-9_-]{1,64})$/);if(intakePath)return await receiveIntake(req,env.DB,intakePath[1],new Date().toISOString(),json);
+ if(path.startsWith('/api/crm/partner/')){const partner=await authenticate(req,fetcher,'partner');return await managePartnerCRM(req,env.DB,partner,path,new Date().toISOString(),json);}
  const u=await authenticate(req,fetcher),db=env.DB,now=new Date().toISOString();
+ const accessPath=path.match(/^\/api\/crm\/partner-access(?:\/([a-zA-Z0-9_-]{1,128}))?$/);if(accessPath)return await adminPartnerAccess(req,db,u,accessPath[1],now,json);
  const state=await db.prepare('SELECT revision,data FROM crm_config WHERE id=1').first();const cfg=state?JSON.parse(state.data):DEFAULT,rev=state?.revision||0;
  const audit=(action,target)=>db.prepare('INSERT INTO crm_audit(actor,action,target,created) VALUES(?,?,?,?)').bind(u.username,action,target,now);
  const fnPath=path.match(/^\/api\/crm\/developer\/functions(?:\/([a-f0-9-]{36})(?:\/(preview|run|runs))?)?$/);if(fnPath)return await manageFunctions(req,db,cfg,rev,u,fnPath[1],fnPath[2],now,json);

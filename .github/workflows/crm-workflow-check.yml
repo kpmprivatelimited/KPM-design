@@ -25,3 +25,5 @@ jobs:
         run: node scripts/crm-lead-browser.mjs
       - name: Test Developer Tools and scoped API intake in browser
         run: node scripts/crm-developer-browser.mjs
+      - name: Test Partner CRM isolation and existing portal login in browser
+        run: node scripts/crm-partner-browser.mjs

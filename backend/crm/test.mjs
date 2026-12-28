@@ -350,3 +350,140 @@ for(let i=0;i<205;i++)seedRevoked.run(crypto.randomUUID(),'synthetic-revoked-has
 assert.ok((await request(credentialsRoute)).data.credentials.some(k=>k.id===older.data.id&&!k.revoked));
 assert.equal((await request(credentialsRoute+'/'+older.data.id,'DELETE')).status,200);
 console.log('Scoped API: issue/hash/list/revoke/expiry, server-only POST, typed field scopes, no admin impersonation, rate limits, idempotency, custom module and layout-change fail-closed passed.');
+
+// Partner CRM: separate tenant storage, default deny and immutable authenticated partner ID.
+const globalCount=sql.prepare('SELECT COUNT(*) AS n FROM crm_records').get().n;
+sql.exec(readFileSync(new URL('./partner-crm.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./partner-crm.sql',import.meta.url),'utf8'));
+assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM crm_records').get().n,globalCount);
+users.partnerA={role:'partner',id:'partner-account-a',username:'partner-a',name:'Synthetic Partner A',superAdmin:false};
+users.partnerB={role:'partner',id:'partner-account-b',username:'partner-b',name:'Synthetic Partner B',superAdmin:false};
+users.partnerReused={role:'partner',id:'new-account-same-name',username:'partner-a',name:'Unrelated replacement account',superAdmin:false};
+const partnerRoute='/api/crm/partner',accessRoute='/api/crm/partner-access';
+const partnerRequest=(path,method='GET',data,user='partnerA')=>request(partnerRoute+path,method,data,user);
+assert.equal((await partnerRequest('/status','GET',undefined,null)).status,401);
+assert.equal((await partnerRequest('/status','GET',undefined,'customer')).status,403);
+assert.equal((await partnerRequest('/status','GET',undefined,'super')).status,403);
+assert.equal((await partnerRequest('/status','GET',undefined,'admin')).status,403);
+for(const path of ['/config','/records/leads','/records/customers','/records/deals','/overview','/audit','/developer/functions','/developer/credentials','/google-forms','/partner-access']){
+ assert.equal((await get(path,'partnerA')).status,403);
+}
+assert.deepEqual((await partnerRequest('/status')).data,{state:'none',details:{name:'Synthetic Partner A',username:'partner-a'}});
+assert.equal((await partnerRequest('/status?partnerId=partner-account-b')).status,400);
+assert.equal((await partnerRequest('/records/leads')).status,403);
+assert.equal((await partnerRequest('/request','POST',{partnerId:'partner-account-b'})).status,400);
+assert.equal((await partnerRequest('/request','POST',{})).data.state,'pending');
+assert.equal((await partnerRequest('/request','POST',{})).data.state,'pending');
+assert.equal((await partnerRequest('/request','POST',{},'partnerB')).data.state,'pending');
+assert.equal((await partnerRequest('/records/leads','POST',{values:{name:'Denied pending lead'}})).status,403);
+assert.equal((await request(accessRoute,'GET',undefined,'admin')).status,403);
+assert.equal((await request(accessRoute,'GET',undefined,'partnerA')).status,403);
+assert.equal((await request(accessRoute+'/partner-account-a','PUT',{revision:1,enabled:true},'admin')).status,403);
+assert.equal((await request(accessRoute+'/unrequested-account','PUT',{revision:1,enabled:true})).status,409);
+assert.equal((await request(accessRoute+'/partner-account-a','PUT',{revision:0,enabled:true})).status,409);
+const accessList=await request(accessRoute);
+assert.equal(accessList.status,200);assert.equal(accessList.data.rows.length,2);
+assert.deepEqual((await request(accessRoute+'?q=partner-b')).data.rows.map(r=>r.partner_id),['partner-account-b']);
+assert.equal((await request(accessRoute+'/partner-account-a','PUT',{revision:1,enabled:true,partnerId:'partner-account-b'})).status,400);
+assert.equal((await request(accessRoute+'/partner-account-a','PUT',{revision:1,enabled:true})).status,200);
+assert.equal((await partnerRequest('/status')).data.state,'enabled');
+assert.equal((await partnerRequest('/status','GET',undefined,'partnerB')).data.state,'pending');
+assert.equal((await partnerRequest('/records/customers','GET',undefined,'partnerB')).status,403);
+assert.equal((await partnerRequest('/records/leads?partnerId=partner-account-b')).status,400);
+assert.equal((await partnerRequest('/records/contacts')).status,404);
+assert.equal((await partnerRequest('/records/leads','POST',{partner_id:'partner-account-b',values:{name:'Forged'}})).status,400);
+assert.equal((await partnerRequest('/records/leads','POST',{values:{name:'Forged',ownerId:'partner-account-b'}})).status,400);
+assert.equal((await partnerRequest('/records/leads','POST',{values:{name:'Bypass conversion',status:'Converted'}})).status,409);
+assert.equal((await partnerRequest('/records/leads','POST',{values:{name:'   '}})).status,400);
+const pCreate=async(module,values,user='partnerA')=>{const r=await partnerRequest('/records/'+module,'POST',{values},user);assert.equal(r.status,201);return r.data.id;};
+const pRecord=async(module,id,user='partnerA')=>(await partnerRequest('/records/'+module+'/'+id,'GET',undefined,user)).data.record;
+const aLead=await pCreate('leads',{name:'Synthetic same-name contact',company:'Partner A company',email:'shared@example.test',phone:'0123456789',status:'Qualified',address:'Own address',interest:'Hospital Billing'});
+assert.equal((await pRecord('leads',aLead)).values.address,'Own address');
+assert.equal((await partnerRequest('/records/leads?q=company')).data.rows.length,1);
+assert.equal((await partnerRequest('/records/leads?q=other')).data.rows.length,0);
+assert.equal((await partnerRequest('/records/leads/'+ruleLead)).status,404); // global CRM record is never visible
+assert.equal((await get('/records/leads/'+aLead)).status,404); // partner record is isolated from global CRM
+assert.equal((await request(accessRoute+'/partner-account-b','PUT',{revision:1,enabled:true})).status,200);
+const bLead=await pCreate('leads',{name:'Synthetic same-name contact',company:'Partner B company',email:'shared@example.test',phone:'0123456789',status:'Qualified'},'partnerB');
+assert.deepEqual((await partnerRequest('/records/leads')).data.rows.map(r=>r.id),[aLead]);
+assert.deepEqual((await partnerRequest('/records/leads','GET',undefined,'partnerB')).data.rows.map(r=>r.id),[bLead]);
+assert.equal((await partnerRequest('/records/leads?q=Partner%20B')).data.rows.length,0);
+assert.equal((await partnerRequest('/records/leads/'+bLead)).status,404);
+assert.equal((await partnerRequest('/records/leads/'+aLead,'GET',undefined,'partnerB')).status,404);
+assert.equal((await partnerRequest('/records/leads/'+bLead,'PUT',{updated:'forged',values:{name:'Other'}})).status,404);
+assert.equal((await partnerRequest('/records/leads/'+bLead+'/activity','POST',{updated:'forged',kind:'Call',summary:'Other'})).status,404);
+assert.equal((await partnerRequest('/records/leads/'+bLead+'/preview-conversion','POST',{updated:'forged',createDeal:false})).status,404);
+assert.equal((await partnerRequest('/records/leads/'+bLead+'/convert','POST',{updated:'forged',createDeal:false,customerId:null})).status,404);
+assert.equal((await partnerRequest('/records/leads/'+aLead,'DELETE')).status,405);
+const aCustomer=await pCreate('customers',{name:'Synthetic same-name contact',email:'shared@example.test',phone:'0123456789',notes:'A original customer'});
+const bCustomer=await pCreate('customers',{name:'Synthetic same-name contact',email:'shared@example.test',phone:'0123456789',notes:'B private customer'},'partnerB');
+assert.equal((await partnerRequest('/records/customers/'+bCustomer)).status,404);
+assert.equal((await partnerRequest('/records/deals','POST',{values:{title:'Forged linkage',customer:'Other',customerId:bCustomer}})).status,404);
+const aDeal=await pCreate('deals',{title:'A own deal',customer:'Untrusted snapshot',customerId:aCustomer,stage:'New',value:100});
+assert.equal((await pRecord('deals',aDeal)).values.customer,'Synthetic same-name contact');
+const bDeal=await pCreate('deals',{title:'B own deal',customer:'B customer',customerId:bCustomer},'partnerB');
+assert.equal((await partnerRequest('/records/deals/'+bDeal)).status,404);
+assert.equal((await partnerRequest('/records/deals/'+aDeal,'PUT',{updated:(await pRecord('deals',aDeal)).updated,values:{customerId:bCustomer}})).status,404);
+const aOld=await pRecord('leads',aLead);
+assert.equal((await partnerRequest('/records/leads/'+aLead+'/activity','POST',{updated:aOld.updated,kind:'Call',summary:'A private follow-up',followup:'2027-01-07'})).status,201);
+assert.equal((await partnerRequest('/records/leads/'+aLead+'/activity','POST',{updated:aOld.updated,kind:'Note',summary:'Stale'})).status,409);
+const aDetails=(await partnerRequest('/records/leads/'+aLead)).data;
+assert.equal(aDetails.record.values.followup,'2027-01-07');assert.equal(aDetails.workflow.activities[0].summary,'A private follow-up');
+assert.equal((await partnerRequest('/records/leads/'+bLead,'GET',undefined,'partnerB')).data.workflow.activities.length,0);
+const convertDetails={updated:aDetails.record.updated,createDeal:true,dealTitle:'A conversion deal',dealValue:150,dealClose:'2027-01-10'};
+const pPreview=await partnerRequest('/records/leads/'+aLead+'/preview-conversion','POST',convertDetails);
+assert.equal(pPreview.status,200);assert.deepEqual(pPreview.data.candidates.map(r=>r.id),[aCustomer]);
+assert.equal((await partnerRequest('/records/leads/'+aLead+'/convert','POST',{...convertDetails,customerId:bCustomer})).status,400);
+const pConverted=await partnerRequest('/records/leads/'+aLead+'/convert','POST',{...convertDetails,customerId:aCustomer});
+assert.equal(pConverted.status,201);assert.equal(pConverted.data.conversion.customerId,aCustomer);
+const newADeal=pConverted.data.conversion.dealId;
+assert.equal((await pRecord('leads',aLead)).values.status,'Converted');
+assert.equal((await pRecord('customers',aCustomer)).values.notes,'A original customer'); // matched customer untouched
+assert.equal((await pRecord('deals',newADeal)).values.customerId,aCustomer);
+assert.equal((await pRecord('deals',newADeal)).values.value,150);
+assert.equal((await partnerRequest('/records/deals/'+newADeal,'GET',undefined,'partnerB')).status,404);
+assert.equal((await partnerRequest('/records/leads/'+aLead+'/convert','POST',{...convertDetails,customerId:aCustomer})).data.alreadyConverted,true);
+assert.equal((await partnerRequest('/records/leads/'+aLead,'PUT',{updated:(await pRecord('leads',aLead)).updated,values:{status:'Qualified'}})).status,409);
+assert.equal((await partnerRequest('/records/leads/'+bLead+'/preview-conversion','POST',{updated:(await pRecord('leads',bLead,'partnerB')).updated,createDeal:false},'partnerB')).data.candidates[0].id,bCustomer);
+// A different tenant may create its own equivalent contact, never reuse another tenant.
+const onlyA=await pCreate('customers',{name:'A only identity',email:'a-only@example.test'});
+const onlyBLead=await pCreate('leads',{name:'A only identity',email:'a-only@example.test',status:'Qualified'},'partnerB');
+const onlyBData={updated:(await pRecord('leads',onlyBLead,'partnerB')).updated,createDeal:false};
+const onlyBPreview=await partnerRequest('/records/leads/'+onlyBLead+'/preview-conversion','POST',onlyBData,'partnerB');
+assert.equal(onlyBPreview.data.candidates.length,0);
+assert.equal((await partnerRequest('/records/leads/'+onlyBLead+'/convert','POST',{...onlyBData,customerId:onlyA},'partnerB')).status,400);
+const onlyBConvert=await partnerRequest('/records/leads/'+onlyBLead+'/convert','POST',{...onlyBData,customerId:null},'partnerB');
+assert.equal(onlyBConvert.status,201);assert.notEqual(onlyBConvert.data.conversion.customerId,onlyA);
+assert.equal((await partnerRequest('/records/customers/'+onlyBConvert.data.conversion.customerId)).status,404);
+// Concurrent same-tenant duplicate creation must be blocked atomically.
+const pRaceA=await pCreate('leads',{name:'Partner race identity',email:'partner-race@example.test',status:'Qualified'});
+const pRaceB=await pCreate('leads',{name:'Partner race identity',email:'partner-race@example.test',status:'Qualified'});
+const pRace=await Promise.all([pRaceA,pRaceB].map(async id=>partnerRequest('/records/leads/'+id+'/convert','POST',{updated:(await pRecord('leads',id)).updated,createDeal:false,customerId:null})));
+assert.equal(pRace.filter(r=>r.status===201).length,1);
+assert.equal(sql.prepare("SELECT COUNT(*) n FROM crm_partner_records WHERE partner_id='partner-account-a' AND module='customers' AND json_extract(values_json,'$.email')='partner-race@example.test'").get().n,1);
+const aCounts=(await partnerRequest('/status')).data.counts;
+assert.equal(aCounts.find(c=>c.id==='deals').count,2);
+assert.equal((await partnerRequest('/status','GET',undefined,'partnerB')).data.counts.find(c=>c.id==='deals').count,1);
+assert.equal((await partnerRequest('/status','GET',undefined,'partnerReused')).data.state,'none');
+assert.equal((await partnerRequest('/records/leads','GET',undefined,'partnerReused')).status,403);
+// Revoke during an in-flight write, after initial read but before D1 batch. Version gate blocks it.
+const oldBatch=DB.batch;let revokedRace=false;
+DB.batch=async statements=>{if(!revokedRace){revokedRace=true;sql.prepare("UPDATE crm_partner_access SET state='revoked',revision=revision+1 WHERE partner_id=?").run('partner-account-a');}return oldBatch(statements);};
+try{assert.equal((await partnerRequest('/records/leads','POST',{values:{name:'Blocked in-flight request'}})).status,409);}
+finally{DB.batch=oldBatch;}
+assert.equal(sql.prepare("SELECT COUNT(*) n FROM crm_partner_records WHERE json_extract(values_json,'$.name')='Blocked in-flight request'").get().n,0);
+assert.equal((await partnerRequest('/status')).data.state,'revoked');
+assert.equal((await partnerRequest('/records/leads')).status,403);
+assert.equal((await partnerRequest('/records/leads/'+aLead)).status,403);
+assert.equal((await partnerRequest('/request','POST',{})).data.state,'revoked');
+assert.equal((await partnerRequest('/status','GET',undefined,'partnerB')).data.state,'enabled');
+assert.equal((await request(accessRoute+'/partner-account-a','PUT',{revision:3,enabled:true})).status,200);
+assert.equal((await partnerRequest('/records/leads/'+aLead)).status,200);
+assert.equal((await request(accessRoute+'/partner-account-a','PUT',{revision:4,enabled:false})).status,200);
+assert.equal((await partnerRequest('/records/customers/'+aCustomer)).status,403);
+assert.ok((await get('/audit')).data.rows.some(r=>r.action==='Revoke Partner CRM'));
+// No partner action inserts or changes a global CRM record; ownership is assigned only from authenticated identity.
+assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM crm_records').get().n,globalCount);
+assert.equal(sql.prepare('SELECT partner_id FROM crm_partner_records WHERE id=?').get(aLead).partner_id,users.partnerA.id);
+assert.equal(sql.prepare('SELECT partner_id FROM crm_partner_records WHERE id=?').get(bLead).partner_id,users.partnerB.id);
+console.log('Partner CRM: default deny, explicit grant/revoke, immutable auth ID (not username), two-tenant isolation, global/staff/anonymous denial, forged IDs/ownership/search/direct edits/lookup/activity/convert denied, duplicate race, revocation write gate and unchanged global records passed.');

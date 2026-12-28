@@ -121,3 +121,107 @@ const imported=(await get('/records/leads')).data.rows.find(r=>r.values.name==='
 assert.equal(imported.values.address,address);assert.equal(imported.values.source,'Google Forms');
 assert.equal((await receive(cPair.body.key,{action:'submit',formId:composite.formId,responseId:'address-r1',answers:{name:'Synthetic address lead',phone:'0000000000',address}})).body.duplicate,true);
 console.log('Composite address mapping and imported record deduplication passed.');
+
+// Lead workflow: additive tables, permissions, qualification, history, safe explicit conversion.
+const existingCount=sql.prepare('SELECT COUNT(*) AS n FROM crm_records').get().n;
+sql.exec(readFileSync(new URL('./lead-workflow.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./lead-workflow.sql',import.meta.url),'utf8')); // migration rerunnable
+assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM crm_records').get().n,existingCount);
+let layout=(await get('/config')).data;
+const modules=layout.modules;
+const standard=(id,name,type,extra={})=>({id,name,type,required:false,access:'edit',...extra});
+const contacts=modules.find(m=>m.id==='contacts'),companies=modules.find(m=>m.id==='companies'),lm=modules.find(m=>m.id==='leads');
+contacts.fields.push(standard('email','Email','Email'),standard('phone','Phone Number','Phone Number'),standard('address','Address','Address'),standard('company','Company','Single Line'));
+companies.fields.push(standard('address','Address','Address'));
+lm.fields.push(standard('owner','User Assign','User Assign'));
+assert.equal((await request('/api/crm/config','PUT',{revision:layout.revision,modules})).status,200);
+let revision=layout.revision+1;
+const createLead=async values=>{
+ const r=await request('/api/crm/records/leads','POST',{revision,values});assert.equal(r.status,201);return r.data.id;
+};
+const workflow=id=>'/api/crm/lead-workflow/'+id;
+const leadBy=async id=>(await get('/records/leads/'+id)).data.record;
+const leadSubmit=async(id,action,data={},user='super',version=null)=>request(workflow(id)+'/'+action,'POST',{revision,updated:version??(await leadBy(id)).updated,...data},user);
+assert.equal((await request(workflow(imported.id),'GET',undefined,'admin')).status,403);
+assert.equal((await leadSubmit(imported.id,'preview')).status,400); // New is not qualified
+const id1=await createLead({name:'Synthetic Workflow Contact',company:'Synthetic Workflow Company',email:'workflow@example.test',phone:'0123456789',address,status:'Qualified',notes:'Initial enquiry',interest:'E-commerce (KPM Portal)'});
+const before=(await leadBy(id1)).updated;
+assert.equal((await leadSubmit(id1,'activity',{kind:'Unknown',summary:'test'})).status,400);
+assert.equal((await leadSubmit(id1,'activity',{kind:'Call',summary:'Discussed requirements',followup:'2027-01-07'},'super',before)).status,201);
+assert.equal((await leadSubmit(id1,'activity',{kind:'Note',summary:'Stale version'},'super',before)).status,409);
+assert.equal((await leadBy(id1)).values.followup,'2027-01-07');
+assert.equal((await get('/lead-workflow/'+id1)).data.activities.length,1);
+assert.equal((await get('/lead-workflow/'+id1)).data.activities[0].kind,'Call');
+const details={createDeal:true,dealTitle:'Synthetic deal 1',dealValue:100,dealClose:'2027-01-10'};
+const firstPreview=await leadSubmit(id1,'preview',details);
+assert.equal(firstPreview.status,200);assert.deepEqual(firstPreview.data.targets.map(t=>t.module),['contacts','companies','deals']);
+assert.equal(firstPreview.data.targets[0].mapped.find(x=>x.label==='Address').value,address);
+assert.equal(firstPreview.data.targets[0].canCreate,true);
+assert.equal((await leadSubmit(id1,'convert',{...details,choices:{contacts:null,companies:null}})).status,400);
+assert.equal((await get('/records/contacts')).data.rows.length,0); // no partial writes
+const firstConvert=await leadSubmit(id1,'convert',{...details,choices:{contacts:null,companies:null,deals:null}});
+assert.equal(firstConvert.status,201);assert.equal(firstConvert.data.conversion.links.length,3);
+const ids=Object.fromEntries(firstConvert.data.conversion.links.map(x=>[x.module,x.id]));
+assert.equal((await leadBy(id1)).values.status,'Converted');
+assert.equal((await leadBy(id1)).values.address,address);
+assert.equal((await leadBy(id1)).values.notes,'Initial enquiry');
+assert.equal((await get('/records/contacts/'+ids.contacts)).data.record.values.email,'workflow@example.test');
+assert.equal((await get('/records/companies/'+ids.companies)).data.record.values.address,address);
+assert.equal((await get('/records/deals/'+ids.deals)).data.record.values.value,100);
+assert.equal((await get('/records/deals/'+ids.deals)).data.record.values.stage,'Qualified');
+assert.equal((await leadSubmit(id1,'convert',{...details,choices:{contacts:null,companies:null,deals:null}},'super',before)).data.alreadyConverted,true);
+assert.equal((await get('/records/contacts')).data.rows.length,1);
+assert.equal((await get('/lead-workflow/'+id1)).data.conversion.links.length,3);
+// Another lead with a matching email/phone and normalized company must reuse chosen records.
+const id2=await createLead({name:'Synthetic alternate name',company:' synthetic workflow company ',email:'WORKFLOW@example.test',phone:'(012) 345-6789',status:'Qualified',notes:'Do not overwrite existing notes'});
+const secondPreview=await leadSubmit(id2,'preview',{createDeal:false});assert.equal(secondPreview.status,200);
+assert.equal(secondPreview.data.targets[0].candidates[0].id,ids.contacts);
+assert.equal(secondPreview.data.targets[1].candidates[0].id,ids.companies);
+assert.equal((await leadSubmit(id2,'convert',{createDeal:false,choices:{contacts:null,companies:null}})).status,400);
+const reuse=await leadSubmit(id2,'convert',{createDeal:false,choices:{contacts:ids.contacts,companies:ids.companies}});
+assert.equal(reuse.status,201);
+assert.equal((await get('/records/contacts/'+ids.contacts)).data.record.values.notes,'Initial enquiry');
+assert.equal((await get('/records/contacts')).data.rows.length,1);
+assert.equal((await get('/records/companies')).data.rows.length,1);
+assert.equal((await get('/records/deals')).data.rows.length,1);
+// Two separate qualified leads try to create an identical contact concurrently.
+const a=await createLead({name:'Concurrent synthetic',email:'concurrent@example.test',status:'Qualified'});
+const b=await createLead({name:'Concurrent synthetic',email:'concurrent@example.test',status:'Qualified'});
+const race=await Promise.all([a,b].map(id=>leadSubmit(id,'convert',{createDeal:false,choices:{contacts:null}})));
+assert.equal(race.filter(r=>r.status===201).length,1);
+assert.equal((await get('/records/contacts')).data.rows.filter(r=>r.values.email==='concurrent@example.test').length,1);
+// Target fields that became mandatory prevent new records; an existing match can still be reused.
+layout=(await get('/config')).data;
+layout.modules.find(m=>m.id==='contacts').fields.push(standard('customer_code','Customer Code','Single Line',{required:true}));
+assert.equal((await request('/api/crm/config','PUT',{revision:layout.revision,modules:layout.modules})).status,200);revision++;
+const missing=await createLead({name:'Missing synthetic code',status:'Qualified'});
+const blocked=await leadSubmit(missing,'preview');
+assert.equal(blocked.status,200);assert.equal(blocked.data.targets[0].canCreate,false);assert.deepEqual(blocked.data.targets[0].missingRequired,['Customer Code']);
+assert.equal((await leadSubmit(missing,'convert',{choices:{contacts:null}})).status,400);
+assert.equal((await leadBy(missing)).values.status,'Qualified');
+assert.equal((await get('/records/contacts')).data.rows.length,2);
+// Regular staff need lead edit and destination read/create. Hidden fields are not copied.
+layout=(await get('/config')).data;
+const lcfg=layout.modules.find(m=>m.id==='leads'),ccfg=layout.modules.find(m=>m.id==='contacts');
+lcfg.grants=[{username:'staff',read:true,edit:true,create:true,delete:false}];
+lcfg.fields.find(f=>f.id==='email').access='hidden';
+lcfg.fields.find(f=>f.id==='followup').access='hidden';
+ccfg.fields=ccfg.fields.filter(f=>f.id!=='customer_code');
+assert.equal((await request('/api/crm/config','PUT',{revision:layout.revision,modules:layout.modules})).status,200);revision++;
+const p=await createLead({name:'Staff conversion synthetic',email:'hidden@example.test',status:'Qualified',followup:'2027-02-01'});
+assert.equal((await leadSubmit(p,'preview',{},'admin')).status,403); // no destination read access
+assert.equal((await leadSubmit(p,'activity',{kind:'Note',summary:'Restricted follow-up',followup:'2027-01-07'},'admin')).status,403);
+assert.equal((await leadSubmit(p,'activity',{kind:'Call',summary:'Activity visible to assigned lead module'},'admin')).status,201);
+assert.equal((await get('/lead-workflow/'+p,'admin')).data.activities.length,1);
+layout=(await get('/config')).data;
+layout.modules.find(m=>m.id==='contacts').grants=[{username:'staff',read:true,create:true,edit:false,delete:false}];
+assert.equal((await request('/api/crm/config','PUT',{revision:layout.revision,modules:layout.modules})).status,200);revision++;
+const staffPreview=await leadSubmit(p,'preview',{},'admin');
+assert.equal(staffPreview.status,200);assert.equal(staffPreview.data.targets[0].mapped.some(x=>x.label==='Email'),false);
+const staffConverted=await leadSubmit(p,'convert',{choices:{contacts:null}},'admin');
+assert.equal(staffConverted.status,201);
+assert.equal((await get('/records/contacts/'+staffConverted.data.conversion.links[0].id)).data.record.values.email,null);
+assert.equal((await leadBy(p)).values.email,'hidden@example.test');
+assert.equal((await get('/lead-workflow/'+id1,'admin')).data.conversion.links.length,1); // company and deal not granted
+assert.ok((await get('/audit')).data.rows.some(x=>x.action==='Convert lead'));
+console.log('Lead workflow: migration, qualification, activity history, stale writes, mapping, explicit duplicate reuse, concurrent conversion, required fields and staff permissions passed.');

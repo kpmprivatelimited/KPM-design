@@ -57,7 +57,9 @@ async function renderLeadWorkflow(m,r){
  const active=()=>recordModule===m&&record?.id===r.id&&panel.isConnected;
  panel.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input,select'))e.preventDefault()});
  const path='/lead-workflow/'+r.id,version={revision:cfg.revision,updated:r.updated};
- const reload=async()=>{if(!active())return;$('record-dialog').close();await list();await openRecord(m,r.id);};
+ // Keep the modal open while refreshing. A queued native close event could
+ // otherwise clear the newly reopened record on a fast response.
+ const reload=async()=>{if(!active())return;await list();if(!active()||!$('record-dialog').open)return;await openRecord(m,r.id,true);};
  const showError=e=>{if(active())panel.querySelector('.lead-error').textContent=e.message;};
  try{
   const flow=await api(path);if(!active())return;
@@ -92,8 +94,8 @@ async function renderLeadWorkflow(m,r){
  }catch(e){if(active())panel.innerHTML='<h3>Lead workflow</h3><p class="muted">Workflow is unavailable. Existing lead editing still works. '+esc(e.message)+'</p>';}
 }
 
-async function openRecord(m,id){
- const session=generation;try{record=id?(await api('/records/'+m.id+'/'+id)).record:null;if(session!==generation)return;$('lead-workflow')?.remove();recordModule=m;attachments={};$('record-heading').textContent=(id?'Record details':'Create record')+' · '+m.name;$('record-error').textContent='';$('record-inputs').innerHTML='';const canSave=id?permitted(m,'edit'):permitted(m,'create');
+async function openRecord(m,id,refresh=false){
+ const session=generation;try{const loaded=id?(await api('/records/'+m.id+'/'+id)).record:null;if(session!==generation||refresh&&(!$('record-dialog').open||recordModule!==m||record?.id!==id))return;record=loaded;$('lead-workflow')?.remove();recordModule=m;attachments={};$('record-heading').textContent=(id?'Record details':'Create record')+' · '+m.name;$('record-error').textContent='';$('record-inputs').innerHTML='';const canSave=id?permitted(m,'edit'):permitted(m,'create');
  for(const f of m.fields){const val=record?.values[f.id],canEdit=canSave&&writable(f),container=document.createElement('div');container.className='field';const lab=document.createElement('label');lab.textContent=f.name+(f.required?' *':'');lab.htmlFor='record-'+f.id;container.append(lab);let el;
  if(!canEdit){el=document.createElement('div');el.textContent=display(f,val);el.className='permission-info';}
  else if(f.type==='Address'){el=window.KPMCRMAddress.mount(f,val);}
@@ -110,12 +112,12 @@ async function openRecord(m,id){
    KPMInvoiceDraft.open({source:'CRM invoice record',reference:v.number,date:v.date,due:v.due,buyer:v.customer,buyeremail:v.email,buyeraddr:v.address,buyerphone:v.phone,items:[{name:v.item,qty:v.qty,price:v.price}],tax:v.tax,packing:v.packing,courier:v.courier,discount:v.discount,paymentstatus},'../invoices/');};
   $('record-save').after(print);
  }
- $('record-dialog').showModal();
+ if(!$('record-dialog').open)$('record-dialog').showModal();
  if(record&&m.id==='leads')renderLeadWorkflow(m,record);
  }catch(e){alert(e.message);}
 }
 $('record-close').onclick=()=>$('record-dialog').close();
-$('record-dialog').onclose=()=>{$('lead-workflow')?.remove();record=null;recordModule=null;attachments={};$('crm-invoice-draft')?.remove();$('record-inputs').replaceChildren()};
+$('record-dialog').onclose=()=>{if($('record-dialog').open)return;$('lead-workflow')?.remove();record=null;recordModule=null;attachments={};$('crm-invoice-draft')?.remove();$('record-inputs').replaceChildren()};
 $('record-form').onsubmit=async e=>{e.preventDefault();const m=recordModule;if(!m||$('record-save').disabled)return;const values={};for(const el of $('record-inputs').querySelectorAll('[data-field]')){if(el.disabled)continue;const f=m.fields.find(f=>f.id===el.dataset.field);values[f.id]=el.type==='checkbox'?el.checked:el.multiple?[...el.selectedOptions].map(o=>o.value):['Number','Currency'].includes(f.type)?(el.value===''?null:Number(el.value)):el.value;}Object.assign(values,attachments);$('record-save').disabled=true;try{await api('/records/'+m.id+(record?'/'+record.id:''),record?'PUT':'POST',{values,updated:record?.updated,revision:cfg.revision});$('record-dialog').close();await list();}catch(err){$('record-error').textContent=err.message;}finally{$('record-save').disabled=false;}};
 function renderSettings(){
  if(!dmodule())selectedModule=draft[0]?.id;if(!dfield())selectedField=dmodule()?.fields[0]?.id||null;

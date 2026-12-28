@@ -52,11 +52,16 @@ try{
  await page.locator('#record-save').click();await page.locator('#record-dialog').waitFor({state:'hidden'});
  await row.getByRole('button',{name:'Edit'}).click();
  await page.getByRole('heading',{name:'Convert qualified lead'}).waitFor();
+ // Refreshing a saved workflow action must not close and reopen the native
+ // dialog: its asynchronous close event can wipe the reopened record.
+ await page.evaluate(()=>{const dialog=document.querySelector('#record-dialog');dialog.dataset.workflowCloses='0';dialog.addEventListener('close',()=>{dialog.dataset.workflowCloses=String(Number(dialog.dataset.workflowCloses)+1)});});
  await page.locator('#lead-kind').selectOption('Call');
  await page.locator('#lead-followup').fill('2027-01-08');
  await page.locator('#lead-summary').fill('Discussed synthetic billing requirements');
- await page.locator('#lead-log').click();
- await page.locator('#lead-history, .lead-history').getByText('Discussed synthetic billing requirements').waitFor();
+ const activityResponse=page.waitForResponse(r=>r.url().endsWith('/activity')&&r.request().method()==='POST');
+ await page.locator('#lead-log').click();assert.equal((await activityResponse).status(),201);
+ await page.locator('.lead-history').getByText('Discussed synthetic billing requirements').waitFor();
+ assert.equal(await page.locator('#record-dialog').getAttribute('data-workflow-closes'),'0');
  assert.equal(await page.locator('#record-followup').inputValue(),'2027-01-08');
  await page.locator('#lead-deal').check();
  await page.locator('#lead-deal-title').fill('Hospital billing opportunity');
@@ -65,8 +70,10 @@ try{
  await page.locator('#lead-preview').click();
  await page.locator('#lead-conversion-preview').getByRole('heading',{name:'Contacts'}).waitFor();
  assert.equal(await page.locator('#lead-conversion-preview').getByText('browser@example.test').count(),1);
- page.once('dialog',d=>d.accept());await page.locator('#lead-confirm-conversion').click();
+ const conversionResponse=page.waitForResponse(r=>r.url().endsWith('/convert')&&r.request().method()==='POST');
+ page.once('dialog',d=>d.accept());await page.locator('#lead-confirm-conversion').click();assert.equal((await conversionResponse).status(),201);
  await page.locator('#lead-workflow').getByRole('button',{name:'Open Contacts'}).waitFor();
+ assert.equal(await page.locator('#record-dialog').getAttribute('data-workflow-closes'),'0');
  assert.equal(await page.locator('#record-status').inputValue(),'Converted');
  assert.equal(await page.locator('#lead-workflow').getByRole('button',{name:'Open Companies'}).count(),1);
  assert.equal(await page.locator('#lead-workflow').getByRole('button',{name:'Open Deals'}).count(),1);

@@ -1,3 +1,4 @@
+import { publicPlanned } from "./account-auth/planned-catalogue.js";
 import {reconcile} from './account-auth/gateway.js';
 import { handleCommerce } from "./commerce.js";
 import { handleAuth, purgeExpiredAuth, purgeExpiredStaff } from "./auth.js";
@@ -225,6 +226,10 @@ export default {
 
     if (url.pathname === "/api/products" && request.method === "GET") {
       return listPublicProducts(url, env, headers);
+    }
+
+    if (request.method === "GET" && (url.pathname === "/api/planned-products" || url.pathname.startsWith("/api/planned-products/"))) {
+      return publicPlanned(request, env, headers);
     }
 
     if (url.pathname.startsWith("/api/auth/")) {

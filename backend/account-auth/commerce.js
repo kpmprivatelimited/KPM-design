@@ -1,3 +1,4 @@
+import {adminPlanned} from "./planned-catalogue.js";
 import {gateway,checkPayment,submitUPI,expireUPI} from './gateway.js';
 import {monitorAccess} from "./login-monitor.js";
 const json=(data,status,headers)=>Response.json(data,{status,headers:{"cache-control":"no-store",...headers}});
@@ -523,6 +524,7 @@ export async function handleCommerce(req,env,headers){
  if(!permits(rights,orderView?section:commerceModule(p),m))return error("FORBIDDEN",403,headers);
  if(p.startsWith("/api/commerce/portal/"))return await portal(req,env,a,url,headers);
  if(p==="/api/commerce/monitor"&&m==="GET")return await monitor(db,a,url,headers,rights);
+ if(p==="/api/commerce/catalogue/planned"||p.startsWith("/api/commerce/catalogue/planned/"))return await adminPlanned(req,env,a,p.slice("/api/commerce/catalogue".length),headers,rights);
  if(p.startsWith("/api/commerce/catalogue"))return await catalogue(req,db,a,p.slice("/api/commerce/catalogue".length),headers);
  if(p==="/api/commerce/inventory"&&m==="GET")return await listInventory(db,a,url,headers);
  if(p==="/api/commerce/inventory"&&m==="PATCH")return await adjust(req,db,a,headers);

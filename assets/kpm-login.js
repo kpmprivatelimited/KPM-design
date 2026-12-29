@@ -1421,7 +1421,7 @@ function enter(){
   const access=session.user.access;
   if(role==='admin'&&access){
     const path=location.pathname.split('/admin/')[1]?.replace(/index[.]html$/,'');
-    if(path==='products/add/'&&access.products!=='full'){location.replace('../../#products');return}
+    if(['products/add/','products/planned/'].includes(path)&&access.products!=='full'){location.replace('../../#products');return}
     if(path==='invoices/'&&access.invoices==='none'||path==='integrations/'&&access.integrations==='none'){
       location.replace('../');return;
     }

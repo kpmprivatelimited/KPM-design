@@ -27,6 +27,7 @@ await page.route(apiBase+'/commerce/monitor**',route=>{
 });
 const storeHeaders={'access-control-allow-origin':base};
 await page.route(apiBase+'/categories**',route=>route.fulfill({headers:storeHeaders,json:{data:[{id:'naturals',name:'Naturals',productCount:1}]}}));
+await page.route(apiBase+'/planned-products**',route=>route.fulfill({headers:storeHeaders,json:{data:[]}}));
 await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':base},json:{data:[{id:'one',name:'Fresh Coconut',...(customerReview?.moderation_status==='approved'?{averageRating:5,reviewCount:1}:{}),ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
 await page.route(apiBase+'/commerce/catalogue**',route=>{
  const req=route.request(),method=req.method(),path=new URL(req.url()).pathname;

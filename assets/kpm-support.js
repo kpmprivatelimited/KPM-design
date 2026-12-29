@@ -446,7 +446,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
     list.setAttribute('aria-label','Support conversations');
     list.style.maxWidth='100%';
     box.replaceChildren();
-    let chatView=null,callView=null,chatPageButton=null,callPageButton=null,callRows=null,actionBar=null;
+    let chatView=null,callView=null,chatPageButton=null,callPageButton=null,callRows=null,actionBar=null,ticketPageButton=null,ticketMode=false,queueHeading=null;
     function switchInboxPage(page){
       if(!chatView||!callView)return;
       const calls=page==='calls';
@@ -459,7 +459,9 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         if(!calls&&!history)messages.scrollTop=messages.scrollHeight;
         return;
       }
+      const wasTickets=ticketMode;ticketMode=desk&&page==='tickets';
       chatView.hidden=calls;callView.hidden=!calls;
+      if(queueHeading)queueHeading.textContent=ticketMode?'Support tickets':'Conversations';
       chatPageButton.style.background=calls?'#fff':'#174b32';
       chatPageButton.style.color=calls?'#17452f':'#fff';
       callPageButton.style.background=calls?'#174b32':'#fff';
@@ -467,9 +469,10 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       if(desk){
         layout.dataset.mode=calls?'calls':'chats';
         pane('queue');
-        chatPageButton.setAttribute('aria-pressed',String(!calls));
+        chatPageButton.setAttribute('aria-pressed',String(!calls&&!ticketMode));
         callPageButton.setAttribute('aria-pressed',String(calls));
-        if(!calls&&state.cid)refresh().catch(report);
+        ticketPageButton?.setAttribute('aria-pressed',String(ticketMode));
+        if(!calls&&(state.cid||ticketMode||wasTickets))refresh().catch(report);
       }else if(actionBar)(calls?callView:chatView).append(actionBar);
       if(calls)loadCallInbox().catch(report);
     }
@@ -540,13 +543,15 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         chatPageButton.replaceChildren(icon('MessageCircle'),'Chats');
         callPageButton.replaceChildren(icon('Phone'),'Calls');
         pageTabs.className='kc-tabs';pageTabs.removeAttribute('style');
-        bar.append(menuButton(),node('strong','kc-wordmark','KPM Care'),node('span','kc-caption','Support inbox'),pageTabs,account);
+        ticketPageButton=pageButton('Tickets');ticketPageButton.replaceChildren(icon('MessageCircle'),'Tickets');ticketPageButton.addEventListener('click',()=>switchInboxPage('tickets'));pageTabs.append(ticketPageButton);
+        const expand=tool('Expand inbox','Menu',()=>{const open=layout.classList.toggle('kc-expanded');expand.setAttribute('aria-pressed',String(open));expand.setAttribute('aria-label',open?'Return to portal layout':'Expand inbox');expand.title=open?'Return to portal layout':'Expand inbox';expand.replaceChildren(icon('Menu'),open?'Return to portal':'Expand inbox')},true);expand.classList.add('kc-expand');expand.setAttribute('aria-pressed','false');
+        bar.append(menuButton(),node('strong','kc-wordmark','KPM Care'),node('span','kc-caption','Support inbox'),pageTabs,expand,account);
         inboxHost.className='kc-queue';
         list.className='kc-items';list.removeAttribute('style');
         filterBar.className='kc-filters';filterBar.removeAttribute('style');
         activeFilter.textContent='Active';closedFilter.textContent='Closed';
         inboxSearch.placeholder='Search name or ticket';
-        chatView.prepend(node('h2','','Conversations'));
+        queueHeading=node('h2','','Conversations');chatView.prepend(queueHeading);
         const callSearch=node('input');callSearch.type='search';callSearch.placeholder='Search calls';callSearch.setAttribute('aria-label','Search calls');
         const filters=node('div','kc-filters');
         callSearch.oninput=()=>filterCalls();
@@ -1684,6 +1689,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
       // Call lifecycle is governed by the call signalling endpoint, not inbox filtering.
       const viewingCalls=desk&&layout.dataset.mode==='calls';
       const visibleConversations=staff?conversations.filter(c=>{
+        if(ticketMode&&!c.ticket_id)return false;
         const closed=['closed','resolved'].includes(conversationStatus(c));
         if(inboxFilter==='unread')return !!c.unread;
         return inboxFilter==='closed'?closed:!closed;
@@ -1702,7 +1708,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
           item.dataset.ticket=c.ticket_id||'';
           item.setAttribute('aria-current',String(c.id===state.cid));
           const caption=node('span','kc-label'),when=node('span','kc-when',stamp(c.last_message_at||c.created_at));
-          caption.append(node('strong','',c.customer_name||'Customer'),node('small','',c.subject||'Support request'));
+          caption.append(node('strong','',c.customer_name||'Customer'),node('small','',ticketMode&&c.ticket_id?c.ticket_id+' · '+(c.subject||'Support request'):(c.subject||'Support request')));
           if(c.unread){const count=node('b','',c.unread);count.setAttribute('aria-label',c.unread+' unread');when.append(count)}
           item.append(avatar(c.customer_name),caption,when);
           return item;
@@ -1712,7 +1718,7 @@ window.addEventListener('kpm-signed-in',()=>{if(panel.classList.contains('open')
         const meta=document.createElement('small');meta.style.cssText='display:block;margin-top:5px;color:#718075';meta.textContent=conversationStatus(c).replace('_',' ').toUpperCase()+' · '+ (c.last_message_at||c.created_at||'')+(c.unread?' · '+c.unread+' unread':'');
         item.append(name,meta);return item;
       }));
-      if(desk&&!visibleConversations.length)list.append(node('p','kc-empty',inboxFilter==='unread'?'No unread messages.':'No conversations here yet.'));
+      if(desk&&!visibleConversations.length)list.append(node('p','kc-empty',ticketMode?'No tickets in this view.':inboxFilter==='unread'?'No unread messages.':'No conversations here yet.'));
       list.value=state.cid||'';
       const selected=conversations.find(c=>c.id===state.cid);
       if(assignmentSelect){

@@ -26,3 +26,17 @@ test('deployed marketplace Worker loads from just the uploaded modules',async()=
   assert.equal((await request('commerce/portal/addresses')).status,401);
  }finally{rmSync(folder,{recursive:true,force:true})}
 });
+
+test('named native verifier is packaged separately; default remains the existing index handler',()=>{
+ const repo=new URL('../../',import.meta.url);
+ const workflow=readFileSync(new URL('.github/workflows/deploy-kpm-marketplace-api.yml',repo),'utf8');
+ const manifest=JSON.parse(workflow.match(/const modules = (\[[\s\S]*?\]);/)[1]);
+ assert.match(workflow,/main_module: "native-root-worker.js"/);
+ assert.ok(manifest.some(([n,p])=>n==='native-root-worker.js'&&p==='backend/src/native-root-worker.js'));
+ assert.ok(manifest.some(([n,p])=>n==='account-auth/central-root-enrollment.mjs'&&p==='backend/account-auth/central-root-enrollment.mjs'));
+ assert.match(workflow,/name: "CENTRAL_ROOT_ENROLLMENT_ENABLED", text: "false"/);
+ const wrap=readFileSync(new URL('backend/src/native-root-worker.js',repo),'utf8');
+ assert.match(wrap,/export \{ default \} from '\.\/index\.js'/);
+ assert.match(wrap,/class CentralRootVerifier extends WorkerEntrypoint/);
+ assert.doesNotMatch(wrap,/async fetch\(/);
+});

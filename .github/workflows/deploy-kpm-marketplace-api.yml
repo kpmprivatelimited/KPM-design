@@ -33,6 +33,8 @@ jobs:
           node --check backend/src/index.js
           node --check backend/src/native-root-worker.js
           node --check backend/account-auth/central-root-enrollment.mjs
+          node --check backend/account-auth/central-owner-protocol.mjs
+          node --check backend/account-auth/marketplace-owner-authority.mjs
           node --check backend/src/auth.js
           node --check backend/account-auth/account-auth.js
           node --check backend/account-auth/otp-email.js
@@ -86,6 +88,8 @@ jobs:
             ["index.js", "backend/src/index.js"],
             ["native-root-worker.js", "backend/src/native-root-worker.js"],
             ["account-auth/central-root-enrollment.mjs", "backend/account-auth/central-root-enrollment.mjs"],
+            ["account-auth/central-owner-protocol.mjs", "backend/account-auth/central-owner-protocol.mjs"],
+            ["account-auth/marketplace-owner-authority.mjs", "backend/account-auth/marketplace-owner-authority.mjs"],
             ["auth.js", "backend/src/auth.js"],
             ["commerce.js", "backend/src/commerce.js"],
             ["account-auth/account-auth.js", "backend/account-auth/account-auth.js"],

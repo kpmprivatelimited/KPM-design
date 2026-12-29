@@ -22,11 +22,16 @@
   const money = (minor) => inr.format(minor / 100);
   const cart = new Map(),
     saved = new Set(),
+    pendingSaved = new Set(),
     items = new Map(),
     categories = new Map();
   let loaded = false,
     loading = false,
     lastSync = 0,
+    catalogueGeneration = 0,
+    plannedPending = false,
+    plannedUnavailable = false,
+    pendingMerge = null,
     group = "all",
     query = "",
     budget = false,
@@ -60,6 +65,7 @@
     dialog.close();
     inside.classList.remove("cart-drawer");
     inside.replaceChildren();
+    applyPendingPlanned();
   }
   $("#close").onclick = close;
   dialog.addEventListener("cancel", (e) => {
@@ -155,9 +161,13 @@
         categories.get(c?.id)?.items.push(item);
       }
     }
+    addPlanned(plannedRows);
+    for (const c of categories.values()) c.photo = c.image || c.items.find((p) => !p.planned && p.photos.length)?.photos[0];
+  }
+  function addPlanned(plannedRows) {
     // Discovery-only records have no actual variant, inventory or price.
     for (const p of plannedRows) {
-      if (!/^planned-[a-f0-9-]{36}$/.test(p.id || "") || p.availability !== "not_yet_available" ||
+      if (!p || !plannedId(p.id) || typeof p.name!=="string" || !p.name.trim() || p.availability !== "not_yet_available" ||
           p.priceMinor !== null || p.stockQuantity !== null || !categories.has(p.categoryId) || items.has(p.id)) continue;
       const item = {id:p.id, name:p.name, title:p.name, description:p.description||"",
         category:categories.get(p.categoryId).name, seller:"Planned assortment", sku:"",
@@ -166,11 +176,15 @@
       items.set(item.id,item);
       categories.get(p.categoryId).items.push(item);
     }
-    for (const c of categories.values()) c.photo = c.image || c.items.find((p) => !p.planned && p.photos.length)?.photos[0];
+  }
+  const plannedId = id => typeof id === "string" && /^planned-[a-f0-9-]{36}$/.test(id);
+  function persistWishlist() {
+    try { sessionStorage.setItem("kpm-wishlist", JSON.stringify([...new Set([...saved, ...pendingSaved])])); } catch {}
   }
   function restore() {
     cart.clear();
     saved.clear();
+    pendingSaved.clear();
     const lines = read("kpm-bag", []),
       ids = read("kpm-wishlist", []);
     if (Array.isArray(lines))
@@ -179,7 +193,7 @@
         if (p?.stock && Number.isInteger(l.qty) && l.qty > 0 && cart.size < 20)
           cart.set(p.id, Math.min(l.qty, p.stock));
       }
-    if (Array.isArray(ids)) for (const id of ids) if (items.has(id)) saved.add(id);
+    if (Array.isArray(ids)) for (const id of ids) {if (items.has(id)) saved.add(id); else if(plannedId(id)) pendingSaved.add(id)}
     badges();
   }
   function persist() {
@@ -316,7 +330,7 @@
     if(location.hash==="#offers")openOffers(false);
     else if(!$("#offers").hidden)home();
   });
-  function paintHome() {
+  function paintHome(preserveHero=false) {
     const groups = [...categories.values()],
       data = [...items.values()];
     const offers = data.filter(deal).sort((a, b) => b.off - a.off);
@@ -351,6 +365,7 @@
         return `<button data-group="cat:${escape(c.id)}"><div><small>Shop</small><h3>${escape(c.name)}</h3><span>From ${money(min)}</span><i>${icon("ArrowRight", 17)}</i></div><div class="bundle">${visual(c.photo, c.name)}</div></button>`;
       })
       .join("");
+    if(preserveHero)return;
     slides = [
       {
         label: "KPM Marketplace",
@@ -448,8 +463,9 @@
       discount: (a, b) => b.off - a.off,
     }[$("#sort").value];
     if (sort) rows.sort(sort);
-    $("#num").textContent = rows.length + (rows.length === 1 ? " item" : " items");
+    $("#num").textContent = rows.length + (rows.length === 1 ? " item" : " items") + (plannedPending ? " · loading additional listings…" : "");
     const message =
+      plannedPending ? "Loading additional catalogue listings…" : plannedUnavailable ? "Some additional listings could not be loaded. Try again." :
       budget || discount || query
         ? "No products match your selection."
         : group === "all"
@@ -457,7 +473,7 @@
           : "No products in this collection yet.";
     $("#items").innerHTML =
       rows.map((p) => card(p)).join("") ||
-      `<div class="empty"><p>${message}</p><button class="outline" ${budget || discount ? 'data-action="reset">Clear filters' : group === "all" && !query ? 'data-action="home">Return home' : 'data-group="all">Browse all products'}</button></div>`;
+      `<div class="empty" role="status"><p>${message}</p>${plannedPending?'':`<button class="outline" ${plannedUnavailable?'data-action="retry">Try again':budget || discount ? 'data-action="reset">Clear filters' : group === "all" && !query ? 'data-action="home">Return home' : 'data-group="all">Browse all products'}</button>`}</div>`;
   }
   function browse(key, term = "") {
     close();
@@ -600,9 +616,7 @@
   function favourite(id) {
     if (saved.has(id)) saved.delete(id);
     else saved.add(id);
-    try {
-      sessionStorage.setItem("kpm-wishlist", JSON.stringify([...saved]));
-    } catch {}
+    persistWishlist();
     badges();
   }
   const actions = {
@@ -743,24 +757,55 @@
     }
     return false;
   }
+  function catalogueMessage() {
+    const message=$(".loadMessage");message.hidden=items.size>0;
+    if(plannedPending)message.textContent="Loading additional catalogue listings…";
+    else if(plannedUnavailable)message.innerHTML='Some additional listings could not be loaded. <button class="outline" data-action="retry">Try again</button>';
+    else message.textContent="No products are available yet.";
+  }
+  function applyPendingPlanned() {
+    if(!pendingMerge||dialog.open)return;
+    const {generation,result}=pendingMerge;pendingMerge=null;
+    if(generation!==catalogueGeneration)return;
+    if(result.ok){
+      addPlanned(result.rows);
+      for(const id of pendingSaved)if(items.has(id))saved.add(id);
+      pendingSaved.clear();persistWishlist();
+    }
+    plannedPending=false;plannedUnavailable=!result.ok;
+    // Only update discovery cards/category views. Do not restore cart/qty,
+    // change filters, reset hero/offer rotation or rebuild an open dialog.
+    paintHome(true);
+    if(!$("#listing").hidden)results();
+    badges();catalogueMessage();
+  }
   async function load() {
     if (loading || dialog.open) return;
     loading = true;
+    const generation=++catalogueGeneration;
+    pendingMerge=null;plannedPending=true;plannedUnavailable=false;
     if (!loaded) $(".loadMessage").textContent = "Loading the catalogue…";
+    // Start each request once. Optional discovery listings never block core catalogue.
+    const optional=products("/planned-products",3000).then(rows=>({ok:true,rows}),()=>({ok:false,rows:[]}));
     try {
-      const [groups, rows, plannedRows] = await Promise.all([get("/categories?includeEmpty=1"), products(), products("/planned-products", 3000).catch(()=>[])]);
-      if (dialog.open) return;
-      setCatalogue(groups, rows, plannedRows);
+      const [groups, rows] = await Promise.all([get("/categories?includeEmpty=1"), products()]);
+      if (generation!==catalogueGeneration || dialog.open) {plannedPending=false;return;}
+      setCatalogue(groups, rows, []);
       restore();
       paintHome();
       if (!$("#listing").hidden) results();
-      $(".loadMessage").hidden = items.size > 0;
+      catalogueMessage();
       if (!loaded && location.hash === "#products") $("#products").scrollIntoView();
       refreshPromotions();
-      $(".loadMessage").textContent = "No products are available yet.";
       loaded = true;
       lastSync = Date.now();
+      optional.then(result=>{
+        if(generation!==catalogueGeneration)return;
+        pendingMerge={generation,result};applyPendingPlanned();
+      });
     } catch {
+      if(generation!==catalogueGeneration)return;
+      plannedPending=false;pendingMerge=null;
       if (loaded) {
         feedback("Could not refresh the catalogue. Please reload to retry.");
         return;

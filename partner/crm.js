@@ -44,6 +44,11 @@ const findModule=id=>workspace?.modules?.find(m=>m.id===id);
 function renderWorkspace(){
  const data=workspace;
  host.innerHTML='<div class="panel-head"><div><h2>Partner CRM</h2><p class="file-note">Private workspace · '+esc(data.details.name)+' · '+esc(data.details.username)+'</p></div><button type="button" class="btn light" id="pcrm-refresh-access">Refresh access</button></div><div class="banner">Only records created in your own CRM workspace are shown. These are separate business contacts and opportunities, not marketplace customer accounts, orders or payments.</div><div class="pcrm-stats" id="pcrm-stats"></div><div class="pcrm-tabs" aria-label="Partner CRM modules">'+data.modules.map(m=>'<button class="btn '+(m.id===module?'':'light')+'" type="button" data-pcrm-module="'+esc(m.id)+'" aria-pressed="'+(m.id===module)+'">'+esc(m.name)+'</button>').join('')+'</div><section class="pcrm-list"><div class="panel-head"><h3 id="pcrm-module-heading">'+esc(findModule(module).name)+'</h3><button class="btn" type="button" id="pcrm-new">+ New record</button></div><div class="toolbar"><input aria-label="Search your records" id="pcrm-search" placeholder="Search your records" maxlength="100" value="'+esc(query)+'"><button class="btn light" type="button" id="pcrm-find">Search</button><button class="btn light" type="button" id="pcrm-refresh">Refresh</button></div><div id="pcrm-table"></div><div class="toolbar pcrm-pages"><button class="btn light" type="button" id="pcrm-prev" disabled>Previous</button><span id="pcrm-page"></span><button class="btn light" type="button" id="pcrm-next" disabled>Next</button></div><p id="pcrm-status" role="status" aria-live="polite"></p></section><div id="pcrm-editor"></div>';
+ // Original V3 workspace header and one-row module/search controls; all
+ // existing access, refresh, editor and record controls are moved intact.
+ const head=host.querySelector(':scope>.panel-head'),actions=document.createElement('div');actions.className='kpx-crm-actions';actions.append($('pcrm-refresh-access'),$('pcrm-new'));head.append(actions);
+ const list=host.querySelector(':scope>.pcrm-list'),tabs=host.querySelector(':scope>.pcrm-tabs'),toolbar=list.querySelector(':scope>.toolbar'),bar=document.createElement('div');bar.className='kpx-crm-filterbar';bar.append(tabs,toolbar);list.prepend(bar);
+ const notice=host.querySelector(':scope>.banner');if(notice)host.append(notice);
  renderCounts();
  host.querySelectorAll('[data-pcrm-module]').forEach(b=>b.onclick=()=>changeModule(b.dataset.pcrmModule));
  $('pcrm-refresh-access').onclick=loadStatus;
@@ -69,6 +74,11 @@ async function loadList(){
  try{const data=await api('/records/'+mid+'?q='+encodeURIComponent(query)+'&offset='+offset);if(!current(g)||n!==listEpoch||module!==mid)return;next=data.next;
   const fields=mid==='leads'?[['name','Lead name'],['company','Company'],['status','Status'],['followup','Next follow-up']]:mid==='customers'?[['name','Customer name'],['company','Company'],['status','Status']]:[['title','Deal title'],['customer','Customer'],['stage','Stage'],['value','Value']];
   table.innerHTML='<div class="table-wrap"><table><thead><tr>'+fields.map(f=>'<th>'+esc(f[1])+'</th>').join('')+'<th>Action</th></tr></thead><tbody>'+data.rows.map(r=>'<tr>'+fields.map(f=>'<td>'+esc(f[0]==='value'?money(r.values[f[0]]):shown(r.values[f[0]]))+'</td>').join('')+'<td><button type="button" class="btn light" data-pcrm-record="'+esc(r.id)+'">Open</button></td></tr>').join('')+'</tbody></table></div>'+(!data.rows.length?'<p class="empty">No records in your workspace yet.</p>':'');
+  for(const tr of table.querySelectorAll('tbody tr')){
+   const cell=tr.cells[0];if(cell&&tr.cells.length>1){cell.classList.add('kpx-crm-identity');cell.dataset.initial=cell.textContent.trim().split(/\s+/).slice(0,2).map(v=>v.charAt(0).toUpperCase()).join('');}
+   const idx=fields.findIndex(f=>f[0]==='status'||f[0]==='stage'),target=tr.cells[idx];
+   if(idx>=0&&target){const badge=document.createElement('span');badge.className='kpx-crm-badge';badge.textContent=target.textContent;target.replaceChildren(badge);}
+  }
   table.querySelectorAll('[data-pcrm-record]').forEach(b=>b.onclick=()=>openEditor(b.dataset.pcrmRecord));
   $('pcrm-prev').disabled=offset===0;$('pcrm-next').disabled=next===null;$('pcrm-page').textContent='Page '+(offset/25+1);
  }catch(e){if(current(g)&&n===listEpoch){table.replaceChildren();failure(e);}}

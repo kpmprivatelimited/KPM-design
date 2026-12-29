@@ -543,6 +543,7 @@
   let shown=[];
   if(mode==='reports'&&can('reports'))controls.append(button('Export CSV',()=>download(shown)));
   if(admin&&mode==='reports')window.KPMAdminFinal?.reportControls(controls,from,to);
+  if(partner&&mode==='delivery')window.KPMPartnerV3?.deliveryToolbar(host,controls,()=>shown);
   function render(){
    shown=rows.filter(o=>{
     if(attention?.value==='review'&&(mode==='payments'?o.payment!=='pending':o.status!=='return_requested'))return false;
@@ -557,7 +558,7 @@
     stats['To verify']=shown.filter(o=>o.payment==='pending').length;
     stats['Returns']=shown.filter(o=>o.status==='return_requested').length;
    }
-   if(!compact&&!(v3Orders&&mode==='orders'))metrics(results,stats);
+   if(partner&&mode==='delivery'){const extra=el('details',null,'kpx-delivery-metrics');extra.append(el('summary','Order summary'));metrics(extra,stats);results.append(extra);}else if(!compact&&!(v3Orders&&mode==='orders'))metrics(results,stats);
    if(admin&&mode==='reports')window.KPMAdminFinal?.reportChart(results,shown,money);
    if(v3Orders){const labels=el('div',null,'kv3-order-labels');for(const text of ['Order ID','Product','Amount','Payment','Status',''])labels.append(el('span',text));results.append(labels)}
    if(admin){
@@ -585,7 +586,7 @@
      const pay=el('span',o.payment==='pending'?'Under review':o.payment||'Not recorded','kv3-order-payment');if(buyer)pay.append(el('small',({upi:'UPI',netbanking:'NetBanking',bank:'Bank transfer (legacy)',cod:'Cash on delivery'})[o.paymentMethod]||'Method not recorded'));
      const badge=el('span',KPMOrderProgress.label(o.status),'kv3-order-status');badge.dataset.status=o.status;
      const arrow=el('span','›','kv3-order-chevron');arrow.setAttribute('aria-hidden','true');
-     summary.append(ref,product,el('b',money(o.totalMinor),'kv3-order-amount'),pay,badge,arrow);n.append(summary);
+     summary.append(ref,product,el('b',money(o.totalMinor),'kv3-order-amount'),pay,badge,arrow);if(partner&&mode==='delivery')window.KPMPartnerV3?.deliverySummary(summary,o,ref,badge);n.append(summary);
     }else{
      const summary=el('summary',null,'kp-order-summary');
      summary.append(orderSummaryRef(o),el('span',KPMOrderProgress.label(o.status)+' · '+money(o.totalMinor),'kp-order-summary-meta'));
@@ -670,6 +671,7 @@
      if(confirm('Confirm the full '+money(o.totalMinor)+' was collected and the order was delivered?'))return save('dispatch',{id,status:next,collected:true});
     }));
     else if(dispatch&&next&&(cod||o.payment==='verified'))n.append(form('Mark '+next,next==='shipped'?[['provider','Courier'],['tracking','Tracking ID']]:[],v=>save('dispatch',{id,status:next,...v})));
+    if(buyer&&mode==='tracking')window.KPMCustomerTracking?.setOrder(n,o);
     results.append(n);
    }
   }
@@ -795,6 +797,7 @@
    if(key==='payments'||key==='settlements'){
     area.append(el('h3','Delivered and paid items'),line('Estimated proceeds before settlement. Payments are made separately.'));
     const earnings=await all('portal/earnings');
+    if(identity.role==='partner'&&key==='settlements')window.KPMPartnerV3?.settlementTotals(area,earnings,money);
     if(!earnings.length)area.append(line('No eligible order lines.'));
     for(const x of earnings){const row=record(area,x.order_id,x.partner_id,'Gross '+money(x.gross),x.commission==null?'No rate at checkout':'Commission '+money(x.commission)+' · Net '+money(x.gross-x.commission));if(identity.role==='partner')row.classList.add('kpv3-earning-record')}
    }
@@ -821,7 +824,7 @@
     if(identity.role==='partner'&&window.KPMPartnerV3)area.classList.add(key==='products'?'kpv3-products':'kpv3-inventory');
     for(const x of rows){
      const n=record(area,x.name,x.productStatus+' · '+money(x.priceMinor)+' · '+x.quantity+' in stock');
-     if(identity.role==='partner')window.KPMPartnerV3?.productRow(n,x,key);
+     if(identity.role==='partner')window.KPMPartnerV3?.productRow(n,x,key,money);
      if(key==='inventory')n.append(form('Update stock',[['quantity','Quantity','number',x.quantity]],async v=>{
       await api('inventory',{variantId:x.variantId,expectedQuantity:x.quantity,quantity:Number(v.quantity)},'PATCH');await refresh();
      }));
@@ -832,7 +835,7 @@
     for(const kind of [key.slice(0,-1)])area.append(form('Submit '+kind,[['title','Title','text','',90],['description','Announcement','text','',350]],v=>save('campaigns',{kind,...v})));
     for(const x of await all('portal/campaigns')){
      if(!admin&&key!==x.kind+'s')continue;
-     const n=record(area,x.title,x.description,x.status);if(identity.role==='partner')n.classList.add('kpv3-campaign-record');
+     const n=record(area,x.title,x.description,x.status);if(identity.role==='partner'){n.classList.add('kpv3-campaign-record');window.KPMPartnerV3?.campaignRecord(n,x);}
 
     }
    }
@@ -853,7 +856,7 @@
       for(const s of ['published','rejected'])act(n,dataset,x.id,s);if(admin)window.KPMV3Supplementary?.submissionCard(n,x);
      }
      if(dataset==='reviews'){
-      const n=record(board,x.name,x.rating+' / 5 · '+x.moderation_status,x.body);if(identity.role==='partner')n.classList.add('kpv3-review-record');
+      const n=record(board,x.name,x.rating+' / 5 · '+x.moderation_status,x.body);if(identity.role==='partner'){n.classList.add('kpv3-review-record');window.KPMPartnerV3?.reviewRecord(n,x);}
       if(admin){
        window.KPMAdminRest?.reviewCard(n,x);
        if(x.orderId)n.append(line('Order '+(x.orderNumber||x.orderId)));
@@ -869,7 +872,7 @@
        n.append(controls);window.KPMV3Supplementary?.reviewCard(n,x);
       }
      }
-     if(dataset==='settlements'){const row=record(area,money(x.amount_minor),x.status,x.partner_id,[x.period_start,x.period_end].filter(Boolean).join(' – '));if(identity.role==='partner')row.classList.add('kpv3-settlement-record')}
+     if(dataset==='settlements'){const row=record(area,money(x.amount_minor),x.status,x.partner_id,[x.period_start,x.period_end].filter(Boolean).join(' – '));if(identity.role==='partner'){row.classList.add('kpv3-settlement-record');window.KPMPartnerV3?.settlementRecord(row,x,money);}}
      if(dataset==='audit'){const card=record(area,x.action,date(x.created_at),x.entity_type,x.entity_id,x.actor_user_id);if(admin)window.KPMAdminFinal?.auditCard(card,x);}
      if(dataset==='rewards'){
       const available=x.available_points??Math.max(0,x.points_balance),delivered=x.delivered_orders??0;

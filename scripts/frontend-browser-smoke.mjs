@@ -523,6 +523,7 @@ try {
   await page.locator("#tab-onboarding.active").waitFor({ state: "attached" });
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
+  await page.locator("#tab-products .kpx-head-action").click({timeout:5000});
   await page.getByRole("button",{name:"Submit for review"}).waitFor({timeout:5000});
   await capture("partner-desktop-products");
   if (!(await page.locator("#tab-products").innerText()).includes("Product name")) {

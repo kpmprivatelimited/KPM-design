@@ -38,7 +38,7 @@
 @media(max-width:520px){.order-detail-grid{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="../assets/customer-site-redesign.css?v=1">
-<link rel="stylesheet" href="../assets/portals.css?v=58"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/order-progress.css?v=55"><link rel="stylesheet" href="../assets/kpm-address.css?v=57"><script src="../assets/kpm-address.js?v=57"></script><link rel="stylesheet" href="../assets/product-review.css?v=1"><link rel="stylesheet" href="../assets/review-photos.css?v=1"><link rel="stylesheet" href="../assets/kpm-brand.css?v=1"><link rel="stylesheet" href="../assets/kpm-account-v3.css?v=1"><link rel="stylesheet" href="../assets/kpm-customer-interior.css?v=2"><link rel="stylesheet" href="../assets/kpm-customer-inner.css?v=1"><link rel="stylesheet" href="../assets/kpm-account-fidelity.css?v=1"></head>
+<link rel="stylesheet" href="../assets/portals.css?v=58"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/order-progress.css?v=55"><link rel="stylesheet" href="../assets/kpm-address.css?v=57"><script src="../assets/kpm-address.js?v=57"></script><link rel="stylesheet" href="../assets/product-review.css?v=1"><link rel="stylesheet" href="../assets/review-photos.css?v=1"><link rel="stylesheet" href="../assets/kpm-brand.css?v=1"><link rel="stylesheet" href="../assets/kpm-account-v3.css?v=1"><link rel="stylesheet" href="../assets/kpm-customer-interior.css?v=2"><link rel="stylesheet" href="../assets/kpm-customer-inner.css?v=3"><link rel="stylesheet" href="../assets/kpm-account-fidelity.css?v=1"></head>
 <body class="kpm-v3-account kpm-v3-customer">
 <header class="top"><a class="brand kpm-brand-heading" href="../"><picture class="kpm-brand-lockup kpm-brand-inverse"><source media="(prefers-reduced-motion: reduce)" srcset="../assets/kpm-brand-static.svg?v=1"><img src="../assets/kpm-brand-animated.svg?v=1" alt="KPM Private Limited" width="1050" height="370"></picture></a><div style="display:flex;gap:16px;align-items:center"><span class="kv3-header-identity" hidden><b></b><small>Customer</small></span><a class="back" href="login/">Sign in / Create account</a><a class="back" href="../">← Back to marketplace</a></div></header>
 <main class="wrap">
@@ -51,10 +51,11 @@
 <section id="tab-orders" class="tab hidden"><div class="panel"><h2>My orders</h2><div class="live" data-live="orders" aria-live="polite"></div></div></section>
 <section id="tab-tracking" class="tab hidden"><div class="panel"><h2>Track order</h2><div class="live" data-live="tracking" aria-live="polite"></div></div></section>
 <section id="tab-addresses" class="tab hidden"><div class="panel"><h2>Saved addresses</h2><div class="live" data-live="addresses" aria-live="polite"></div></div></section>
-<section id="tab-rewards" class="tab hidden"><div class="panel"><h2>KPM rewards</h2><div class="live" data-live="rewards" aria-live="polite"></div></div></section>
+<section id="tab-rewards" class="tab hidden"><div class="panel"><h2>KPM Rewards</h2><div class="live" data-live="rewards" aria-live="polite"></div></div></section>
 <section id="tab-profile" class="tab hidden"><h2 class="kci-page-title">My profile</h2><div class="kci-profile-grid"><div class="panel"><div class="panel-head"><h3>Account details</h3><span id="profile-live-status" class="pill gold">Loading profile</span></div>
 
-<form id="profile-form" class="account-form">
+<div class="kci-profile-summary" id="kci-profile-summary"><div class="kci-profile-person"><span class="kci-profile-avatar" id="summary-avatar">C</span><b id="summary-name">Customer account</b></div><div class="kci-shipment-pairs"><div><span>Username</span><b id="summary-username">—</b></div><div><span>Email</span><b id="summary-email">—</b></div><div><span>Mobile</span><b id="summary-mobile">—</b></div></div><button type="button" id="profile-edit-toggle" class="action" aria-expanded="false" aria-controls="profile-form">Edit profile</button></div>
+<form id="profile-form" class="account-form" hidden>
 <div class="form-grid">
 <label>Full name<input id="profile-name" name="name" autocomplete="name" required maxlength="100" placeholder="Full name" disabled></label>
 <label>Username<input id="profile-username" name="username" autocomplete="username" readonly placeholder="Registration username"></label>
@@ -63,10 +64,10 @@
 </div>
 <div class="form-actions"><button class="action" type="submit" id="profile-save" disabled>Save profile</button><button class="text-btn hidden" type="button" id="profile-retry">Retry</button><span id="profile-save-status" class="form-note" role="status" aria-live="polite">Loading your registered account details…</span></div>
 </form>
-<div class="detail-grid" style="margin-top:18px"><div class="detail"><small>ACCOUNT STATUS</small><b id="profile-account-status">—</b></div><div class="detail"><small>EMAIL VERIFICATION</small><b id="profile-verification">—</b></div></div>
+
 <p class="form-note">Your registered details are loaded automatically from your signed-in account. You can update your name here. Username, email and mobile are read-only account identity details.</p>
-</div><div class="panel"><h3>Saved addresses</h3><div class="live" data-live="addresses" aria-live="polite"></div></div></div><div class="panel kci-security-card"><h3>Account security</h3><div id="my-tfa"></div></div></section>
-<section id="tab-support" class="tab hidden"><h2 class="kci-page-title">KPM Care</h2><div class="kci-care-grid"><div id="kci-care-preview" class="kci-care-card" aria-label="KPM Care conversation"></div><div class="panel kci-care-help"><h3>Support &amp; conversations</h3><p>Contact KPM about your order or account. Chat, call and history controls are inside KPM Care.</p><div class="live" data-live="support" aria-live="polite"></div></div></div></section>
+</div><div class="panel"><div class="panel-head"><h3>Saved addresses</h3></div><div class="live" data-live="addresses" aria-live="polite"></div><button type="button" class="action kci-manage-addresses" data-go="addresses">Manage addresses</button></div></div><div class="panel kci-security-card"><h3>Account security</h3><div class="detail-grid" style="margin-top:18px"><div class="detail"><small>ACCOUNT STATUS</small><b id="profile-account-status">—</b></div><div class="detail"><small>EMAIL VERIFICATION</small><b id="profile-verification">—</b></div></div><div id="my-tfa"></div></div></section>
+<section id="tab-support" class="tab hidden"><div class="kci-support-heading"><h2 class="kci-page-title">KPM Care</h2><div id="kci-care-tools" aria-label="Support view"><button type="button" data-care-mode="chats" disabled aria-pressed="true">Chat</button><button type="button" data-care-mode="calls" disabled aria-pressed="false">Calls</button></div></div><div class="kci-care-grid"><div id="kci-care-preview" class="kci-care-card" aria-label="KPM Care conversation"></div><div class="panel kci-care-help"><h3>Recent conversations</h3><div id="kci-recent-conversations" aria-live="polite"></div><p>Contact KPM about your order or account. Chat, call and full history controls are inside KPM Care.</p><div class="live" data-live="support" aria-live="polite"></div></div></div></section>
 </div></div><div class="foot">KPM Private Limited · Customer account</div>
 </main>
 <nav class="kv3-quicknav" aria-label="Quick navigation"><button type="button" data-go="overview"><svg class="kv3-navicon" width="18" height="18" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#LayoutDashboard"></use></svg><span>Home</span></button><button type="button" data-go="orders"><svg class="kv3-navicon" width="18" height="18" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ShoppingBag"></use></svg><span>Orders</span></button><button type="button" data-go="tracking"><svg class="kv3-navicon" width="18" height="18" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Truck"></use></svg><span>Track</span></button><button type="button" data-go="rewards"><svg class="kv3-navicon" width="18" height="18" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Award"></use></svg><span>Rewards</span></button><button type="button" data-kv3-more><svg class="kv3-navicon" width="18" height="18" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Menu"></use></svg><span>More</span></button></nav>
@@ -83,18 +84,20 @@ let generation=0,ready=false,busy=false;
 function controls(enabled){name.disabled=!enabled;save.disabled=!enabled;}
 function clearProfile(){
  generation++;ready=false;busy=false;controls(false);retry.classList.add('hidden');
- name.value=username.value=email.value=mobile.value='';accountStatus.textContent=verification.textContent='—';
+ name.value=username.value=email.value=mobile.value='';accountStatus.textContent=verification.textContent='—';$('summary-name').textContent='Customer account';$('summary-avatar').textContent='C';$('summary-username').textContent=$('summary-email').textContent=$('summary-mobile').textContent='—';form.hidden=true;$('profile-edit-toggle').setAttribute('aria-expanded','false');$('profile-edit-toggle').textContent='Edit profile';
  pill.textContent='Loading profile';pill.className='pill gold';status.textContent='Loading your registered account details…';
  const signed=identity()?.role==='customer'?identity():null,displayName=signed?.name||signed?.username||'Guest customer';document.querySelector('.user b').textContent=displayName;document.querySelector('.avatar').textContent=Array.from(displayName)[0].toUpperCase();document.querySelector('.user small').textContent=signed?'Customer account':'Welcome to KPM';
 }
+const profileToggle=$('profile-edit-toggle');profileToggle.onclick=()=>{form.hidden=!form.hidden;profileToggle.setAttribute('aria-expanded',String(!form.hidden));profileToggle.textContent=form.hidden?'Edit profile':'Close editor';if(!form.hidden)name.focus()};
 function valid(p){return p&&p.id===identity()?.id&&typeof p.name==='string'&&typeof p.username==='string';}
 function display(p){
  name.value=p.name;username.value=p.username;email.value=p.email||'';mobile.value=p.phone||'';
  accountStatus.textContent=p.status==='active'?'Active':(p.status||'—');
  verification.textContent=p.emailVerified?'Verified':'Not verified';
- pill.textContent='Account profile';pill.className='pill';
+ pill.textContent=p.emailVerified?'Verified':'Not verified';pill.className=p.emailVerified?'pill':'pill gold';
  document.querySelector('.user b').textContent=p.name;document.querySelector('.avatar').textContent=Array.from(p.name||'C')[0].toUpperCase();
  document.querySelector('.user small').textContent=p.emailVerified?'Verified account':'Account email not verified';window.KPMAccountFidelity?.identity(p.name);
+ $('summary-avatar').textContent=Array.from(p.name||'C')[0].toUpperCase();$('summary-name').textContent=p.name;$('summary-username').textContent=p.username;$('summary-email').textContent=p.email?p.email.replace(/^(.).+?(@.+)$/,'$1•••$2'):'Not provided';$('summary-mobile').textContent=p.phone?'••••••'+p.phone.slice(-4):'Not provided';
  ready=true;controls(true);retry.classList.add('hidden');status.textContent='';
 }
 async function loadProfile(){
@@ -131,4 +134,4 @@ document.querySelector('[data-tab="profile"]').addEventListener('click',()=>{if(
 if(identity()?.role==='customer')loadProfile();
 })();
 </script>
-<script src="../assets/kpm-support.js?v=48" defer></script><script src="../assets/kpm-login.js?v=58" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/kpm-invoice-logo-policy.js?v=20261230" defer></script><script src="../assets/payment-receipt.js?v=4" defer></script><script src="../assets/kpm-account-fidelity.js?v=1" defer></script><script src="../assets/portals.js?v=80" defer></script><script src="../assets/kpm-portal-navigation.js?v=1" defer></script><script src="../assets/kpm-customer-inner.js?v=2" defer></script></body></html>
+<script src="../assets/kpm-support.js?v=48" defer></script><script src="../assets/kpm-login.js?v=58" defer></script><script src="../assets/kpm-category-motion.js?v=1" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/kpm-invoice-logo-policy.js?v=20261230" defer></script><script src="../assets/payment-receipt.js?v=4" defer></script><script src="../assets/kpm-account-fidelity.js?v=1" defer></script><script src="../assets/portals.js?v=84" defer></script><script src="../assets/kpm-portal-navigation.js?v=1" defer></script><script src="../assets/kpm-customer-inner.js?v=3" defer></script></body></html>

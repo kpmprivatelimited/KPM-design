@@ -1,0 +1,70 @@
+/* V3 Customer Overview and My Orders only. Actual order/reward/address data
+   and existing payment, receipt, cancellation, return, review controls. */
+@media screen {
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) #tab-overview>.panel,
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) #tab-orders>.panel{background:transparent;border:0;box-shadow:none;padding:0;margin:0;min-width:0}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) :is(#tab-overview,#tab-orders)>.panel>h2{font:700 clamp(24px,2.2vw,32px)/1.25 'Playfair Display',Georgia,serif;margin:0 0 12px;color:#123b2d;letter-spacing:-.03em}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) :is(#tab-overview,#tab-orders) .live{margin:0;min-width:0}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-toolbar{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:-45px 0 18px}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-toolbar button{margin:0;min-height:42px;font-weight:700;border-radius:10px}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-toolbar button:last-of-type{background:#fff;color:#106749;border:1px solid #d9e1db}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-overview{display:grid;gap:22px}
+.kv3-overview-top,.kv3-overview-lower{display:grid;gap:22px;grid-template-columns:minmax(0,1.85fr) minmax(245px,1fr);align-items:stretch}
+.kv3-card{background:white;border:1px solid #e0e6e1;border-radius:17px;box-shadow:0 2px 3px #0d382303;padding:21px;min-width:0}
+.kv3-order-hero{background:linear-gradient(113deg,#0a4533,#176849);color:white;min-height:166px;border-radius:16px;padding:23px;position:relative;isolation:isolate;overflow:hidden}
+.kv3-order-hero .kv3-hero-status{font-size:12px;font-weight:700;color:#d9eee2;letter-spacing:.06em;text-transform:uppercase}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-order-hero h2{color:#fff;font:700 clamp(21px,2vw,29px)/1.3 'Playfair Display',Georgia,serif;margin:8px 90px 4px 0;overflow-wrap:anywhere}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-order-hero p{color:#daefe4;font-size:13px;max-width:calc(100% - 80px);overflow-wrap:anywhere}
+.kv3-order-hero .kp-order-products{position:absolute;right:18px;top:22px;max-width:110px}
+.kv3-order-hero .kp-order-thumb{width:74px;height:74px;border:1px solid #ffffff65;background:#f1f5ef;border-radius:12px}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-order-hero button{background:#fff;color:#105737;font-weight:700}
+.kv3-active{padding:0}.kv3-active .kv3-order-hero{border-radius:16px 16px 0 0}.kv3-active .kv3-order-hero:only-child{border-radius:16px}.kv3-active .kpm-progress{margin:0;border:0;background:white;border-radius:0 0 17px 17px}
+.kv3-active .kpm-progress .kp-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));padding:16px 12px;gap:12px;align-items:start}
+.kv3-active .kpm-progress .kp-step{display:flex;flex-direction:column;align-items:center;text-align:center;min-height:0;padding:0;gap:5px}
+.kv3-active .kpm-progress .kp-step+.kp-step::before{display:none}
+.kv3-active .kpm-progress .kp-label{font-size:11px;overflow-wrap:normal;line-height:1.3}
+.kv3-active .kpm-progress .kp-time{font-size:10px;text-align:center;word-break:break-word}
+.kv3-active .kpm-progress .kp-time span{white-space:normal}
+.kv3-active .kpm-progress .kp-dot{width:32px;height:32px;margin:0}
+.kv3-order-hero .kp-order-more{white-space:nowrap}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)):has(#tab-overview:not(.hidden),#tab-orders:not(.hidden)) .intro{display:none}
+.kv3-reward{background:linear-gradient(130deg,#fbf0d7,#fff9ee);border-color:#e7d7b4;padding:25px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:215px}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-reward h2{color:#594819;font-size:18px}
+.kv3-points{font-size:clamp(30px,3vw,42px);font-weight:700;line-height:1.2;margin:12px 0;color:#684c19}
+.kv3-reward b{color:#684c19}.kv3-reward p{color:#6b5940!important}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-reward button{background:#71531b;color:white;font-weight:700}
+.kv3-cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-cardhead button{background:#fff;border:1px solid #d9e1db;color:#106749;font-weight:700;margin:0;min-height:40px}
+.kv3-address{border-top:1px solid #e0e6e1;padding:12px 0}.kv3-address p{font-size:13px;overflow-wrap:anywhere}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) #tab-orders .live>div:not(.kv3-toolbar){background:white;border:1px solid #e0e6e1;border-radius:17px;padding:22px;box-shadow:0 2px 3px #0d382303}
+.kv3-order-results{min-width:0}.kv3-order-labels,.kv3-order-row{display:grid;grid-template-columns:minmax(125px,1.6fr) minmax(90px,1fr) minmax(62px,.7fr) minmax(75px,.8fr) minmax(82px,.8fr) 15px;gap:12px;align-items:center;min-width:0}
+.kv3-order-labels{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:#60716a;padding:12px 0;border-bottom:1px solid #e0e6e1}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .live details.kv3-order-card{padding:0;margin:0;border:0;border-bottom:1px solid #e0e6e1}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .live details.kv3-order-card[open]{padding:0 12px 12px;background:#f5f9f5;border-radius:9px}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-order-row{padding:14px 0;list-style:none;color:#172d26;font-size:13px;font-weight:500;cursor:pointer}
+.kv3-order-row::-webkit-details-marker{display:none}.kv3-order-row .kp-order-ref{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:7px;row-gap:4px;align-items:center;font-size:12px;min-width:0}
+.kv3-order-row .kp-order-ref .kp-order-products{grid-row:1/3}.kv3-order-row .kp-order-ref strong{grid-column:2;overflow-wrap:anywhere}.kv3-order-date{grid-column:2;color:#60716a;font-size:10px;line-height:1.3}
+.kv3-order-product{font-weight:700;overflow-wrap:anywhere}.kv3-order-row small{display:block;font-size:11px;color:#60716a;font-weight:400;line-height:1.4}
+.kv3-order-payment{text-transform:capitalize;overflow-wrap:anywhere}.kv3-order-status{font-size:11px;font-weight:700;line-height:1.3;border-radius:20px;background:#faefd7;color:#81571e;padding:6px 9px;text-align:center;overflow-wrap:anywhere}
+.kv3-order-status:is([data-status=delivered],[data-status=refunded]){background:#e3f3e8;color:#105737}.kv3-order-status:is([data-status=cancelled],[data-status=rejected],[data-status=returned]){background:#f8e4e0;color:#933b31}
+.kv3-order-chevron{font-size:23px;color:#106749;text-align:center}.kv3-order-card[open] .kv3-order-chevron{transform:rotate(90deg)}
+.kv3-order-amount{font-size:13px;overflow-wrap:anywhere}.kv3-order-row:focus-visible{outline:3px solid #20a572;outline-offset:2px}
+.kv3-compact .kv3-order-labels,.kv3-compact .kv3-order-row{grid-template-columns:minmax(110px,1.7fr) minmax(70px,1fr) minmax(55px,.65fr) minmax(55px,.7fr) minmax(64px,.7fr) 10px;gap:7px}
+@media(min-width:851px){
+ body.kpm-v3-customer:not(:has(> #kpm-login-gate)):has(#tab-overview:not(.hidden),#tab-orders:not(.hidden)){height:100dvh;overflow:hidden}
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)):has(#tab-overview:not(.hidden),#tab-orders:not(.hidden)) .wrap{height:calc(100dvh - 76px);padding-bottom:10px;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)):has(#tab-overview:not(.hidden),#tab-orders:not(.hidden)) .layout>.side{position:relative;top:0;min-height:0;height:100%;overflow-y:auto}
+  .kpm-v3-customer:not(:has(> #kpm-login-gate)):has(#tab-overview:not(.hidden),#tab-orders:not(.hidden)) .layout>.main{min-height:0;padding-top:24px;overflow-y:auto;padding-right:5px;overscroll-behavior:contain}
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)) .intro{padding-top:22px;padding-bottom:15px}
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)) .foot{margin:8px 0 0}
+}
+@media(max-width:1100px){.kv3-overview-top,.kv3-overview-lower{grid-template-columns:minmax(0,1fr)}.kv3-card{padding:16px}.kv3-active{padding:0}}
+@media(max-width:850px){.kpm-v3-customer:not(:has(> #kpm-login-gate)):has(#tab-overview:not(.hidden),#tab-orders:not(.hidden)) .wrap{padding-top:14px}}
+@media(max-width:700px){
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)) .kv3-toolbar{margin:0 0 12px;justify-content:flex-start}
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)) #tab-orders .live>div:not(.kv3-toolbar){padding:15px}
+ .kv3-order-labels,.kv3-compact .kv3-order-labels{display:none}
+ .kv3-order-row,.kv3-compact .kv3-order-row{grid-template-columns:minmax(0,1fr) minmax(75px,.5fr) 16px;gap:8px;align-items:start}
+ .kv3-order-row .kp-order-ref{grid-column:1;grid-row:1;}.kv3-order-product{grid-column:1;grid-row:2}.kv3-order-amount{grid-column:2;grid-row:1;text-align:right}.kv3-order-payment{grid-column:1;grid-row:3}.kv3-order-status{grid-column:2;grid-row:2/4}.kv3-order-chevron{grid-column:3;grid-row:1/4;align-self:center}
+}
+}

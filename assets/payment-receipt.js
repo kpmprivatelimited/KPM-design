@@ -7,6 +7,7 @@
  const money=value=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',currencyDisplay:'code'}).format((value||0)/100);
  const font='Arial, sans-serif';
  const logoURL=new URL('kpm-invoice-logo.webp',document.currentScript.src).href;
+ const wideLogoURL=new URL('kpm-brand-static.svg?v=1',document.currentScript.src).href;
  const photoBase='https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/photos/';
  const ascii=s=>new TextEncoder().encode(s);
  function pdf(images){
@@ -46,7 +47,13 @@
   if(kind==='invoice'&&(!order.invoiceNumber||!order.invoiceDate||!['delivered','return_requested','returned','refunded'].includes(order.status)))throw Error('Invoice has not been issued.');
   if(!['receipt','invoice'].includes(kind))throw Error('Unknown document type.');
   const invoice=kind==='invoice',items=order.items||[],ids=[...new Set(items.map(i=>i.productId).filter(id=>typeof id==='string'&&id&&id.length<=256))];
-  const [logo,...photos]=await Promise.all([loadImage(logoURL),...ids.map(id=>loadImage(photoBase+encodeURIComponent(id)+'/0',true))]);
+  const logoPromise=(async()=>{
+   if(window.KPMInvoiceLogo?.issuedVariant(kind,order.invoiceDate)==='wide'){
+    const image=await loadImage(wideLogoURL);if(image)return {image,wide:true};
+   }
+   return {image:await loadImage(logoURL),wide:false};
+  })();
+  const [{image:logo,wide:wideLogo},...photos]=await Promise.all([logoPromise,...ids.map(id=>loadImage(photoBase+encodeURIComponent(id)+'/0',true))]);
   const images=new Map(ids.map((id,index)=>[id,photos[index]]));
   const pages=[];let canvas,ctx,y;
   const edges=[margin,margin+30,margin+93,margin+282,margin+323,margin+414,right];
@@ -90,7 +97,10 @@
    // Keep the name and contact details left-aligned; center the emblem above
    // the name's real text width, with a dedicated 29-point baseline gap.
    const logoTop=20,logoBottom=logoTop+logoSize;
-   if(logo)fitImage(logo,margin+(sellerWidth-logoSize)/2,logoTop,logoSize,logoSize);
+   // The approved static lockup is wide; retain the original 64-point
+   // header box height and all subsequent invoice content positions.
+   const logoWidth=wideLogo?180:logoSize;
+   if(logo)fitImage(logo,margin+(sellerWidth-logoWidth)/2,logoTop,logoWidth,logoSize);
    const sellerY=logo?logoBottom+29:45;
    text(sellerName,margin,sellerY,{size:sellerSize,bold:true,color:green,maxWidth:270});
    text('kpmprivatelimited@gmail.com',margin,sellerY+15,{size:10});

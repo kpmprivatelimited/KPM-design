@@ -8,3 +8,31 @@
 .kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel h2{font-size:20px;color:#123b2d}.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel :is(input,select,textarea){border-color:#d9e1db;border-radius:9px;min-height:40px}.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel .actions{gap:8px}.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel .btn{border-radius:10px;min-height:42px;font-weight:700}
 @media(max-width:700px){.kpv3-invoice-studio:not(:has(> #kpm-login-gate))>.top .kpm-brand-lockup img{width:112px}.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel{padding:15px}}
 }
+@media screen{
+.kpv3-invoice-studio #partner-invoice-editor[hidden]{display:none!important}
+.kpv3-invoice-studio #partner-invoice-orders{background:white;border:1px solid #e0e6e1;border-radius:17px;padding:23px;margin-top:16px}
+.kpv3-invoice-studio #partner-invoice-orders .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.kpv3-invoice-studio #partner-invoice-orders h2{font-size:19px;color:#123b2d}
+.kpv3-invoice-studio #partner-invoice-orders .head a{color:#106749;font-weight:700}
+.kpv3-invoice-studio #partner-invoice-order-status{font-size:12px;color:#60716a;margin:10px 0}
+.kpv3-invoice-studio .kpx-invoice-order-row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(68px,.7fr) auto;gap:16px;align-items:center;padding:16px 0;border-top:1px solid #e0e6e1}
+.kpv3-invoice-studio .kpx-invoice-order-row small{display:block;color:#60716a;margin-top:4px;font-size:12px}
+.kpv3-invoice-studio .kpx-invoice-order-row a{color:#106749;text-decoration:none;padding:9px 13px;border:1px solid #e0e6e1;border-radius:8px;text-align:center;font-weight:700}
+.kpv3-invoice-studio #partner-invoice-editor{margin-top:20px}
+@media(max-width:520px){.kpv3-invoice-studio #partner-invoice-orders{padding:13px}.kpv3-invoice-studio .kpx-invoice-order-row{grid-template-columns:minmax(0,1fr) minmax(66px,auto);gap:8px}.kpv3-invoice-studio .kpx-invoice-order-row a{grid-column:1/-1;justify-self:start}}
+}
+@media print{#partner-invoice-orders,#partner-open-draft{display:none!important}}
+@media screen{
+.kpv3-invoice-studio:has(> #kpm-login-gate) .kpx-invoice-sidebar{display:none}
+.kpx-invoice-sidebar{display:none}
+@media(min-width:950px){
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .kpx-invoice-sidebar{display:block;position:fixed;top:76px;bottom:0;left:0;width:244px;padding:18px 15px;background:#fff;border-right:1px solid #e0e6e1;overflow:auto}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .kpx-invoice-account{padding:12px 7px 20px;border-bottom:1px solid #e0e6e1}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .kpx-invoice-account small{display:block;color:#60716a;font-size:12px;margin-top:5px}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .kpx-invoice-sidebar a{display:block;padding:9px 11px;border-radius:8px;color:#46594f;text-decoration:none;font:500 14px/1.2 'DM Sans',Arial,sans-serif}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .kpx-invoice-sidebar a[aria-current=page]{background:#e6f3ec;color:#106749;font-weight:700}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .kpx-invoice-nav-group{font-size:10px;font-weight:700;letter-spacing:1px;color:#60716a;padding:15px 10px 7px}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate))>.wrap{margin:0 0 0 244px;max-width:none;width:auto;padding:29px 35px 80px}
+}
+}
+@media print{.kpx-invoice-sidebar{display:none!important}}

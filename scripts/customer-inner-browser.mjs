@@ -1,7 +1,6 @@
 /* Synthetic Customer-only acceptance: no account, commerce or support request
    reaches production. Check existing actions against the v3-adapted surfaces. */
 import assert from 'node:assert/strict';
-import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,dirname,extname,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -9,8 +8,7 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(proces
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),review=process.env.KPM_CUSTOMER_INNER_REVIEW_DIR;
 if(review)await mkdir(review,{recursive:true});
 const types={'.html':'text/html; charset=utf-8','.css':'text/css;charset=utf-8','.js':'text/javascript;charset=utf-8','.mjs':'text/javascript;charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
-const server=createServer(async(req,res)=>{try{const raw=decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname),p=resolve(root,'.'+raw+(raw.endsWith('/')?'index.html':''));if(!p.startsWith(root+'/'))throw Error();res.writeHead(200,{'Content-Type':types[extname(p)]||'application/octet-stream'});res.end(await readFile(p));}catch{res.writeHead(404);res.end()}});
-await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
+const base='https://kpmprivatelimited.github.io/KPM-design';
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{})});
 try{
  const page=await browser.newPage({viewport:{width:1365,height:900}}),errors=[];
@@ -24,12 +22,13 @@ try{
   {id:'one',orderNumber:'SYNTHETIC-01',status:'shipped',createdAt:'2026-12-09 12:00:00',statusHistory:[{status:'accepted',at:'2026-12-09 13:00:00'},{status:'packed',at:'2026-12-10 13:00:00'},{status:'shipped',at:'2026-12-11 13:00:00'}],items:[{name:'Synthetic product',itemId:'one-p',productId:'one-p',quantity:2,unitPriceMinor:1000}],totalMinor:2000,payment:'verified',paymentMethod:'upi',reference:'SYNTHETIC-UTR',tracking:'TRACK-TEST',delivery:{city:'Synthetic city'}},
   {id:'two',orderNumber:'SYNTHETIC-02',status:'delivered',createdAt:'2026-12-07 12:00:00',statusHistory:[{status:'accepted',at:'2026-12-07 13:00:00'},{status:'shipped',at:'2026-12-08 13:00:00'},{status:'delivered',at:'2026-12-09 13:00:00'}],items:[{name:'Second synthetic product',itemId:'two-p',quantity:1,unitPriceMinor:2000}],totalMinor:2000,payment:'verified',paymentMethod:'cod'}
  ];
- const headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'authorization,content-type'};
+ const headers={'access-control-allow-origin':new URL(base).origin,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'authorization,content-type'};
  await page.route('**/*',async route=>{
-  const req=route.request(),url=req.url();if(url.startsWith(base+'/'))return route.continue();
-  if(!url.startsWith('https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/'))return route.abort();
+  const req=route.request(),url=req.url();if(url.startsWith(base+'/')){try{const raw=decodeURIComponent(new URL(url).pathname.slice(new URL(base).pathname.length)),p=resolve(root,'.'+raw+(raw.endsWith('/')?'index.html':''));if(!p.startsWith(root+'/'))throw Error();return route.fulfill({contentType:types[extname(p)]||'application/octet-stream',body:await readFile(p)})}catch{return route.fulfill({status:404,body:'not found'})}}
+  const isSupport=url.startsWith('https://kpm-support-api.kpmprivatelimited.workers.dev/');if(!isSupport&&!url.startsWith('https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/'))return route.abort();
   const path=new URL(url).pathname,method=req.method(),reply=(body,status=200)=>route.fulfill({status,headers,json:body});
   if(method==='OPTIONS')return route.fulfill({status:204,headers});
+  if(isSupport){if(path.endsWith('/conversations'))return reply({conversations:[{id:'customer-own-support-test',subject:'Synthetic own support request',created_at:'2026-12-29 12:00:00',last_message_at:'2026-12-29 12:00:00',status:'open',assigned_to:'fixture-agent'}],agents:[]});if(path.endsWith('/messages'))return reply({messages:[{id:'m1',message_type:'text',sender_id:'fixture-agent',body:'Synthetic own support reply',created_at:'2026-12-29 12:00:00',seq:1}]});return reply({ok:true,calls:[],signals:[],messages:[]});}
   if(path.endsWith('/account/login/request'))return reply({token,expiresInSeconds:3600,user});
   if(path.endsWith('/account/me'))return reply({user});
   if(path.endsWith('/account/logout'))return reply({ok:true});
@@ -59,7 +58,7 @@ try{
  assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kpm-progress').count(),1);
  assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden)').getByRole('button',{name:'View payment receipt'}).count(),1);
  await picker.selectOption('0');await tracking.getByText('Shipment · TRACK-TEST').waitFor();
- assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kci-track-details').count(),1);
+ assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kci-track-details').count(),1);assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kv3-mini-timeline li').count(),4);assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kci-delivery-updates .kpm-progress').count(),1);
  await capture('tracking-desktop');await mobile('tracking');
  const addr=page.locator('#tab-addresses');
  await tab('addresses','#tab-addresses .kci-address-card');
@@ -70,21 +69,21 @@ try{
  await addr.getByText('1 of 20 addresses saved.',{exact:false}).waitFor();assert.equal(changes,1);assert.equal(saved.length,1);
  await capture('addresses-desktop');await mobile('addresses');
  await tab('rewards','#tab-rewards .kci-points-card');const rewards=page.locator('#tab-rewards');
- await rewards.getByText('20 points',{exact:true}).waitFor();assert.match(await rewards.locator('.kci-rewards-activity').innerText(),/8 qualifying delivered orders/);
+ await rewards.locator('.kci-points-card').getByText('20 points',{exact:true}).waitFor();assert.match(await rewards.locator('.kci-rewards-activity').innerText(),/8 qualifying delivered orders/);
  assert.equal(await rewards.getByRole('button',{name:'Shop now',exact:true}).count(),1);
- await capture('rewards-desktop');await mobile('rewards');
- available=5;await rewards.getByRole('button',{name:'Refresh',exact:true}).click();await rewards.getByText('5 points',{exact:true}).waitFor();await rewards.getByText('15 more points to unlock your coupon.').waitFor();
- await tab('profile','#profile-name');const name=page.locator('#profile-name');await name.waitFor();await page.waitForFunction(()=>!document.querySelector('#profile-name').disabled);
- assert.ok(await page.locator('#profile-email').getAttribute('readonly')!==null);assert.equal(await page.locator('#tab-profile .kci-security-card #my-tfa').count(),1);
+ assert.equal(await rewards.locator('.kci-points-card .kv3-frond').count(),1);assert.equal(await rewards.locator('.kci-reward-rule').count(),2);await capture('rewards-desktop');await mobile('rewards');
+ available=5;await rewards.getByRole('button',{name:'Refresh',exact:true}).click();await rewards.locator('.kci-points-card').getByText('5 points',{exact:true}).waitFor();await rewards.getByText('15 more points to unlock your coupon.').waitFor();
+ await tab('profile','#kci-profile-summary');await page.getByRole('button',{name:'Edit profile',exact:true}).click();const name=page.locator('#profile-name');await name.waitFor();await page.waitForFunction(()=>!document.querySelector('#profile-name').disabled);
+ assert.ok(await page.locator('#profile-email').getAttribute('readonly')!==null);assert.ok((await page.locator('#summary-email').textContent()).includes('•••'));assert.equal(await page.locator('#tab-profile .kci-security-card #my-tfa').count(),1);
  await name.fill('Synthetic Revised');await page.locator('#profile-save').click();await page.getByText('Profile saved.',{exact:true}).waitFor();assert.equal(profile.name,'Synthetic Revised');
- await page.locator('#tab-profile .kci-address-card').first().waitFor();await capture('profile-desktop');await mobile('profile');
+ await page.locator('#tab-profile .kci-address-card').first().waitFor();await page.getByRole('button',{name:'Close editor',exact:true}).click();await capture('profile-desktop');await mobile('profile');
  await tab('support','#kci-care-preview #kpm-support-panel.open');
- assert.equal(await page.locator('#kpm-support-panel').count(),1);assert.equal(await page.locator('#kpm-support-panel [aria-label="Insert emoji"]').count(),1);assert.equal(await page.locator('#kpm-support-panel [aria-label="Call KPM Support"]').count(),1);
- await capture('support-desktop');
- await page.setViewportSize({width:390,height:844});await page.locator('body>#kpm-support-panel.open').waitFor();assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));await capture('support-mobile');
- await page.locator('#kpm-support-panel .kpm-chat-close').click();await page.setViewportSize({width:1365,height:900});
- await page.locator('button[data-tab="overview"]').click();assert.equal(await page.locator('body>#kpm-support-panel').count(),1);
+ assert.equal(await page.locator('#kpm-support-panel').count(),1);assert.equal(await page.locator('#kpm-support-panel [aria-label="Insert emoji"]').count(),1);assert.equal(await page.locator('#kpm-support-panel .kpm-header-call').count(),1);await page.locator('#kci-recent-conversations').getByText('Synthetic own support request').waitFor();await page.locator('#kpm-support-panel').getByText('Synthetic own support reply').waitFor();
+ assert.equal(await page.locator('#kci-care-tools button').count(),2);await capture('support-desktop');
+ await page.setViewportSize({width:390,height:844});await page.locator('body>#kpm-support-panel.open').waitFor();assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));assert.equal(await page.locator('#kpm-support-panel').evaluate(n=>getComputedStyle(n).getPropertyValue('--sheet').trim()),'#fff');assert.equal(await page.locator('#kpm-support-panel .kpm-chat-form button[aria-label^=Send]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(16, 103, 73)');await capture('support-mobile');
+ await page.locator('#kpm-support-panel .kpm-chat-close').click();
+ await page.locator('button[data-tab="overview"]').click();assert.equal(await page.locator('body>#kpm-support-panel').count(),1);assert.equal(await page.locator('#kpm-support-panel').evaluate(n=>getComputedStyle(n).getPropertyValue('--sheet').trim()),'#172338');await page.setViewportSize({width:1365,height:900});
  await page.getByRole('button',{name:'Logout',exact:true}).click();await page.locator('#kpm-login-gate').waitFor({state:'visible'});
  assert.equal(await page.locator('[data-live] .kci-track-card,[data-live] .kci-address-card,[data-live] .kci-points-card').count(),0,'no retained visual record after logout');
  assert.deepEqual(errors,[]);console.log('PASS: five Customer interiors; real-rendered synthetic tracking selection, existing receipt/shipments, edit/cancel/remove address, rewards refresh, profile edit/identity/security, original support controls and desktop/mobile layout; logout clears records.');
-}finally{await browser.close();await new Promise(r=>server.close(r))}
+}finally{await browser.close()}

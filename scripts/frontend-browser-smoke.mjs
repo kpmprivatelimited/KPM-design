@@ -31,14 +31,14 @@ async function accountVisual(role){
   navigation:[...document.querySelectorAll('button[data-tab]')].length,
   overflow:document.body.scrollWidth>innerWidth+1
  }),role);
- if(theme.background!=='rgb(245, 247, 245)'||theme.sidebar!=='rgb(255, 255, 255)'||theme.header!=='rgb(255, 255, 255)'||theme.green!=='#106749'||!theme.brand.includes('kpm-brand-animated.svg')||theme.navigation!==(role==='customer'?7:13)||theme.overflow) throw Error('Incorrect account v3 theme '+JSON.stringify(theme));
+ if(theme.background!=='rgb(245, 247, 245)'||theme.sidebar!=='rgb(255, 255, 255)'||theme.header!=='rgb(255, 255, 255)'||theme.green!=='#106749'||!theme.brand.includes('kpm-brand-animated.svg')||theme.navigation!==(role==='customer'?8:13)||theme.overflow) throw Error('Incorrect account v3 theme '+JSON.stringify(theme));
 }
 async function mobileAccountNav(role){
  const defaultTab=role==='customer'?'overview':'dashboard',other=role==='customer'?'addresses':'inventory';
  const menu=page.locator('.kvm-mobile-menu'),drawer=page.locator('#kvm-account-menu'),quick=page.locator('.kv3-quicknav');
  if(!await menu.isVisible()||await page.locator('.kpm-header-logout').isVisible()||await page.locator(role==='customer'?'.layout>.side':'.shell>aside').isVisible())throw Error('Old inline mobile account shell remains');
  await menu.click();await drawer.waitFor({state:'visible'});
- if(await drawer.locator('button[data-tab]').count()!==(role==='customer'?7:13))throw Error('Complete real navigation missing from drawer');
+ if(await drawer.locator('button[data-tab]').count()!==(role==='customer'?8:13))throw Error('Complete real navigation missing from drawer');
  await drawer.getByRole('button',{name:'Sign out',exact:true}).waitFor();await drawer.getByRole('link',{name:'Marketplace',exact:true}).waitFor();
  await drawer.locator('button[data-tab="'+other+'"]').click();await drawer.waitFor({state:'hidden'});
  await page.waitForFunction(tab=>location.hash==='#'+tab,other);if(!await page.locator('button[data-tab="'+other+'"]').evaluate(n=>n.classList.contains('active')))throw Error('Mobile drawer navigation lost real route');
@@ -426,7 +426,7 @@ try {
   await page.locator('#tab-overview .kv3-overview-top').waitFor({timeout:5000});
   await page.locator('#tab-overview .kv3-card.kv3-recent').waitFor();
   if(await page.locator('#tab-overview .kv3-recent .kv3-order-card').count()!==3||!(await page.locator('#tab-overview .kv3-reward').textContent()).includes('20 points'))throw Error('Overview did not use real order/reward fixtures');
-  if(await page.locator('#tab-overview .kv3-mini-timeline li').count()!==4||await page.locator('#tab-overview .kv3-reward .kv3-frond').count()!==1)throw Error('Original overview layout: compact timeline or decorated rewards missing');
+  if(await page.locator('#tab-overview .kv3-mini-timeline li').count()!==5||await page.locator('#tab-overview .kv3-reward .kv3-frond').count()!==1)throw Error('Original overview layout: compact timeline or decorated rewards missing');
   await page.locator('#tab-overview .kv3-order-hero button').click();
   await page.getByLabel('Select an order to track').waitFor({timeout:5000});
   if(!(await page.getByLabel('Select an order to track').locator('option:checked').textContent()).includes('request'))throw Error('Overview tracking did not select the actual active order');
@@ -1191,6 +1191,10 @@ try {
   if(!await page.locator('#upi-form time').isVisible())throw Error('UPI timer missing');
   await page.locator('#upi-form [name=reference]').fill('123456789000');
   await page.locator('#upi-form button').click();
+  await page.locator('#confirmation:not([hidden])').waitFor({timeout:6000});
+  if(!(await page.locator('#confirmation').innerText()).includes('Submitted for manual verification'))throw Error('Manual payment falsely marked verified');
+  if(await page.locator('#checkout-form').isVisible())throw Error('Submitted payment still shows checkout form');
+  await page.getByRole('link',{name:'My orders',exact:true}).last().click();
   await page.waitForURL('**/customer/#orders',{timeout:6000});
   if(submitted?.paymentMethod!=='upi'||submitted.checkoutVersion!==2||submitted.redeemRewards!==true||submitted.fee!==1290||submitted?.delivery?.village!=='Test PO'||submitted.items[0].expectedPrice!==3000||!submitted.requestKey)throw Error('Checkout submission missing');
   if(await page.evaluate(()=>sessionStorage.getItem('kpm-bag')))throw Error('Submitted bag not cleared');

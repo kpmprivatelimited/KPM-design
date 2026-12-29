@@ -26,7 +26,7 @@
  #tab-login-monitor .lm-table tbody td[data-label="Actions"] {display:flex;flex-wrap:wrap;align-items:center}
  #tab-login-monitor .lm-table tbody td:last-child {border-bottom:0}
 }
-</style><link rel="stylesheet" href="../assets/portals.css?v=58"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/admin.css?v=49"><link rel="stylesheet" href="../assets/order-progress.css?v=55"><link rel="stylesheet" href="../assets/admin-access.css?v=57"><link rel="stylesheet" href="../assets/promotions.css?v=1"><link rel="stylesheet" href="../assets/review-photos.css?v=1"><link rel="stylesheet" href="../assets/kpm-brand.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-v3.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-theme.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-interior.css?v=3"><link rel="stylesheet" href="../assets/kpm-admin-exact.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-rest.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-final.css?v=2"><script src="../assets/kpm-admin-theme.js?v=1" defer></script><link rel="stylesheet" href="../assets/kpm-operational-v3.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-care-exact.css?v=1"><link rel="stylesheet" href="../assets/kpm-v3-supplementary.css?v=1"></head><body class="ka-admin kpm-v3-staff">
+</style><link rel="stylesheet" href="../assets/portals.css?v=58"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/admin.css?v=49"><link rel="stylesheet" href="../assets/order-progress.css?v=55"><link rel="stylesheet" href="../assets/admin-access.css?v=57"><link rel="stylesheet" href="../assets/promotions.css?v=1"><link rel="stylesheet" href="../assets/review-photos.css?v=1"><link rel="stylesheet" href="../assets/kpm-brand.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-v3.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-theme.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-interior.css?v=3"><link rel="stylesheet" href="../assets/kpm-admin-exact.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-rest.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-final.css?v=2"><script src="../assets/kpm-admin-theme.js?v=1" defer></script><link rel="stylesheet" href="../assets/kpm-operational-v3.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-care-exact.css?v=2"><link rel="stylesheet" href="../assets/kpm-v3-supplementary.css?v=3"><link rel="stylesheet" href="../assets/kpm-owner-dashboard.css?v=1"><link rel="stylesheet" href="../assets/kpm-staff-mobile-nav.css?v=1"></head><body class="ka-admin kpm-v3-staff">
 <header class="top">
 <button type="button" class="ka-menu" aria-label="All sections" aria-haspopup="dialog"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Menu"/></svg><img class="kpm-brand-mobile-icon" src="../assets/kpm-brand-icon.svg?v=1" alt="" width="31" height="31"></button>
 <span class="ka-crumb"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#PanelsTopLeft"/></svg> Administration <svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ChevronRight"/></svg></span><strong id="ka-current">Dashboard</strong>
@@ -80,7 +80,7 @@
 <section id="tab-dashboard" class="tab active">
 <div class="pagehead kai-dashboard-head"><div><h1><span class="kai-admin-title">Store operations</span><span class="kai-super-title">Marketplace overview</span><span class="kai-classic-title">Order overview</span></h1><p class="kai-subtitle">Orders, catalogue and operational activity</p></div><div class="ka-period"><select id="order-period" aria-label="Reporting period"><option value="seven">Last 7 days</option><option value="day">Today</option><option value="week">This week</option><option value="month">This month</option><option value="year">This year</option><option value="custom">Custom range</option></select><div id="ka-range" hidden><label style="font-size:10px;font-weight:700">From <input id="order-from" type="date" style="border:1px solid #dfe3d9;border-radius:7px;padding:9px"></label><label style="font-size:10px;font-weight:700">To <input id="order-to" type="date" style="border:1px solid #dfe3d9;border-radius:7px;padding:9px"></label><button class="btn" id="apply-order-period">Apply dates</button></div>
 <button type="button" class="btn kai-super-action" data-go="users"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ShieldCheck"/></svg>Manage access</button><a class="btn kai-admin-action" href="products/add/">＋ Add product</a></div></div>
-<div class="stats" id="order-kpis"><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Wallet"/></svg><small>Order value</small><strong id="kpi-gmv">—</strong><em>Order totals, including cancellations</em></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ShoppingBag"/></svg><small>Total orders</small><strong id="kpi-orders">—</strong><em>In selected period</em></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#CircleCheck"/></svg><small>Delivered</small><strong id="kpi-delivered">—</strong><em>Completed delivery</em></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Truck"/></svg><small>Dispatched</small><strong id="kpi-dispatched">—</strong><em>Handed to delivery</em></div></div>
+<div class="stats" id="order-kpis"><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Wallet"/></svg><small>Order value</small><strong id="kpi-gmv">—</strong><em>Order totals, including cancellations</em></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ShoppingBag"/></svg><small>Total orders</small><strong id="kpi-orders">—</strong><em>In selected period</em></div><div class="stat kaxo-hide-owner"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#CircleCheck"/></svg><small>Delivered</small><strong id="kpi-delivered">—</strong><em>Completed delivery</em></div><div class="stat kaxo-hide-owner"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Truck"/></svg><small>Dispatched</small><strong id="kpi-dispatched">—</strong><em>Handed to delivery</em></div><div class="stat kaxo-only"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#MonitorSmartphone"/></svg><small>Online now</small><strong id="kaxo-online">—</strong><em id="kaxo-online-caption">Across all roles</em></div><div class="stat kaxo-only"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ShieldCheck"/></svg><small>Administrators</small><strong id="kaxo-administrators">—</strong><em id="kaxo-admins-caption">Including Super Admin</em></div></div>
 <div class="ka-pair">
 <section class="panel kai-chart-panel"><div class="panel-head"><div><h2 id="kai-chart-title">Order performance</h2><span title="Reporting period in IST" id="period-label"></span></div><div class="kai-segment" role="group" aria-label="Order performance measure"><button type="button" data-kai-chart="value" aria-pressed="false">Order value</button><button type="button" data-kai-chart="orders" aria-pressed="true">Orders</button></div></div><div class="kai-chart-legend"><i aria-hidden="true"></i><span>Current period</span><i class="kax-prior-dot" aria-hidden="true"></i><span id="kax-prior-label">Previous period unavailable</span><span id="kai-chart-note" role="status"></span><span id="monitor-state" role="status">Waiting for data</span></div>
 <div id="ka-chart"></div></section>
@@ -91,6 +91,8 @@
 <button data-go="support"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#MessageCircle"/></svg>Open conversations<span class="kai-queue">Open</span><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ChevronRight"/></svg></button>
 </section>
 </div>
+<div class="kaxo-only kaxo-summary-grid"><section class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="kaxo-text-link" type="button" data-go="audit">Audit log</button></div><div id="kaxo-activity-list" aria-live="polite"></div></section><section class="panel"><div class="panel-head"><h2>Team access</h2><button class="kaxo-text-link" type="button" data-go="users">All users</button></div><div id="kaxo-team-list" aria-live="polite"></div></section></div>
+<button class="btn light kaxo-only" type="button" id="kaxo-more" aria-expanded="false">More order &amp; catalogue details</button>
 <section class="panel kax-recent-orders" style="margin-bottom:14px"><div class="panel-head"><h2>Recent orders</h2><div class="kax-recent-tools"><details class="kax-recent-advanced"><summary>Filters &amp; export</summary><div class="toolbar"><input id="dashboard-order-search" placeholder="Search order ID or customer"><select id="dashboard-order-status"><option value="">All order statuses</option></select><button class="btn light" id="monitor-refresh"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#RefreshCw"/></svg>Refresh</button><button class="btn light" id="export-order-report"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Download"/></svg>Export CSV</button></div></details><button class="btn light" data-go="orders">View all</button></div></div><div class="table-wrap"><table><thead><tr><th>Order ID</th><th class="kax-classic-only">Order date</th><th class="kax-v3-cell">Product</th><th>Customer</th><th>Amount</th><th class="kax-v3-cell">Payment</th><th>Status</th><th>Tracking / return</th></tr></thead><tbody id="dashboard-order-rows"></tbody></table></div><div id="dashboard-order-empty" class="empty" hidden>No orders match this period or filter.</div></section>
 <div class="stats" id="ka-secondary"><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#CircleCheck"/></svg><small>Confirmed orders</small><strong id="kpi-confirmed">—</strong><em>Confirmation stage</em></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Undo2"/></svg><small>Return requests</small><strong id="kpi-returns">—</strong><em>Needs review</em></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Clock3"/></svg><small>Refund pending</small><strong id="kpi-refund-pending">—</strong><em>Needs finance action</em></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Banknote"/></svg><small>Refunded amount</small><strong id="kpi-refunded">—</strong><em>Completed refunds</em></div></div>
 <div class="cols"><section class="panel"><div class="panel-head"><h2>Order lifecycle</h2><span class="pill">Selected period</span></div><div id="order-stage-list" style="display:grid;gap:13px"></div><p style="font-size:10px;color:var(--muted);margin:14px 0 0">Stages are shown as current order statuses; an order can move through multiple stages over time.</p></section><section class="panel"><h2>Returns & refunds snapshot</h2><div class="module"><small>Return requests</small><b id="return-summary">—</b><p>Orders currently marked as return requested.</p><button class="btn light" data-go="delivery">Open returns</button></div><div class="module" style="margin-top:10px"><small>Refunds awaiting processing</small><b id="refund-summary">—</b><p>Verify payment status and issue refunds through the configured payment provider.</p><button class="btn light" data-go="payments">Open payments</button></div></section></div>
@@ -183,26 +185,19 @@
 <section id="tab-campaigns" class="tab"><div class="pagehead"><div><h1>Offers &amp; banners</h1><p>Manage actual storefront promotions, schedules and product discounts.</p></div><button id="kxp-promotion-create" class="btn kxp-only" type="button" hidden>Create promotion</button></div><div class="panel"><div class="live" data-live="campaigns" aria-live="polite"></div></div></section>
 <span id="whatsapp" hidden></span><section id="tab-whatsapp" class="tab">
 <div class="pagehead"><div><div class="eyebrow">CUSTOMER COMMUNICATION</div><h1>WhatsApp Business</h1><p>Configure your business account, monitor connection health and manage customer messages.</p></div><div class="wa-page-actions"><span class="preview">META API · NOT CONNECTED</span><button type="button" class="btn light" onclick="document.getElementById('wa-account-draft')?.scrollIntoView({block:'start'})">Edit draft</button></div></div>
-<div class="notice"><b>Secure setup</b> · Only verified delivery status events are processed. Add the permanent access token and webhook verify token as Cloudflare Worker secrets in the backend deployment—not in this page, browser storage or source code. Live messaging, webhooks and status updates remain disabled until the backend is connected and Meta approves the WhatsApp Business Platform setup.</div>
-<div class="stats">
-<div class="stat"><small>Account connection</small><strong id="wa-connection-kpi" style="font-size:19px">Not connected</strong><em>Meta Cloud API</em></div>
-<div class="stat"><small>Phone number status</small><strong style="font-size:19px">Not verified</strong><em>Business verification pending</em></div>
-<div class="stat"><small>Messages today</small><strong>—</strong><em>Live data unavailable</em></div>
-<div class="stat"><small>Delivery rate</small><strong>—</strong><em>Awaiting message events</em></div>
-</div>
-<div class="cols">
+<div class="cols wa-primary-cards">
 <section class="panel">
 <div class="panel-head"><h2>Business account</h2><span class="pill pending">Preview</span></div>
 <div class="status-list" style="display:grid;gap:10px">
 <div class="status-row"><span>Meta Cloud API</span><b class="pill pending" id="wa-api-status">Not connected</b></div>
-<div class="status-row"><span>Business verification</span><b class="pill pending">Pending setup</b></div>
+
 <div class="status-row"><span>Phone number registration</span><b class="pill pending">Not verified</b></div>
 <div class="status-row"><span>Webhook verification</span><b id="wa-webhook-state" class="pill pending">Not configured</b></div>
-<div class="status-row"><span>Message templates</span><b class="pill pending">Not synced</b></div>
-<div class="status-row"><span>Quality rating</span><b class="pill pending">Unavailable</b></div>
+
+
 </div>
-<h3 style="margin:18px 0 8px">Webhook subscriptions</h3>
-<p style="font-size:11px;color:var(--muted)">Subscribe to <b>messages</b> and <b>message_template_status_update</b> events. The backend must verify Meta webhook signatures and process delivery, read and failure callbacks.</p>
+<details class="wa-account-more"><summary>Additional account details</summary><div class="status-list"><div class="status-row"><span>Business verification</span><b class="pill pending">Pending setup</b></div><div class="status-row"><span>Message templates</span><b class="pill pending">Not synced</b></div><div class="status-row"><span>Quality rating</span><b class="pill pending">Unavailable</b></div></div><h3 style="margin:18px 0 8px">Webhook subscriptions</h3>
+<p style="font-size:11px;color:var(--muted)">Subscribe to <b>messages</b> and <b>message_template_status_update</b> events. The backend must verify Meta webhook signatures and process delivery, read and failure callbacks.</p></details>
 </section>
 <section class="panel">
 <div class="panel-head"><h2>Message templates</h2><span class="pill pending">Not synced</span></div>
@@ -215,6 +210,13 @@
 </div>
 </section>
 </div>
+<div class="stats wa-secondary-metrics">
+<div class="stat"><small>Account connection</small><strong id="wa-connection-kpi" style="font-size:19px">Not connected</strong><em>Meta Cloud API</em></div>
+<div class="stat"><small>Phone number status</small><strong style="font-size:19px">Not verified</strong><em>Business verification pending</em></div>
+<div class="stat"><small>Messages today</small><strong>—</strong><em>Live data unavailable</em></div>
+<div class="stat"><small>Delivery rate</small><strong>—</strong><em>Awaiting message events</em></div>
+</div>
+<div class="notice"><b>Secure setup</b> · Only verified delivery status events are processed. Add the permanent access token and webhook verify token as Cloudflare Worker secrets in the backend deployment—not in this page, browser storage or source code. Live messaging, webhooks and status updates remain disabled until the backend is connected and Meta approves the WhatsApp Business Platform setup.</div>
 <div class="cols">
 <section class="panel" id="wa-account-draft">
 <div class="panel-head"><h2>Business account configuration</h2><span class="pill pending">Setup required</span></div>
@@ -525,8 +527,10 @@ window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('li
   (accessOnly||method==='POST'?by('access-template'):editing?by('admin-edit-name'):pass).focus();
   modal.scrollTop=0;
  }
+ let requestedAccess=null;
  async function load(){
   if(!isOwner())return;
+  const chosen=requestedAccess;requestedAccess=null;
   const seq=++epoch;list.replaceChildren();
   try{const {data}=await api();if(seq!==epoch||!isOwner())return;
    for(const p of data){
@@ -544,6 +548,7 @@ window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('li
     }
    }
    by('identity-search').dispatchEvent(new Event('input'));
+   if(chosen){const selected=data.find(p=>p.id===chosen&&!p.superAdmin&&!p.self);if(selected&&by('tab-users').classList.contains('active'))ask('ACCESS',selected);}
   }catch(e){if(seq===epoch)list.insertRow().insertCell().textContent=e.message;}
  }
  by('create-identity-account').addEventListener('click',()=>{
@@ -564,6 +569,7 @@ window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('li
    if(method==='ACCESS')await api('/'+encodeURIComponent(data.id)+'/access','PATCH',{access,password:pass.value});
    else await api(method==='POST'?'':'/'+encodeURIComponent(data.id),method,{...identity,...(method==='POST'?{access}:{}),password:pass.value,...(method!=='DELETE'?{newPassword:newPass.value,confirmPassword:confirmPass.value}:{})});
    if(seq!==epoch||!isOwner())return;
+   window.dispatchEvent(new Event('kpm-admin-roster-changed'));
    modal.close();feedback.textContent=method==='DELETE'?'Admin deleted and sessions revoked.':method==='POST'?'Admin created. They can log in with their username, assigned password and email OTP.':'Admin updated. Existing sessions have ended.';
    if(method==='POST')for(const id of ['new-account-name','new-account-email','admin-username'])by(id).value='';
    await load();
@@ -571,8 +577,9 @@ window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('li
   finally{clearPasswords();submit.disabled=false;by('admin-cancel').disabled=false;modal.oncancel=null;}
  };
  document.querySelector('button[data-tab="users"]').addEventListener('click',load);
+ window.addEventListener('kaxo-open-admin-access',e=>{if(!isOwner()||!by('tab-dashboard').classList.contains('active')||typeof e.detail?.id!=='string')return;requestedAccess=e.detail.id;document.querySelector('button[data-tab="users"]').click();});
  window.addEventListener('kpm-signed-in',()=>{sync();if(by('tab-users').classList.contains('active'))load();});
- window.addEventListener('kpm-signed-out',()=>{epoch++;modal.close();clearPasswords();list.replaceChildren();sync();feedback.textContent='';});
+ window.addEventListener('kpm-signed-out',()=>{epoch++;requestedAccess=null;modal.close();clearPasswords();list.replaceChildren();sync();feedback.textContent='';});
  document.querySelectorAll('button[data-tab]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.tab!=='users'){feedback.textContent='';}}));
 })();
 /* Live customer account management — server-authorized roster, no local customer records. */
@@ -672,4 +679,4 @@ window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('li
 })();
 </script>
 <script src="../assets/kpm-category-art.js?v=52" defer></script>
-<script src="../assets/invoice-draft.js?v=1" defer></script><script src="../assets/kpm-catalogue.js?v=64" defer></script><script src="../assets/kpm-monitor.js?v=59" defer></script><script src="../assets/kpm-admin-interior.js?v=2" defer></script><script src="../assets/kpm-admin-exact.js?v=1" defer></script><script src="../assets/kpm-admin-rest.js?v=1" defer></script><script src="../assets/kpm-operational-v3.js?v=1" defer></script><script src="../assets/kpm-v3-supplementary.js?v=1" defer></script><script src="../assets/kpm-admin-final.js?v=2" defer></script><script src="../assets/kpm-login-monitor.js?v=56" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/kpm-invoice-logo-policy.js?v=20261230" defer></script><script src="../assets/payment-receipt.js?v=4" defer></script><script src="../assets/portals.js?v=84" defer></script><script src="../assets/invoice-profile.js?v=1" defer></script><script src="../assets/admin.js?v=49" defer></script><script src="../assets/kpm-portal-navigation.js?v=1" defer></script></body></html>
+<script src="../assets/invoice-draft.js?v=1" defer></script><script src="../assets/kpm-catalogue.js?v=64" defer></script><script src="../assets/kpm-monitor.js?v=60" defer></script><script src="../assets/kpm-owner-dashboard.js?v=2" defer></script><script src="../assets/kpm-admin-interior.js?v=2" defer></script><script src="../assets/kpm-admin-exact.js?v=1" defer></script><script src="../assets/kpm-admin-rest.js?v=1" defer></script><script src="../assets/kpm-operational-v3.js?v=1" defer></script><script src="../assets/kpm-v3-supplementary.js?v=3" defer></script><script src="../assets/kpm-admin-final.js?v=2" defer></script><script src="../assets/kpm-login-monitor.js?v=56" defer></script><script src="../assets/order-progress.js?v=55" defer></script><script src="../assets/kpm-invoice-logo-policy.js?v=20261230" defer></script><script src="../assets/payment-receipt.js?v=4" defer></script><script src="../assets/portals.js?v=84" defer></script><script src="../assets/invoice-profile.js?v=1" defer></script><script src="../assets/admin.js?v=49" defer></script><script src="../assets/kpm-portal-navigation.js?v=1" defer></script><script src="../assets/kpm-staff-mobile-nav.js?v=1" defer></script></body></html>

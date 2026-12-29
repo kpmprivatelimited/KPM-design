@@ -20,6 +20,19 @@ const capture=async name=>{
   await page.screenshot({path:join(process.env.KPM_VISUAL_REVIEW_DIR,name+'.png'),animations:'disabled'});
  }
 };
+async function accountVisual(role){
+ await page.locator('#kpm-login-gate').waitFor({state:'detached',timeout:5000});
+ const theme=await page.evaluate(role=>({
+  background:getComputedStyle(document.body).backgroundColor,
+  sidebar:getComputedStyle(document.querySelector(role==='customer'?'.layout>.side':'.shell>aside')).backgroundColor,
+  header:getComputedStyle(document.querySelector('header.top')).backgroundColor,
+  green:getComputedStyle(document.body).getPropertyValue('--green').trim(),
+  brand:document.querySelector('header.top .kpm-brand-lockup img').getAttribute('src'),
+  navigation:[...document.querySelectorAll('button[data-tab]')].length,
+  overflow:document.body.scrollWidth>innerWidth+1
+ }),role);
+ if(theme.background!=='rgb(245, 247, 245)'||theme.sidebar!=='rgb(255, 255, 255)'||theme.header!=='rgb(255, 255, 255)'||theme.green!=='#106749'||!theme.brand.includes('kpm-brand-animated.svg')||theme.navigation!==(role==='customer'?7:13)||theme.overflow) throw Error('Incorrect account v3 theme '+JSON.stringify(theme));
+}
 async function visualTheme(role){
  await page.waitForFunction(role=>document.body.dataset.kpmVisualRole===role,role,{timeout:5000});
  const theme=await page.evaluate(()=>({
@@ -315,6 +328,14 @@ try {
 
   await page.goto(base+"/customer/",{waitUntil:"domcontentloaded"});
   await signIn("customer");
+  await page.locator('button[data-tab="overview"]').click();
+  await page.locator('#tab-overview .metrics').waitFor({timeout:5000});
+  await accountVisual("customer");
+  await capture("customer-desktop-dashboard");
+  await page.setViewportSize({width:390,height:844});
+  await accountVisual("customer");
+  await capture("customer-mobile-dashboard");
+  await page.setViewportSize({width:1365,height:900});
   const stages=['accepted','packed','shipped','delivered','return_requested','returned','refunded'];
   const history=stages.map((status,i)=>({status,at:'2026-12-11 18:'+ (42+i) +':00'}));
   const order=(id,events)=>({id,status:events.at(-1).status,createdAt:'2026-12-11 18:41:00',
@@ -333,6 +354,7 @@ try {
   await page.locator('button[data-tab="orders"]').click();
   const cards=page.locator('#tab-orders details');
   await cards.first().locator('summary').waitFor({timeout:5000});
+  await capture('customer-desktop-orders');
   for(const [i,current,count,pending] of [[0,'delivered',4,0],[1,'return_requested',7,2],[2,'returned',7,1],
     [3,'refunded',7,0],[4,'return_declined',6,0],[5,'cancelled',2,0]]){
     const card=cards.nth(i);
@@ -415,11 +437,20 @@ try {
   // Exercise the existing partner/admin navigation, not just their page loads.
   await page.goto(base + "/partner/", { waitUntil: "domcontentloaded" });
   await signIn("partner");
+  await page.locator('button[data-tab="dashboard"]').click();
+  await page.locator('#tab-dashboard .metrics').waitFor({timeout:5000});
+  await accountVisual("partner");
+  await capture("partner-desktop-dashboard");
+  await page.setViewportSize({width:390,height:844});
+  await accountVisual("partner");
+  await capture("partner-mobile-dashboard");
+  await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="onboarding"]').click();
   await page.locator("#tab-onboarding.active").waitFor({ state: "attached" });
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
   await page.getByRole("button",{name:"Submit for review"}).waitFor({timeout:5000});
+  await capture("partner-desktop-products");
   if (!(await page.locator("#tab-products").innerText()).includes("Product name")) {
     throw new Error("Partner product workspace is not reachable.");
   }

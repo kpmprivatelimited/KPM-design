@@ -81,7 +81,7 @@ try{
  await page.locator('#record-heading').getByText('Record details · Contacts').waitFor();
  assert.equal(await page.locator('#record-email').inputValue(),'browser@example.test');
  await page.locator('#record-close').click();
- await page.getByRole('button',{name:'Leads',exact:false}).click();
+ await page.locator('#nav').getByRole('button',{name:'Leads',exact:false}).click();
  await page.getByRole('button',{name:'+ New record'}).click();
  await page.locator('#record-name').fill('Browser duplicate enquiry');
  await page.locator('#record-email').fill('BROWSER@example.test');

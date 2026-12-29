@@ -12,13 +12,13 @@
   area.classList.add('kpv3-dashboard');
   const controls=el('div',null,'kpv3-dashboard-tools'),period=el('select');period.setAttribute('aria-label','Reporting period');period.add(new Option('Last 7 days','7'));period.add(new Option('Last 30 days','30'));
   const nav=(name,key)=>button(name,()=>document.querySelector('button[data-tab="'+key+'"]')?.click());
-  refreshButton.classList.add('kpv3-refresh');controls.append(period,nav(pageKey==='analytics'?'View inventory':'Add / manage products',pageKey==='analytics'?'inventory':'products'),refreshButton);area.append(controls);
+  refreshButton.classList.add('kpv3-refresh');controls.append(period,nav(pageKey==='analytics'?'View inventory':'Add product',pageKey==='analytics'?'inventory':'products'),refreshButton);area.append(controls);
   const content=el('div',null,'kpv3-dashboard-content');area.append(content);
-  let mode='orders';
+  let mode='value';
   const statusColors=['#18845e','#79c0ad','#e8b45e','#a0aebe','#a47465','#7893bb'];
   const svg=(tag,attrs={})=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n};
   const card=(title,value,caption,key,primary=false)=>{
-   const b=nav('',key);b.className='kpv3-metric'+(primary?' kpv3-forest':'');const top=el('span',null,'kpv3-metric-top'),ic=svg('svg',{width:20,height:20,'aria-hidden':'true'}),use=svg('use',{href:'../assets/admin-icons.svg?v=49#'+({analytics:'Banknote',orders:'ShoppingBag',inventory:'Package',settlements:'Wallet'})[key]});ic.append(use);top.append(ic,el('span',title));b.append(top,el('strong',value),el('small',caption));return b;
+   const b=nav('',key);b.className='kpv3-metric'+(primary?' kpv3-forest':'');const top=el('span',null,'kpv3-metric-top'),ic=svg('svg',{width:20,height:20,'aria-hidden':'true'}),use=svg('use',{href:'../assets/admin-icons.svg?v=49#'+({analytics:'Banknote',orders:'ShoppingBag',inventory:'Package',settlements:'Wallet'})[key]});ic.append(use);top.append(ic,el('span',title));b.append(top,el('strong',value),el('small',caption));if(primary){const frond=window.KPMAccountFidelity?.frond();if(frond)b.append(frond)}return b;
   };
   function draw(){
    const length=Number(period.value)===30?30:7,end=Math.floor((Date.now()+ist)/day),start=end-length+1;
@@ -29,7 +29,8 @@
    const currentIds=new Set(current.map(o=>o.id));
    const eligible=Array.isArray(earnings)?earnings.filter(x=>currentIds.has(x.order_id)):null;
    const estimate=eligible&&eligible.every(x=>Number.isSafeInteger(x.gross)&&Number.isSafeInteger(x.commission))?eligible.reduce((n,x)=>n+Math.max(0,x.gross-x.commission),0):null;
-   const metrics=el('div',null,'kpv3-metrics');metrics.append(card('Delivered order value',money(gross),'Partner-owned delivered orders','analytics',true),card('Total orders',current.length,'In selected period','orders'),card('Active listings',active,out+' out of stock','inventory'),card('Estimated proceeds',estimate===null?'Not available':money(estimate),estimate===null?'Review commission / settlement data':'Before settlement; not a payout confirmation','settlements'));
+   const prior=orders.filter(o=>dayOf(o.createdAt)>=start-length&&dayOf(o.createdAt)<start),priorGross=prior.filter(o=>o.status==='delivered').reduce((n,o)=>n+safeMinor(o.totalMinor),0);const trend=(value,prev)=>prev?((value-prev)/prev*100>=0?'+':'')+((value-prev)/prev*100).toFixed(1)+'% vs prior '+length+' days':'No prior '+length+'-day comparison';
+   const metrics=el('div',null,'kpv3-metrics');metrics.append(card('Delivered order value',money(gross),trend(gross,priorGross),'analytics',true),card('Total orders',current.length,trend(current.length,prior.length),'orders'),card('Active listings',active,out+' out of stock','inventory'),card('Estimated proceeds',estimate===null?'Not available':money(estimate),estimate===null?'Review commission / settlement data':'Before settlement; not a payout confirmation','settlements'));
    const split=el('div',null,'kpv3-split'),performance=el('section',null,'kpv3-box'),breakdown=el('section',null,'kpv3-box');
    const ph=el('div',null,'kpv3-cardhead'),segments=el('div',null,'kpv3-segments');
    ph.append(el('h2','Performance'),segments);performance.append(ph);
@@ -44,14 +45,14 @@
     const ticks=mode==='orders'&&max<4?Array.from({length:max+1},(_,i)=>max-i):[1,.75,.5,.25,0].map(fraction=>Math.round(max*fraction));for(const tick of ticks)yLabels.append(el('span',fmt(tick)));
     const w=600,h=158,x=i=>10+i*(w-20)/Math.max(1,groups.length-1),y=v=>h-6-v/max*(h-12);
     const canvas=svg('svg',{viewBox:`0 0 ${w} ${h}`,preserveAspectRatio:'none',role:'list','aria-label':mode==='orders'?'Order count by period':'Delivered value by period'});
-    const path=key=>groups.map((g,i)=>(i?'L':'M')+x(i)+' '+y(g[key])).join(' ');
+    const path=key=>groups.map((g,i)=>{const end=x(i),yy=y(g[key]);if(!i)return 'M'+end+' '+yy;const prev=x(i-1),mid=(prev+end)/2;return `C${mid} ${y(groups[i-1][key])} ${mid} ${yy} ${end} ${yy}`}).join(' ');
     canvas.append(svg('path',{d:path('now')+` L${x(groups.length-1)} ${h} L${x(0)} ${h} Z`,fill:'#18845e','fill-opacity':'.09'}),svg('path',{d:path('prior'),stroke:'#d5a34f','stroke-width':2,'stroke-dasharray':'5 6',fill:'none','vector-effect':'non-scaling-stroke'}),svg('path',{d:path('now'),stroke:'#18845e','stroke-width':3,fill:'none','vector-effect':'non-scaling-stroke'}));
     groups.forEach((g,i)=>{const point=svg('circle',{cx:x(i),cy:y(g.now),r:4,fill:'#18845e',stroke:'white','stroke-width':1.5,tabindex:0,role:'listitem','aria-label':g.label+': current '+fmt(g.now)+', previous '+fmt(g.prior),class:'kpv3-point'});const tip=svg('title');tip.textContent=g.label+': '+fmt(g.now)+' current / '+fmt(g.prior)+' previous';point.append(tip);canvas.append(point);labels.append(el('small',g.label))});
     plotArea.append(canvas,labels);graph.append(yLabels,plotArea);
     chart.replaceChildren(legend,graph,el('p',mode==='orders'?'Counts reflect existing partner-owned orders.':'Delivered order value, not bank settlement confirmation.'));
     for(const b of segments.children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
    }
-   for(const [key,label] of [['orders','Orders'],['value','Delivered value']]){const b=button(label,()=>{mode=key;plot()});b.dataset.mode=key;segments.append(b)}plot();
+   for(const [key,label] of [['value','Delivered value'],['orders','Orders']]){const b=button(label,()=>{mode=key;plot()});b.dataset.mode=key;segments.append(b)}plot();
    const bh=el('div',null,'kpv3-cardhead');bh.append(el('h2','Order status'),nav('View orders','orders'));breakdown.append(bh);
    const counts=new Map();for(const o of current)counts.set(o.status,(counts.get(o.status)||0)+1);
    const entries=[...counts].sort((a,b)=>b[1]-a[1]);const parts=entries.slice(0,5);if(entries.length>5)parts.push(['other',entries.slice(5).reduce((n,x)=>n+x[1],0)]);

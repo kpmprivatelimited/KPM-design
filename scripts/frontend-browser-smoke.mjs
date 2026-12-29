@@ -387,6 +387,11 @@ try {
   await page.locator('#tab-overview .kv3-overview-top').waitFor({timeout:5000});
   await page.locator('#tab-overview .kv3-card.kv3-recent').waitFor();
   if(await page.locator('#tab-overview .kv3-recent .kv3-order-card').count()!==3||!(await page.locator('#tab-overview .kv3-reward').textContent()).includes('20 points'))throw Error('Overview did not use real order/reward fixtures');
+  if(await page.locator('#tab-overview .kv3-mini-timeline li').count()!==4||await page.locator('#tab-overview .kv3-reward .kv3-frond').count()!==1)throw Error('Original overview layout: compact timeline or decorated rewards missing');
+  await page.locator('#tab-overview .kv3-order-hero button').click();
+  await page.getByLabel('Select an order to track').waitFor({timeout:5000});
+  if(!(await page.getByLabel('Select an order to track').locator('option:checked').textContent()).includes('request'))throw Error('Overview tracking did not select the actual active order');
+  await page.locator('button[data-tab="overview"]').click();await page.locator('#tab-overview .kv3-overview-top').waitFor();
   await capture('customer-v3-interior-overview-desktop');
   await page.setViewportSize({width:390,height:844});
   if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Customer V3 interior mobile overflow');
@@ -397,6 +402,8 @@ try {
   const cards=page.locator('#tab-orders details');
   await cards.first().locator('summary').waitFor({timeout:5000});
   await page.locator('#tab-orders .kv3-order-labels').waitFor();
+  if(await page.locator('#tab-orders .kv3-order-results>.metrics').count())throw Error('Original My Orders table contains unrelated KPI cards');
+  const accountSearch=page.getByRole('searchbox',{name:'Search orders or products'});await accountSearch.fill('Fresh Coconut');if(await cards.count()!==1)throw Error('Original order search failed');await accountSearch.fill('');await page.locator('#tab-orders .kv3-date-toggle').click();if(!await page.locator('#tab-orders').getByLabel('From date').isVisible())throw Error('Existing date filter lost');await page.locator('#tab-orders .kv3-date-toggle').click();
   await capture('customer-v3-interior-orders-desktop');
   await page.setViewportSize({width:390,height:844});
   if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Orders mobile overflow');
@@ -503,6 +510,8 @@ try {
   await page.locator('button[data-tab="orders"]').click();
   const partnerRows=page.locator('#tab-orders .kv3-order-card');await partnerRows.first().waitFor();
   if(await partnerRows.count()!==2||!(await partnerRows.first().innerText()).includes('26122900001'))throw Error('Partner owned order rows missing');
+  if(await page.locator('#tab-orders .kv3-order-results>.metrics').count())throw Error('Original Partner Orders table contains unrelated KPI cards');
+  if(await page.locator('.kv3-nav-section').count()!==4||await page.locator('#tab-dashboard .kpv3-forest .kv3-frond').count()!==1)throw Error('Original Partner grouped navigation or metric ornament missing');
   await capture('partner-v3-interior-orders-desktop');
   await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Partner orders mobile overflow');
   await capture('partner-v3-interior-orders-mobile');await page.setViewportSize({width:1365,height:900});
@@ -885,6 +894,8 @@ try {
   await page.getByRole('button',{name:'Save invoice details'}).click();
   await page.locator('#billing-status').filter({hasText:'Saved.'}).waitFor({timeout:5000});
   await page.getByText('Open Invoice Studio',{exact:true}).click();
+  await page.locator('#invoice-register-draft').waitFor({state:'visible'});
+  if(!await page.locator('#invoice-studio').isVisible())await page.locator('#invoice-register-draft').click();
   await page.locator('#pv-contact').filter({hasText:'accounts@example.test'}).waitFor({timeout:5000});
   if(await page.locator('#gstin').inputValue()!=='33ABCDE1234F1Z5')throw Error('GSTIN was not filled');
   await page.locator('#price').fill('200');
@@ -922,6 +933,8 @@ try {
   await page.getByRole('button',{name:'Save invoice details'}).click();
   await page.locator('#billing-status').filter({hasText:'Saved.'}).waitFor({timeout:5000});
   await page.getByText('Open Invoice Studio',{exact:true}).click();
+  await page.locator('#invoice-register-draft').waitFor({state:'visible'});
+  if(!await page.locator('#invoice-studio').isVisible())await page.locator('#invoice-register-draft').click();
   await page.locator('#pv-contact').filter({hasText:'accounts@example.test'}).waitFor({timeout:5000});
   if(await page.locator('#gstin').inputValue()||await page.locator('#tax').inputValue()!=='5')throw Error('Optional GSTIN was not cleared independently');
   await page.locator('#buyergst').fill('   ');

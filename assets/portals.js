@@ -489,33 +489,43 @@
   const order=sorted.find(o=>['requested','accepted','packed','shipped','return_requested'].includes(o.status));
   const hero=el('div',null,'kv3-order-hero');
   if(order){
-   hero.append(el('span',KPMOrderProgress.label(order.status),'kv3-hero-status'),el('h2',order.items?.[0]?.name||'Current order'),el('p','#'+(order.orderNumber||order.id)));
+   const first=order.items?.[0],status=el('span',KPMOrderProgress.label(order.status),'kv3-hero-status');const symbol=window.KPMAccountFidelity?.icon(order.status==='shipped'?'Truck':'Package');if(symbol)status.prepend(symbol);
+   hero.append(status,el('h2',first?.name||'Current order'),el('p',[first?.name&&first.quantity?first.name+' × '+first.quantity:null,'#'+(order.orderNumber||order.id)].filter(Boolean).join(' · ')));
    const thumb=orderProductThumb(order);if(thumb.childElementCount)hero.append(thumb);
-   hero.append(customerNav('View tracking','tracking'));active.append(hero,KPMOrderProgress.render(order));
-  }else{hero.append(el('span','Order activity','kv3-hero-status'),el('h2','No active orders'),line('Track your next order here.'),button('Shop now',()=>location.assign('../')));active.append(hero)}
-  const balance=points[0]?.available_points??Math.max(0,points[0]?.points_balance??0);
-  reward.append(el('h2','KPM Rewards'),el('strong',balance+' points','kv3-points'),el('b',balance>=20?'₹20 discount available':'Keep earning rewards'),line(balance>=20?'Use 20 points at checkout for ₹20 off.':'Earn 5 points after every two qualifying delivered orders.'),customerNav('View rewards','rewards'));
+   hero.append(button('Track order',()=>{window.KPMCustomerTracking?.choose('#'+(order.orderNumber||order.id));document.querySelector('button[data-tab="tracking"]')?.click()}));
+   // Overview gives the compact four-stage delivery summary; full timestamp and
+   // return/refund detail remains available in Track order and My orders.
+   const mini=el('ol',null,'kv3-mini-timeline'),terminal=['return_requested','returned','refunded'].includes(order.status),step=({requested:0,accepted:1,packed:1,shipped:2,delivered:3,return_requested:3,returned:3,refunded:3})[order.status]??0;
+   const packingRecorded=order.status==='packed'||(Array.isArray(order.statusHistory)&&order.statusHistory.some(e=>e.status==='packed'))||String(order.timeline||'').includes('packed ·');const stages=[['Placed','ShoppingBag'],[packingRecorded?'Packed':'Confirmed','Package'],['Dispatched','Truck'],['Delivered','CircleCheck']];
+   stages.forEach(([label,iconName],i)=>{const li=el('li',null,i<=step?'reached':'pending');if(i===step&&!terminal)li.setAttribute('aria-current','step');const marker=el('span',null,'kv3-mini-dot'),ic=window.KPMAccountFidelity?.icon(i<step?'CircleCheck':iconName);if(ic)marker.append(ic);li.append(marker,el('b',label));mini.append(li)});active.append(hero,mini);
+   if(terminal)active.append(el('p','Current status: '+KPMOrderProgress.label(order.status),'kv3-active-note'));
+  }else{hero.append(el('span','Order activity','kv3-hero-status'),el('h2','No active orders'),line('Track your next order here.'),button('Shop marketplace',()=>location.assign('../')));active.append(hero)}
+  const balance=points[0]?.available_points??Math.max(0,points[0]?.points_balance??0),frond=window.KPMAccountFidelity?.frond();if(frond)reward.append(frond);const rt=el('h2','KPM Rewards'),ri=window.KPMAccountFidelity?.icon('Award');if(ri)rt.prepend(ri);const pointsValue=el('strong',balance+' ','kv3-points');pointsValue.append(el('small','points'));
+  reward.append(rt,pointsValue,el('b',balance>=20?'₹20 off unlocked':'Keep earning rewards'),line(balance>=20?'Select KPM Rewards at checkout to use 20 points.':'Earn 5 points after every two qualifying delivered orders.'),customerNav('View rewards','rewards'));
   top.append(active,reward);area.append(top);
   const lower=el('div',null,'kv3-overview-lower'),recent=el('section',null,'kv3-card kv3-recent'),saved=el('section',null,'kv3-card kv3-addresses');
   const rh=el('div',null,'kv3-cardhead');rh.append(el('h2','Recent orders'),customerNav('View all','orders'));recent.append(rh);
   orderList(recent,sorted.slice(0,3),refresh,'overview');
-  const ah=el('div',null,'kv3-cardhead');ah.append(el('h2','Saved addresses'),customerNav('Manage','addresses'));saved.append(ah,el('p',addresses.length+' saved '+(addresses.length===1?'address':'addresses')));
+  const ah=el('div',null,'kv3-cardhead');ah.append(el('h2','Saved addresses'),customerNav('Manage','addresses'));saved.append(ah);
   for(const row of addresses.slice(0,2)){
    let d;try{d=JSON.parse(row.details)}catch{continue}if(!d||typeof d!=='object')continue;
-   const card=el('div',null,'kv3-address');card.append(el('b',d.type||'Saved address'),line([d.address,d.village,d.city,d.district,d.state,d.pin].filter(Boolean).join(', ')));saved.append(card);
+   const card=el('div',null,'kv3-address'),icon=window.KPMAccountFidelity?.icon('Package'),copy=el('div');copy.append(el('b',d.type||'Saved address'),line([d.address,d.village,d.city,d.district,d.state,d.pin].filter(Boolean).join(', ')));if(icon)card.append(icon);card.append(copy);saved.append(card);
   }
-  if(!addresses.length)saved.append(customerNav('Add address','addresses'));
+  if(!addresses.length)saved.append(line('No saved addresses yet.'),customerNav('Add address','addresses'));
   lower.append(recent,saved);area.append(lower);
  }
  function orderList(host,rows,refresh,mode){
   const admin=user().role==='admin',can=key=>admin&&(!user().access||user().access[key]==='full');
   const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer',partner=user().role==='partner'&&!!window.KPMPartnerV3,compact=buyer&&mode==='overview'||partner&&mode==='dashboard',v3Orders=buyer&&['overview','orders'].includes(mode)||partner&&['dashboard','orders','delivery'].includes(mode);
   const controls=el('div',null,'filters'),filter=el('input'),state=el('select'),from=el('input'),to=el('input'),results=el('div');
-  filter.placeholder='Search order or item';filter.type='search';
+  filter.placeholder=v3Orders?'Search orders or products':'Search order or item';filter.type='search';filter.setAttribute('aria-label','Search orders or products');
   state.setAttribute('aria-label','Order status');state.add(new Option('All statuses',''));
   for(const x of new Set(rows.map(r=>r.status)))state.add(new Option(KPMOrderProgress.label(x),x));
   from.type=to.type='date';from.setAttribute('aria-label','From date');to.setAttribute('aria-label','Through date');
-  controls.append(filter,state,from,to);if(!compact)host.append(controls);host.append(results);if(v3Orders)results.className='kv3-order-results'+(compact?' kv3-compact':'');
+  if(v3Orders&&!compact&&mode==='orders'){
+   controls.classList.add('kv3-table-filters');const searchWrap=el('label',null,'kv3-search-filter'),searchIcon=window.KPMAccountFidelity?.icon('Search');if(searchIcon)searchWrap.append(searchIcon);searchWrap.append(filter);const actions=el('div',null,'kv3-filter-actions'),dates=el('div',null,'kv3-date-filters');dates.hidden=true;dates.append(from,to);const toggle=el('button','Date range','kv3-date-toggle');toggle.type='button';toggle.setAttribute('aria-expanded','false');toggle.onclick=()=>{dates.hidden=!dates.hidden;toggle.setAttribute('aria-expanded',String(!dates.hidden))};actions.append(state,toggle);controls.append(searchWrap,actions,dates);
+  }else controls.append(filter,state,from,to);
+  if(!compact)host.append(controls);host.append(results);if(v3Orders)results.className='kv3-order-results'+(compact?' kv3-compact':'');
   if(admin&&mode==='orders')window.KPMAdminInterior?.controls(controls,state);
   const attention=admin&&['payments','delivery'].includes(mode)?el('select'):null;
   if(attention){
@@ -543,9 +553,9 @@
     stats['To verify']=shown.filter(o=>o.payment==='pending').length;
     stats['Returns']=shown.filter(o=>o.status==='return_requested').length;
    }
-   if(!compact)metrics(results,stats);
+   if(!compact&&!(v3Orders&&mode==='orders'))metrics(results,stats);
    if(admin&&mode==='reports')window.KPMAdminFinal?.reportChart(results,shown,money);
-   if(v3Orders){const labels=el('div',null,'kv3-order-labels');for(const text of ['Order ID / date','Product','Amount','Payment','Status',''])labels.append(el('span',text));results.append(labels)}
+   if(v3Orders){const labels=el('div',null,'kv3-order-labels');for(const text of ['Order ID','Product','Amount','Payment','Status',''])labels.append(el('span',text));results.append(labels)}
    if(admin){
     const labels=el('div',null,'ka-order ka-order-labels');
     for(const title of ['Order','Placed','Amount','Status'])labels.append(el('span',title));
@@ -564,7 +574,7 @@
      n.append(summary);
     }else if(v3Orders){
      n.classList.add('kv3-order-card');const summary=el('summary',null,'kp-order-summary kv3-order-row');
-     const ref=orderSummaryRef(o);ref.append(el('time',date(o.createdAt),'kv3-order-date'));
+     const ref=orderSummaryRef(o);ref.append(el('time',new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}).format(new Date(o.createdAt.replace(' ','T')+'Z')),'kv3-order-date'));
      const first=o.items?.[0];const product=el('span',first?.name||first?.variantId||'Product information unavailable','kv3-order-product');
      if(first?.quantity)product.append(el('small',' × '+first.quantity+(o.items.length>1?' + '+(o.items.length-1)+' more':'')));
      const pay=el('span',o.payment==='pending'?'Under review':o.payment||'Not recorded','kv3-order-payment');if(buyer)pay.append(el('small',({upi:'UPI',netbanking:'NetBanking',bank:'Bank transfer (legacy)',cod:'Cash on delivery'})[o.paymentMethod]||'Method not recorded'));
@@ -671,7 +681,7 @@
    area.dataset.review='1';delete host.dataset.review;
   }
   const refreshButton=button('Refresh',refresh);
-  if(identity.role==='customer'&&['overview','orders'].includes(key)){const toolbar=el('div',null,'kv3-toolbar');toolbar.append(button('Shop now',()=>location.assign('../')),refreshButton);host.append(toolbar,notice)}else host.append(refreshButton,notice);
+  if(identity.role==='customer'&&['overview','orders'].includes(key)){const toolbar=el('div',null,'kv3-toolbar');toolbar.append(button('Shop marketplace',()=>location.assign('../')),refreshButton);host.append(toolbar,notice)}else host.append(refreshButton,notice);
   const save=async(k,data,method)=>{await api('portal/'+k,data,method);await refresh()};
   const act=(row,k,id,status)=>row.append(button('Mark '+status,()=>save(k,{id,status})));
   try{

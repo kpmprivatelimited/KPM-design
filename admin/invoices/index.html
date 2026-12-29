@@ -117,6 +117,9 @@
 #invoice:not(.tpl-reference) .reference-footer{display:none}
 #invoice.tpl-reference .legacy-footer{display:none}
 @media(max-width:620px){#invoice.tpl-reference{padding:16px;font-size:12px;min-height:520px}#invoice.tpl-reference .invoice-head{flex-direction:row;gap:10px}#invoice.tpl-reference .company{font-size:17px}#invoice.tpl-reference .invoice-title{font-size:22px}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{padding:5px;font-size:11px;overflow-wrap:anywhere}#invoice.tpl-reference .item-picture{width:36px;height:36px}}
+/* Built-in new KPM logo only; custom and legacy logos retain their sizes. */
+#invoice .brandmark.kpm-invoice-wide{width:180px;height:64px;max-width:100%;max-height:64px;object-fit:contain;display:block;background:#fff}
+@media(max-width:620px){#invoice .brandmark.kpm-invoice-wide{width:min(140px,100%);height:auto}}
 @page{size:A4 portrait;margin:12mm}
 @media print{#invoice.tpl-reference{padding:0;box-shadow:none;min-height:0}#invoice.tpl-reference .invoice-head{flex-direction:row}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{font-size:11pt}#invoice.tpl-reference .items thead{display:table-header-group}#invoice.tpl-reference .items tr{break-inside:avoid}#invoice.tpl-reference .foot{break-inside:avoid}#invoice.tpl-reference .totals,#invoice.tpl-reference .meta{break-inside:avoid}}
 </style><link rel="stylesheet" href="../../assets/admin.css?v=49"><link rel="stylesheet" href="../../assets/kpm-brand.css?v=1"></head><body class="ka-tool ka-invoices">
@@ -142,11 +145,28 @@
 <div class="totals"><div><span>Items total</span><b id="pv-taxable"></b></div><div id="pv-packing-row" hidden><span>Packing charge</span><b id="pv-packing"></b></div><div id="pv-courier-row" hidden><span>Courier charge</span><b id="pv-courier"></b></div><div id="pv-discount-row" hidden><span>Discount</span><b id="pv-discount"></b></div><div id="pv-tax-row"><span>GST</span><b id="pv-tax"></b></div><div class="grand"><span>Total</span><b id="pv-total"></b></div></div>
 <div class="meta"><div><div class="label">Payment: </div><div class="muted" id="pv-payment"></div></div><div id="pv-terms-row"><div class="label">Terms &amp; notes: </div><div class="muted" id="pv-terms"></div></div></div>
 <div class="foot"><span class="reference-footer" id="pv-thanks">Thank you for shopping with KPM Private Limited!</span><span class="reference-footer system-footer">This is a system-generated invoice</span><span class="legacy-footer">This invoice was generated using the KPM Invoice Studio template. Please verify all information before issue. For KPM marketplace partner transactions, clearly identify the actual supplier and the party responsible for collecting payment and issuing the tax invoice.</span></div></section></div></div>
+<script src="../../assets/kpm-invoice-logo-policy.js?v=20261230"></script>
 <script>
 (function(){
 const $=id=>document.getElementById(id),logoKey='kpm-admin-portal-logo-v1';
 const money=n=>($('design').value==='reference'?'Rs. ':'₹')+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-function readLogo(){let src='';try{src=localStorage.getItem(logoKey)||''}catch{}if(!src&&$('kind').value==='kpm')src=new URL('../../assets/kpm-invoice-logo.webp',location.href).href;const img=$('logo');if(src){img.src=src;img.hidden=false}else{img.removeAttribute('src');img.hidden=true}}
+const legacyLogoURL=new URL('../../assets/kpm-invoice-logo.webp',location.href).href;
+const wideLogoURL=new URL('../../assets/kpm-brand-static.svg?v=1',location.href).href;
+let importedLogoIdentity=null,wideLogoFailed=false;
+function readLogo(){
+ let src='';try{src=localStorage.getItem(logoKey)||''}catch{}
+ let wide=false;
+ if(!src&&$('kind').value==='kpm'){
+  wide=!wideLogoFailed&&window.KPMInvoiceLogo?.studioVariant('kpm',importedLogoIdentity)==='wide';
+  src=wide?wideLogoURL:legacyLogoURL;
+ }
+ const img=$('logo');img.classList.toggle('kpm-invoice-wide',wide);
+ img.onerror=wide?()=>{
+  if(img.src!==wideLogoURL)return;
+  wideLogoFailed=true;readLogo();
+ }:null;
+ if(src){if(img.getAttribute('src')!==src)img.src=src;img.hidden=false}else{img.removeAttribute('src');img.hidden=true}
+}
 function applyDesign(){const v=$('design').value;$('invoice').className='paper tpl-'+v; }
 const positive=id=>Math.max(0,Number($(id).value)||0);
 const round=n=>Math.round((n+Number.EPSILON)*100)/100;
@@ -290,11 +310,17 @@ body{font:13px Arial;margin:35px;color:#20291f}.brandmark{max-width:170px;max-he
 #invoice:not(.tpl-reference) .reference-footer{display:none}
 #invoice.tpl-reference .legacy-footer{display:none}
 @media(max-width:620px){#invoice.tpl-reference{padding:16px;font-size:12px;min-height:520px}#invoice.tpl-reference .invoice-head{flex-direction:row;gap:10px}#invoice.tpl-reference .company{font-size:17px}#invoice.tpl-reference .invoice-title{font-size:22px}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{padding:5px;font-size:11px;overflow-wrap:anywhere}#invoice.tpl-reference .item-picture{width:36px;height:36px}}
+/* Built-in new KPM logo only; custom and legacy logos retain their sizes. */
+#invoice .brandmark.kpm-invoice-wide{width:180px;height:64px;max-width:100%;max-height:64px;object-fit:contain;display:block;background:#fff}
+@media(max-width:620px){#invoice .brandmark.kpm-invoice-wide{width:min(140px,100%);height:auto}}
 @page{size:A4 portrait;margin:12mm}
 @media print{#invoice.tpl-reference{padding:0;box-shadow:none;min-height:0}#invoice.tpl-reference .invoice-head{flex-direction:row}#invoice.tpl-reference .items th,#invoice.tpl-reference .items td{font-size:11pt}#invoice.tpl-reference .items thead{display:table-header-group}#invoice.tpl-reference .items tr{break-inside:avoid}#invoice.tpl-reference .foot{break-inside:avoid}#invoice.tpl-reference .totals,#invoice.tpl-reference .meta{break-inside:avoid}}
 </style></head><body><section id="invoice" class="paper ${$('invoice').className.replace('paper','').trim()}">${$('invoice').innerHTML}</section></body></html>`;const blob=new Blob([html],{type:'text/html'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='KPM-invoice-'+Date.now()+'.html';a.click();URL.revokeObjectURL(url);});
 window.addEventListener('kpm-signed-in',()=>queueMicrotask(()=>{
  const d=window.KPMInvoiceDraft?.take();if(!d)return;
+ // Capture the original immutable assignment separately from the editable
+ // display date (old drafts or unknown sources conservatively stay legacy).
+ importedLogoIdentity={source:d.source,invoiceNumber:d.invoiceNumber,invoiceDate:d.invoiceDate};
  const fields={invno:d.source==='CRM invoice record'?d.reference:d.invoiceNumber||'',date:d.date,due:d.due,buyer:d.buyer,buyeraddr:d.buyeraddr,buyerphone:d.buyerphone,buyeremail:d.buyeremail,packing:d.packing,courier:d.courier,discount:d.discount,tax:d.tax,payment:d.payment,paymentstatus:d.paymentstatus};
  const [first,...rest]=Array.isArray(d.items)?d.items.slice(0,100):[];
  if(first)Object.assign(fields,{item:first.name,qty:first.qty,price:first.price,hsn:first.hsn,category:first.category,sku:first.sku});
@@ -303,7 +329,7 @@ window.addEventListener('kpm-signed-in',()=>queueMicrotask(()=>{
  const ref=$('pv-order-reference');ref.textContent=d.source==='Marketplace order'&&d.reference?'Order: '+d.reference:'';ref.hidden=!ref.textContent;
  $('extra-items').replaceChildren();rest.forEach(extraLine);showPhoto($('pv-itemphoto'),first?.image);update();
 }));
-window.addEventListener('kpm-signed-out',()=>{$('invno').readOnly=false;$('invno').value='';$('extra-items').replaceChildren();$('pv-order-reference').textContent='';$('pv-order-reference').hidden=true;$('pv-itemphoto').removeAttribute('src');$('pv-itemphoto').hidden=true;});
+window.addEventListener('kpm-signed-out',()=>{importedLogoIdentity=null;$('invno').readOnly=false;$('invno').value='';$('extra-items').replaceChildren();$('pv-order-reference').textContent='';$('pv-order-reference').hidden=true;$('pv-itemphoto').removeAttribute('src');$('pv-itemphoto').hidden=true;});
 $('date').value=new Date(Date.now()+330*60000).toISOString().slice(0,10);applyDesign();readLogo();update();window.addEventListener('storage',e=>{if(e.key===logoKey)readLogo();});
 })();
 </script><script src="../../assets/invoice-draft.js?v=1" defer></script><script src="../../assets/kpm-login.js?v=58" defer></script><script src="../../assets/invoice-profile.js?v=1" defer></script></body></html>

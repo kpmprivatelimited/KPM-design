@@ -26,7 +26,7 @@
  #tab-login-monitor .lm-table tbody td[data-label="Actions"] {display:flex;flex-wrap:wrap;align-items:center}
  #tab-login-monitor .lm-table tbody td:last-child {border-bottom:0}
 }
-</style><link rel="stylesheet" href="../assets/portals.css?v=58"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/admin.css?v=49"><link rel="stylesheet" href="../assets/order-progress.css?v=55"><link rel="stylesheet" href="../assets/admin-access.css?v=57"><link rel="stylesheet" href="../assets/promotions.css?v=1"><link rel="stylesheet" href="../assets/review-photos.css?v=1"><link rel="stylesheet" href="../assets/kpm-brand.css?v=1"></head><body class="ka-admin">
+</style><link rel="stylesheet" href="../assets/portals.css?v=58"><link rel="stylesheet" href="../assets/kpm-care.css?v=54"><link rel="stylesheet" href="../assets/admin.css?v=49"><link rel="stylesheet" href="../assets/order-progress.css?v=55"><link rel="stylesheet" href="../assets/admin-access.css?v=57"><link rel="stylesheet" href="../assets/promotions.css?v=1"><link rel="stylesheet" href="../assets/review-photos.css?v=1"><link rel="stylesheet" href="../assets/kpm-brand.css?v=1"><link rel="stylesheet" href="../assets/kpm-admin-v3.css?v=1"></head><body class="ka-admin kpm-v3-staff">
 <header class="top">
 <button type="button" class="ka-menu" aria-label="All sections" aria-haspopup="dialog"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Menu"/></svg><img class="kpm-brand-mobile-icon" src="../assets/kpm-brand-icon.svg?v=1" alt="" width="31" height="31"></button>
 <span class="ka-crumb"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#PanelsTopLeft"/></svg> Administration <svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ChevronRight"/></svg></span><strong id="ka-current">Dashboard</strong>
@@ -448,7 +448,11 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
  const show=(id,visible)=>{by(id).hidden=!visible;by(id).style.display=visible?'':'none';};
  function sync(){
   const owner=isOwner();
-  const access=window.KPMAuth?.getUser()?.access;
+  const user=window.KPMAuth?.getUser();
+  // Cosmetic role theme only, taken from the existing verified session. Never grants access.
+  if(user?.role==='admin')document.body.dataset.kpmVisualRole=owner?'superadmin':'admin';
+  else delete document.body.dataset.kpmVisualRole;
+  const access=user?.access;
   const map={support:'chat',campaigns:'offers'};
   for(const item of document.querySelectorAll('[data-tab],[data-go],a[href="invoices/"],a[href="integrations/"]')){
    const key=item.dataset.tab||item.dataset.go||(item.getAttribute('href')==='invoices/'?'invoices':'integrations');

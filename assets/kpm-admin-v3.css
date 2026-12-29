@@ -1,0 +1,195 @@
+/* KPM approved v3 staff visual language, adapted to the real Admin portal.
+   Scope is the authenticated Admin/Super Admin shell only. Existing data,
+   authentication, permission controls, invoice print styles and linked editors
+   remain authoritative. No demo scripts, images or remote fonts are imported. */
+@media screen {
+body.ka-admin.kpm-v3-staff[data-kpm-visual-role] {
+  --g:#106749; --g2:#106749; --forest:#104b36; --ink:#172d26;
+  --muted:#60716a; --base:#f5f7f5; --line:#e0e6e1;
+  --mint:#e6f3ec; --gold:#bb832c; --honey:#e3ad5b;
+  --v3-edge:#e0e6e1; --v3-wash:#e6f3ec; --v3-sidebar:244px;
+  --v3-head:76px; --v3-space:22px; --v3-pad:25px; --v3-radius:17px;
+  --v3-shadow:0 2px 3px #0d382303;
+  --v3-chart:#18845e; --v3-chart-soft:#79c0ad; --v3-chart-gold:#e8b45e; --v3-chart-gray:#a0aebe;
+  --v3-heading:#123b2d; --v3-hero-from:#0a4533; --v3-hero-to:#176849;
+  --ui:'DM Sans',system-ui,sans-serif;
+  background:var(--base); color:var(--ink);font:15px/1.45 var(--ui);
+}
+body.ka-admin.kpm-v3-staff[data-kpm-visual-role="superadmin"]{
+  --g:#135e59; --g2:#135e59; --forest:#133e42; --mint:#e4f2ee;
+  --v3-wash:#e4f2ee; --v3-heading:#113b3b; --v3-chart:#137568;
+  --v3-hero-from:#0d353b; --v3-hero-to:#135a54;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] > .top{
+  height:var(--v3-head);margin-left:var(--v3-sidebar);
+  padding-inline:clamp(18px,2.6%,38px);background:#fff;color:var(--ink);
+  border-bottom:1px solid var(--v3-edge);
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .top .ka-crumb{gap:9px;color:var(--muted);font-size:14px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .top #ka-current{font-weight:700;font-size:15px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .top .ka-find{
+  border:1px solid var(--v3-edge);background:#f3f6f3;color:var(--muted);
+  border-radius:10px;font-size:14px;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .top :is(.ka-settings,.ka-find,.ka-menu):hover{background:var(--v3-wash);color:var(--g)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .shell > aside{
+  width:var(--v3-sidebar);background:#fff;color:var(--ink);
+  border-right:1px solid var(--v3-edge);padding:0 15px;scrollbar-color:#cfd9d1 transparent;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #admin-header-brand{
+  height:var(--v3-head);padding-left:8px;justify-content:flex-start;
+  border-bottom:1px solid var(--v3-edge);color:var(--v3-heading);
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #admin-header-brand .kpm-brand-lockup img{width:185px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .shell .nav{
+  padding:9px 0 12px;gap:1px;scrollbar-color:#cfd9d1 transparent
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .side-label{
+  color:#60716a;font-size:11px;letter-spacing:.12em;padding:16px 11px 7px;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .nav :is(a,button){
+  min-height:35px;padding:7px 12px;gap:11px;border-radius:9px;
+  font:500 14px/1.25 var(--ui);color:#46594f;background:transparent;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .nav :is(a,button) svg{color:#60766a}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .nav :is(a,button):hover{color:var(--forest);background:#f0f5f1}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .nav button.active{
+  background:#e2f2e9;color:#086044;font-weight:700;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role="superadmin"] .nav button.active{background:#e3f1ee;color:#105850}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .nav button.active svg{color:var(--g)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-account{
+  color:var(--ink);border-color:var(--v3-edge);padding:10px 4px;gap:11px;min-height:73px
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-account #ka-initials{
+  width:39px;height:39px;border:1px solid #d7e4da;background:#e6efe6;color:#205539;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role="superadmin"] .ka-account #ka-initials{
+  background:#fcf2d9;border-color:#e9ddbd;color:#77551d
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-account #active-admin-role{
+  color:var(--muted);font:600 11.5px/1.35 var(--ui);margin-top:3px;white-space:normal;overflow:visible;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-account .ka-signout{color:var(--g)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .shell>main{
+  margin-left:var(--v3-sidebar);padding:32px clamp(20px,3.2vw,54px) 85px;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab{max-width:1540px;margin-inline:auto}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .pagehead{gap:16px;margin:0 0 var(--v3-space)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .pagehead h1{
+  font:700 clamp(27px,2.55vw,37px)/1.19 'Playfair Display',Georgia,serif;
+  letter-spacing:-.035em;color:var(--v3-heading);
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .pagehead p{font-size:15px;color:var(--muted);line-height:1.55}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) .panel,
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat,
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .live .metrics div{
+  border-color:var(--v3-edge);border-radius:var(--v3-radius);box-shadow:var(--v3-shadow);
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) .panel{padding:var(--v3-pad)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) h2{
+  font:700 19px/1.32 var(--ui);letter-spacing:-.025em;color:var(--ink)
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .panel-head{gap:12px;margin-bottom:17px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab>.panel+.panel{margin-top:var(--v3-space)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stats,
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .live .metrics{
+  gap:clamp(12px,1.35vw,22px);margin-bottom:var(--v3-space)
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat{padding:20px 21px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat small{color:#485c52;font-weight:600;letter-spacing:-.015em}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat strong{
+  font:700 clamp(26px,2.2vw,34px)/1.15 var(--ui);letter-spacing:-.045em;
+  margin:13px 0 8px;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat em{font-size:12px;color:var(--muted)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(.stat:first-child,.live .metrics div:first-child){
+  background:linear-gradient(113deg,var(--v3-hero-from),var(--v3-hero-to));border-color:var(--v3-hero-from);color:white;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(.stat:first-child,.live .metrics div:first-child) :is(small,strong,em){
+  color:white;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard :is(#order-kpis,#ka-secondary) .stat:has(>svg):has(>small){
+  display:grid;grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto auto;
+  align-items:center;column-gap:10px;row-gap:0;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard :is(#order-kpis,#ka-secondary) .stat svg{
+  float:none;grid-column:1;grid-row:1;width:33px;height:33px;padding:8px;border-radius:10px;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard :is(#order-kpis,#ka-secondary) .stat small{grid-column:2;grid-row:1}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard :is(#order-kpis,#ka-secondary) .stat :is(strong,em){grid-column:1/-1}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard #order-kpis .stat em{display:block}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat:not(:first-child):nth-child(2) svg{background:#eef1fb;color:#4b61a4}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat:not(:first-child):nth-child(3) svg{background:#e1f4f0;color:#15766d}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat:not(:first-child):nth-child(4) svg{background:#fcf1da;color:#946526}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat:first-child svg{background:#ffffff23;color:#fff}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-pair{
+  grid-template-columns:minmax(0,1.78fr) minmax(318px,1fr);gap:var(--v3-space)
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #ka-chart{
+  background:repeating-linear-gradient(to top,var(--v3-edge) 0 1px,transparent 1px 25%);height:179px;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #ka-chart span{background:var(--v3-chart);border-radius:5px 5px 0 0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #ka-chart div:last-child span{background:var(--v3-chart-gold)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-tasks button{
+  gap:12px;min-height:51px;font:600 14px/1.35 var(--ui);border-radius:0;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-tasks svg:first-child{
+  width:33px;height:33px;padding:8px;border-radius:10px;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-tasks button:nth-of-type(2) svg:first-child{background:#e9f0fe;color:#3f67a5}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-tasks button:nth-of-type(3) svg:first-child{background:#e3f4ec;color:#08764b}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-tasks button:last-child svg:first-child{background:#f3eeff;color:#7552ad}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) .btn{
+  border-radius:10px;min-height:42px;box-shadow:var(--v3-shadow);font-weight:700;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) .btn.light{
+  background:white;border-color:#d9e1db;color:var(--g)
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) .btn.light:hover{
+  background:#f4f9f5;border-color:#aec7bb;color:var(--forest)
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) .live h3{letter-spacing:-.02em}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) th{
+  background:#f6f9f6;color:#50655e;border-color:var(--v3-edge);
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) td{border-color:#e9efeb}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(.nav a,.nav button,.top button,.btn):focus-visible{
+  outline:3px solid #20a572;outline-offset:2px;
+}
+}
+@media screen and (max-width:1190px){
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .shell>main{padding-inline:23px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat{padding:16px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-pair{grid-template-columns:minmax(0,1.5fr) minmax(285px,1fr)}
+}
+@media screen and (max-width:1070px){
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .ka-pair{grid-template-columns:minmax(0,1fr);gap:15px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) .panel{padding:18px}
+}
+@media screen and (max-width:900px){
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] > .top{
+   height:64px;margin-left:0;padding:0 12px 0 6px;gap:6px;background:#fff;color:var(--ink);
+ }
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .shell>main{margin-left:0;padding:24px 16px 90px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .top :is(.ka-menu,.ka-settings){color:var(--g)}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .top #ka-current{font-size:14px}
+}
+@media screen and (max-width:600px){
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .pagehead{margin-bottom:18px;gap:12px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .pagehead h1{font-size:29px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .stats{gap:10px;margin-bottom:15px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat{padding:14px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard :is(#order-kpis,#ka-secondary) .stat:has(>svg):has(>small){
+   display:block;
+ }
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard :is(#order-kpis,#ka-secondary) .stat svg,
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard #order-kpis .stat em{display:none}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat strong{font-size:23px;margin:10px 0 0}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat small{font-size:13px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .stat:first-child small{color:#fff}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #ka-chart{height:166px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #ka-chart small{white-space:nowrap;font-size:10px;letter-spacing:-.01em}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) .panel{padding:16px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .tab:not(#tab-support) .panel h2{font-size:17px}
+}

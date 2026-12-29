@@ -1,4 +1,6 @@
-import { chromium } from "playwright";
+import {pathToFileURL} from "node:url";
+import {join} from "node:path";
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE).href:"playwright");
 
 const base = "http://127.0.0.1:4173";
 const routes = [
@@ -8,9 +10,34 @@ const routes = [
   "/admin/payments/gateway/", "/admin/products/add/",
   "/about/", "/contact/", "/faq/", "/privacy/", "/terms/", "/shipping/"
 ];
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}) });
 const page = await browser.newPage({ viewport: { width: 1365, height: 900 } });
 const errors = [];
+const capture=async name=>{
+ if(process.env.KPM_VISUAL_REVIEW_DIR){
+  // Let the existing animated brand settle before taking private review captures.
+  await page.waitForTimeout(1800);
+  await page.screenshot({path:join(process.env.KPM_VISUAL_REVIEW_DIR,name+'.png'),animations:'disabled'});
+ }
+};
+async function visualTheme(role){
+ await page.waitForFunction(role=>document.body.dataset.kpmVisualRole===role,role,{timeout:5000});
+ const theme=await page.evaluate(()=>({
+  background:getComputedStyle(document.body).backgroundColor,
+  sidebar:getComputedStyle(document.querySelector(".shell>aside")).backgroundColor,
+  green:getComputedStyle(document.body).getPropertyValue('--g').trim(),
+  heading:getComputedStyle(document.querySelector("#tab-dashboard .pagehead h1")).fontFamily,
+  role:document.querySelector("#active-admin-role").textContent,
+  brand:document.querySelector("#admin-header-brand img").getAttribute("src"),
+  visiblePreviewSwitcher:!!document.querySelector("[data-do^='role:'],[aria-label='Switch portal']")
+ }));
+ if(theme.background!=='rgb(245, 247, 245)'||theme.sidebar!=='rgb(255, 255, 255)'||
+    theme.green!==(role==='superadmin'?'#135e59':'#106749')||
+    !theme.heading.includes("Playfair Display")||theme.role!==(role==='superadmin'?'KPM · Super Admin':'Admin')||
+    !theme.brand.includes('kpm-brand-animated.svg')||theme.visiblePreviewSwitcher)
+  throw Error("Incorrect actual-session v3 theme "+JSON.stringify(theme));
+}
+
 // Test-only API interception: no live account, password or email is used.
 const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
 const sessions = new Map();
@@ -430,7 +457,10 @@ try {
   await page.locator('#dashboard-order-empty').waitFor({timeout:5000});
   await page.locator('#dashboard-order-search').fill('');
   await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
+  await visualTheme("superadmin");
+  await capture("superadmin-desktop-dashboard");
   await page.setViewportSize({width:360,height:800});
+  await capture("superadmin-mobile-dashboard");
   if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1||document.querySelector('.ka-period').clientWidth<290))throw Error('Admin mobile report controls are too narrow');
   await page.locator('.ka-tasks [data-go="payments"]').click();
   await page.locator('#tab-payments.active').waitFor();
@@ -444,6 +474,7 @@ try {
   await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="users"]').click();
   await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
+  await capture("superadmin-desktop-users");
   if(await page.locator('#identity-admin-rows button').count())throw Error("Self deletion available");
   await page.locator('#new-account-name').fill('Demo Admin');
   await page.locator('#new-account-email').fill('demo@example.test');
@@ -645,8 +676,16 @@ try {
   await signIn("admin","ordinary-admin");
   await page.locator('button[data-tab="dashboard"]').click();
   await page.locator('#monitor-categories').getByText('1',{exact:true}).waitFor({timeout:5000});
+  await visualTheme("admin");
+  await capture("admin-desktop-dashboard");
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error("Admin v3 dashboard overflows mobile");
+  await capture("admin-mobile-dashboard");
+  await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="products"]').click();
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
+  await page.locator('#tab-products a[href="products/planned/"]').waitFor({state:"attached"});
+  await capture("admin-desktop-products");
   await page.locator('button[data-tab="customers"]').click();
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
   if(await page.locator('.customer-delete-action').count())throw Error('Ordinary admin has customer delete action');

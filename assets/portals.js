@@ -183,7 +183,8 @@
   const editable=!identity.access||identity.access.offers==='full';
   const [rows,products]=await Promise.all([all('portal/campaigns'),all('portal/campaign-products')]);
   const editor=el('div',null,'promo-editor');
-  area.append(editor,el('h3','Offers, banners and announcements'));
+  const campaignList=el('div',null,'kai-campaign-grid');
+  area.append(editor,el('h3','Offers, banners and announcements'),campaignList);
   const labels={offer:'Offer',banner:'Banner',announcement:'Announcement'};
   const names=new Map(products.map(x=>[x.id,[x.name,x.unit,x.sku,money(x.price_minor)].filter(Boolean).join(' · ')]));
   function edit(row={}){
@@ -273,17 +274,19 @@
    };
   }
   if(editable)edit();
-  if(!rows.length)area.append(line('No promotions yet.'));
+  if(!rows.length)campaignList.append(line('No promotions yet.'));
   for(const x of rows){
    const state=x.status==='published'?x.scheduleStatus||x.status:x.status;
    const dates=[x.startDate&&'From '+x.startDate,x.endDate&&'Through '+x.endDate].filter(Boolean).join(' · ');
-   const n=record(area,x.title,x.description,[labels[x.kind],state,dates&&dates+' IST',x.theme,x.hasImage?'Image attached':'',x.variantId?names.get(x.variantId)||'Product unavailable':'All products'].filter(Boolean).join(' · '));
+   const n=record(campaignList,x.title,x.description,[labels[x.kind],state,dates&&dates+' IST',x.theme,x.hasImage?'Image attached':'',x.variantId?names.get(x.variantId)||'Product unavailable':'All products'].filter(Boolean).join(' · '));
+   window.KPMAdminRest?.campaignCard(n,x,state);
    if(!editable)continue;
    n.append(button('Edit',()=>{edit(x);editor.scrollIntoView({block:'start'})}));
    if(x.status!=='published')act(n,'campaigns',x.id,'published');
    if(x.status!=='archived')act(n,'campaigns',x.id,'archived');
    n.append(button('Delete',()=>confirm('Permanently delete “'+x.title+'” and its attachment?')&&save('campaigns',{id:x.id,revision:x.revision},'DELETE')));
   }
+  window.KPMAdminRest?.campaignBoard(area,campaignList);
  }
  function checkoutEditor(area,cfg,save){
   const box=el('div',null,'checkout-settings');
@@ -506,7 +509,7 @@
  }
  function orderList(host,rows,refresh,mode){
   const admin=user().role==='admin',can=key=>admin&&(!user().access||user().access[key]==='full');
-  const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer',partner=user().role==='partner'&&!!window.KPMPartnerV3,compact=buyer&&mode==='overview'||partner&&mode==='dashboard',v3Orders=buyer&&['overview','orders'].includes(mode)||partner&&['dashboard','orders'].includes(mode);
+  const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer',partner=user().role==='partner'&&!!window.KPMPartnerV3,compact=buyer&&mode==='overview'||partner&&mode==='dashboard',v3Orders=buyer&&['overview','orders'].includes(mode)||partner&&['dashboard','orders','delivery'].includes(mode);
   const controls=el('div',null,'filters'),filter=el('input'),state=el('select'),from=el('input'),to=el('input'),results=el('div');
   filter.placeholder='Search order or item';filter.type='search';
   state.setAttribute('aria-label','Order status');state.add(new Option('All statuses',''));
@@ -523,11 +526,13 @@
    if(host.dataset.review)attention.value='review';
    controls.append(attention);
   }
+  const adminQueue=attention?window.KPMAdminRest?.queueControls(controls,state,attention,mode):null;
   let shown=[];
   if(mode==='reports'&&can('reports'))controls.append(button('Export CSV',()=>download(shown)));
   function render(){
    shown=rows.filter(o=>{
     if(attention?.value==='review'&&(mode==='payments'?o.payment!=='pending':o.status!=='return_requested'))return false;
+    if(adminQueue&&!adminQueue(o))return false;
     const day=new Date(Date.parse(o.createdAt.replace(' ','T')+'Z')+19800000).toISOString().slice(0,10);
     return (!state.value||o.status===state.value)&&(!from.value||day>=from.value)&&(!to.value||day<=to.value)&&JSON.stringify(o).toLowerCase().includes(filter.value.toLowerCase().trim());
    });
@@ -543,7 +548,7 @@
    if(admin){
     const labels=el('div',null,'ka-order ka-order-labels');
     for(const title of ['Order','Placed','Amount','Status'])labels.append(el('span',title));
-    if(mode==='orders')window.KPMAdminInterior?.labels(labels);
+    if(['orders','delivery','payments'].includes(mode))window.KPMAdminInterior?.labels(labels);
     results.append(labels);
    }
    for(const o of shown){
@@ -554,7 +559,7 @@
      if(['rejected','cancelled'].includes(o.status))badge.classList.add('ka-negative');
      else if(!['delivered','refunded'].includes(o.status))badge.classList.add('pending');
      const ref=orderSummaryRef(o);summary.append(ref,el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
-     if(mode==='orders')window.KPMAdminInterior?.summary(summary,o,ref);
+     if(['orders','delivery','payments'].includes(mode))window.KPMAdminInterior?.summary(summary,o,ref);
      n.append(summary);
     }else if(v3Orders){
      n.classList.add('kv3-order-card');const summary=el('summary',null,'kp-order-summary kv3-order-row');
@@ -672,7 +677,7 @@
    if(['overview','dashboard','orders','payments','reports','delivery','tracking','analytics','customer'].includes(key)){
     const section=admin&&['payments','delivery','reports'].includes(key)?key:'orders';
     const canList=identity.access?.[section]!=='none';
-    const partnerDashboard=identity.role==='partner'&&key==='dashboard'&&!!window.KPMPartnerV3;
+    const partnerDashboard=identity.role==='partner'&&['dashboard','analytics'].includes(key)&&!!window.KPMPartnerV3;
     const partnerExtras=partnerDashboard?Promise.all([all('inventory'),all('portal/earnings').catch(()=>null)]).then(result=>({result}),error=>({error})):null;
     const orders=canList?await all('orders'+(customer?'?customer='+encodeURIComponent(customer):section!=='orders'?'?view='+section:'')):[];
     if(key==='overview'){
@@ -680,8 +685,8 @@
      if(identity.role==='customer')customerOverview(area,orders,points,addresses,refresh);
      else{metrics(area,{'Reward points':points[0]?.available_points??Math.max(0,points[0]?.points_balance??0),'Saved addresses':addresses.length});area.append(button('Shop now',()=>location.assign('../')))}
     }
-    if(key==='dashboard'){
-     if(partnerDashboard){const extra=await partnerExtras;if(extra.error)throw extra.error;const [inventory,earnings]=extra.result;KPMPartnerV3.renderDashboard({area,orders,inventory,earnings,refresh,refreshButton,orderList,el,button,money});}
+    if(key==='dashboard'||partnerDashboard){
+     if(partnerDashboard){const extra=await partnerExtras;if(extra.error)throw extra.error;const [inventory,earnings]=extra.result;KPMPartnerV3.renderDashboard({area,orders,inventory,earnings,refresh,refreshButton,orderList,el,button,money,pageKey:key});}
      else{const items=await all('inventory');metrics(area,{'Active listings':items.filter(x=>x.active&&x.productStatus==='published').length,'Out of stock':items.filter(x=>!x.quantity).length})}
     }
     if(canList&&!partnerDashboard&&!(key==='overview'&&identity.role==='customer'))orderList(area,orders,refresh,key);
@@ -747,7 +752,7 @@
      }));
     }
     for(const x of docs){
-     const row=record(area,x.display_name,x.document_type,x.review_status,date(x.uploaded_at));
+     const row=record(area,x.display_name,x.document_type,x.review_status,date(x.uploaded_at));if(identity.role==='partner')row.classList.add('kpv3-document-record');
      row.append(button('View document',async()=>{
       const img=el('img');img.alt=x.document_type;img.style.maxWidth='100%';
       img.src='data:image/jpeg;base64,'+(await api('portal/document?id='+encodeURIComponent(x.id))).jpeg;
@@ -757,7 +762,7 @@
     }
    }
    if(key==='delivery'&&admin){
-    const rates=el('div');rateEditor(rates,await all('portal/rates'),save,identity.superAdmin);area.prepend(rates);
+    const rates=el('div',null,'kai-rate-panel');rateEditor(rates,await all('portal/rates'),save,identity.superAdmin);area.classList.add('kai-delivery-workspace');area.prepend(rates);
    }
    if(key==='payments'&&identity.superAdmin){
     checkoutEditor(area,await api('portal/checkout-config'),save);
@@ -772,7 +777,7 @@
     area.append(el('h3','Delivered and paid items'),line('Estimated proceeds before settlement. Payments are made separately.'));
     const earnings=await all('portal/earnings');
     if(!earnings.length)area.append(line('No eligible order lines.'));
-    for(const x of earnings)record(area,x.order_id,x.partner_id,'Gross '+money(x.gross),x.commission==null?'No rate at checkout':'Commission '+money(x.commission)+' · Net '+money(x.gross-x.commission));
+    for(const x of earnings){const row=record(area,x.order_id,x.partner_id,'Gross '+money(x.gross),x.commission==null?'No rate at checkout':'Commission '+money(x.commission)+' · Net '+money(x.gross-x.commission));if(identity.role==='partner')row.classList.add('kpv3-earning-record')}
    }
    if(key==='campaigns'&&admin){
     await campaignEditor(area,identity,save,act);
@@ -786,15 +791,17 @@
    }
    if(key==='onboarding'){
     const p=await api('portal/business');
-    record(area,p.display_name,p.legal_name,p.approval_status);
+    const business=record(area,p.display_name,p.legal_name,p.approval_status);if(identity.role==='partner')business.classList.add('kpv3-business-record');
     area.append(form('Update profile',[['type','Business type','text',p.business_type||'',80]],v=>save('business',v)));
    }
    if(key==='support')area.append(line('Contact the KPM team for orders, payments, returns or account help.'),button('Open KPM Care',()=>document.getElementById('kpm-support-launcher')?.click()));
    if(['inventory','products'].includes(key)){
     if(key==='products')area.append(form('Submit for review',[['name','Product name'],['description','Description','text','',1500],['price','Price in paise','number'],['quantity','Stock','number']],v=>save('listings',{...v,price:Number(v.price),quantity:Number(v.quantity)})));
     const rows=await all('inventory');
+    if(identity.role==='partner'&&window.KPMPartnerV3)area.classList.add(key==='products'?'kpv3-products':'kpv3-inventory');
     for(const x of rows){
      const n=record(area,x.name,x.productStatus+' · '+money(x.priceMinor)+' · '+x.quantity+' in stock');
+     if(identity.role==='partner')window.KPMPartnerV3?.productRow(n,x,key);
      if(key==='inventory')n.append(form('Update stock',[['quantity','Quantity','number',x.quantity]],async v=>{
       await api('inventory',{variantId:x.variantId,expectedQuantity:x.quantity,quantity:Number(v.quantity)},'PATCH');await refresh();
      }));
@@ -805,7 +812,7 @@
     for(const kind of [key.slice(0,-1)])area.append(form('Submit '+kind,[['title','Title','text','',90],['description','Announcement','text','',350]],v=>save('campaigns',{kind,...v})));
     for(const x of await all('portal/campaigns')){
      if(!admin&&key!==x.kind+'s')continue;
-     const n=record(area,x.title,x.description,x.status);
+     const n=record(area,x.title,x.description,x.status);if(identity.role==='partner')n.classList.add('kpv3-campaign-record');
 
     }
    }
@@ -817,15 +824,18 @@
      const pending=rows.filter(x=>x.moderation_status==='pending').length;
      area.append(line(pending+' awaiting approval · Only approved reviews appear on products.'));
     }
-    if(!rows.length)area.append(line(dataset==='reviews'?'No customer reviews yet.':'No records yet.'));
+    const board=admin&&['reviews','rewards'].includes(dataset)?el('div',null,'kai-'+dataset+'-list'):area;
+    if(board!==area)area.append(board);
+    if(!rows.length)board.append(line(dataset==='reviews'?'No customer reviews yet.':'No records yet.'));
     for(const x of rows){
      if(dataset==='listings'){
       const n=record(area,x.name,x.display_name,x.description,money(x.price_minor));
       for(const s of ['published','rejected'])act(n,dataset,x.id,s);
      }
      if(dataset==='reviews'){
-      const n=record(area,x.name,x.rating+' / 5 · '+x.moderation_status,x.body);
+      const n=record(board,x.name,x.rating+' / 5 · '+x.moderation_status,x.body);if(identity.role==='partner')n.classList.add('kpv3-review-record');
       if(admin){
+       window.KPMAdminRest?.reviewCard(n,x);
        if(x.orderId)n.append(line('Order '+(x.orderNumber||x.orderId)));
        let approve;
        const controls=el('div');
@@ -839,20 +849,23 @@
        n.append(controls);
       }
      }
-     if(dataset==='settlements')record(area,money(x.amount_minor),x.status,x.partner_id,[x.period_start,x.period_end].filter(Boolean).join(' – '));
+     if(dataset==='settlements'){const row=record(area,money(x.amount_minor),x.status,x.partner_id,[x.period_start,x.period_end].filter(Boolean).join(' – '));if(identity.role==='partner')row.classList.add('kpv3-settlement-record')}
      if(dataset==='audit')record(area,x.action,date(x.created_at),x.entity_type,x.entity_id,x.actor_user_id);
      if(dataset==='rewards'){
       const available=x.available_points??Math.max(0,x.points_balance),delivered=x.delivered_orders??0;
-      const n=record(area,(admin?x.points_balance:available)+' points',admin?x.customer_id:'Available balance',delivered+' qualifying delivered orders',x.points_balance<0?'Points reversal debt: '+(-x.points_balance)+' points; future earnings will offset it.':'');
+      const n=record(board,(admin?x.points_balance:available)+' points',admin?x.customer_id:'Available balance',delivered+' qualifying delivered orders',x.points_balance<0?'Points reversal debt: '+(-x.points_balance)+' points; future earnings will offset it.':'');
       n.append(line('Earn 5 points for every 2 delivered orders. Redeem 20 points for ₹20 off at checkout.'));
+      if(admin)window.KPMAdminRest?.rewardCard(n,x);
       if(!admin)n.append(line(available>=20?'Coupon unlocked — select KPM Rewards at checkout.':(20-available)+' more points to unlock your coupon.'),button('Shop now',()=>location.assign('../')));
      }
     }
+    if(admin&&dataset==='reviews')window.KPMAdminRest?.reviewBoard(area,board);
+    if(admin&&dataset==='rewards')window.KPMAdminRest?.rewardBoard(area,board);
    }
    if(identity.access?.[({campaigns:'offers',listings:'products'})[key]||key]==='view'&&['listings','campaigns','reviews'].includes(key)){
     area.querySelectorAll('form,.record button').forEach(n=>n.remove());
    }
-   if(user()===identity&&versions.get(host)===rev)notice.replaceWith(area);
+   if(user()===identity&&versions.get(host)===rev){if(identity.role==='partner')window.KPMPartnerV3?.decorate(key,area);notice.replaceWith(area)}
   }catch(e){notice.textContent=e.message}
  }
  function show(key){

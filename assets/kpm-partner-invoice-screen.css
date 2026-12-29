@@ -1,0 +1,10 @@
+/* Screen editor chrome only. Invoice paper, print, download and policy untouched. */
+@media screen {
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)){background:#f5f7f5;color:#172d26;font-family:'DM Sans',Arial,sans-serif}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate))>.top{min-height:76px;height:auto;background:white;color:#172d26;border-bottom:1px solid #e0e6e1;padding:10px 3%;gap:10px}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate))>.top .kpm-brand-lockup img{width:158px}.kpv3-invoice-studio:not(:has(> #kpm-login-gate))>.top .kpm-brand-caption{color:#60716a}.kpv3-invoice-studio:not(:has(> #kpm-login-gate))>.top a{color:#106749;font-weight:700}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .wrap>.head h1{font:700 clamp(26px,2.5vw,37px)/1.22 'Playfair Display',Georgia,serif;color:#123b2d;letter-spacing:-.035em}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .wrap>.head .muted{color:#60716a}.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel{border:1px solid #e0e6e1;border-radius:17px;background:white;padding:22px;box-shadow:0 2px 3px #0d382303}
+.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel h2{font-size:20px;color:#123b2d}.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel :is(input,select,textarea){border-color:#d9e1db;border-radius:9px;min-height:40px}.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel .actions{gap:8px}.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel .btn{border-radius:10px;min-height:42px;font-weight:700}
+@media(max-width:700px){.kpv3-invoice-studio:not(:has(> #kpm-login-gate))>.top .kpm-brand-lockup img{width:112px}.kpv3-invoice-studio:not(:has(> #kpm-login-gate)) .layout>.panel{padding:15px}}
+}

@@ -280,13 +280,15 @@
    const dates=[x.startDate&&'From '+x.startDate,x.endDate&&'Through '+x.endDate].filter(Boolean).join(' · ');
    const n=record(campaignList,x.title,x.description,[labels[x.kind],state,dates&&dates+' IST',x.theme,x.hasImage?'Image attached':'',x.variantId?names.get(x.variantId)||'Product unavailable':'All products'].filter(Boolean).join(' · '));
    window.KPMAdminRest?.campaignCard(n,x,state);
-   if(!editable)continue;
-   n.append(button('Edit',()=>{edit(x);editor.scrollIntoView({block:'start'})}));
+   window.KPMV3Supplementary?.campaignCard(n,x,()=>api('portal/campaign-image?id='+encodeURIComponent(x.id)+'&v='+encodeURIComponent(x.revision)));
+   if(!editable){window.KPMV3Supplementary?.campaignActions(n,x);continue;}
+   n.append(button('Edit',()=>{edit(x);if(window.KPMV3Supplementary)window.KPMV3Supplementary.campaignOpen(editor);else editor.scrollIntoView({block:'start'})}));
    if(x.status!=='published')act(n,'campaigns',x.id,'published');
    if(x.status!=='archived')act(n,'campaigns',x.id,'archived');
-   n.append(button('Delete',()=>confirm('Permanently delete “'+x.title+'” and its attachment?')&&save('campaigns',{id:x.id,revision:x.revision},'DELETE')));
+   n.append(button('Delete',()=>confirm('Permanently delete “'+x.title+'” and its attachment?')&&save('campaigns',{id:x.id,revision:x.revision},'DELETE')));window.KPMV3Supplementary?.campaignActions(n,x);
   }
   window.KPMAdminRest?.campaignBoard(area,campaignList);
+  window.KPMV3Supplementary?.campaignEditor(area,editor,edit,editable);
  }
  function checkoutEditor(area,cfg,save){
   const box=el('div',null,'checkout-settings');
@@ -308,7 +310,7 @@
    if(!cod.checked&&!cfg.gateway&&!cfg.upi)return alert('Enable online checkout before disabling cash on delivery.');
    return save('checkout-config',{bank:cfg.bank??null,cod:cod.checked,version:cfg.version,openOrderLimit:unlimited.checked?0:limit.valueAsNumber});
   }));
-  area.prepend(box);
+  area.prepend(box);return box;
  }
  // Check only while the customer is looking at orders or the account overview.
  let reviewTimer,reviewDialog,reviewBusy=false;
@@ -529,6 +531,7 @@
   if(admin&&mode==='orders')window.KPMAdminInterior?.controls(controls,state);
   const attention=admin&&['payments','delivery'].includes(mode)?el('select'):null;
   if(attention){
+   results.classList.add('kxo-queue-results');
    const payments=mode==='payments';
    attention.setAttribute('aria-label',payments?'Payment review':'Return review');
    attention.add(new Option('All orders',''));
@@ -536,9 +539,10 @@
    if(host.dataset.review)attention.value='review';
    controls.append(attention);
   }
-  const adminQueue=attention?window.KPMAdminRest?.queueControls(controls,state,attention,mode):null;
+  const adminQueue=attention?(window.KPMOperationalV3?.queueControls(controls,state,attention,mode,filter,from,to)??window.KPMAdminRest?.queueControls(controls,state,attention,mode)):null;
   let shown=[];
   if(mode==='reports'&&can('reports'))controls.append(button('Export CSV',()=>download(shown)));
+  if(admin&&mode==='reports')window.KPMAdminFinal?.reportControls(controls,from,to);
   function render(){
    shown=rows.filter(o=>{
     if(attention?.value==='review'&&(mode==='payments'?o.payment!=='pending':o.status!=='return_requested'))return false;
@@ -547,7 +551,7 @@
     return (!state.value||o.status===state.value)&&(!from.value||day>=from.value)&&(!to.value||day<=to.value)&&JSON.stringify(o).toLowerCase().includes(filter.value.toLowerCase().trim());
    });
    results.replaceChildren();
-   if(!shown.length){results.append(line(rows.length?'No matching orders.':'No orders yet.'));return}
+   if(!shown.length){if(admin&&mode==='reports')window.KPMAdminFinal?.reportChart(results,shown,money);results.append(line(rows.length?'No matching orders.':'No orders yet.'));return}
    const stats={'Orders':shown.length,'Delivered value':money(shown.filter(o=>o.status==='delivered').reduce((n,o)=>n+o.totalMinor,0))};
    if(admin){
     stats['To verify']=shown.filter(o=>o.payment==='pending').length;
@@ -571,6 +575,7 @@
      else if(!['delivered','refunded'].includes(o.status))badge.classList.add('pending');
      const ref=orderSummaryRef(o);summary.append(ref,el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
      if(['orders','delivery','payments','reports'].includes(mode))window.KPMAdminInterior?.summary(summary,o,ref);
+     if(mode==='payments')window.KPMOperationalV3?.paymentSummary(summary,o,orderNumber);
      n.append(summary);
     }else if(v3Orders){
      n.classList.add('kv3-order-card');const summary=el('summary',null,'kp-order-summary kv3-order-row');
@@ -672,6 +677,7 @@
  }
  const versions=new WeakMap();
  async function load(host,key,customer){
+  if(['payments','delivery'].includes(key))window.KPMOperationalV3?.clearPanel(key);
   const identity=user(),rev=Symbol();
   versions.set(host,rev);host.replaceChildren();
   if(!identity)return;
@@ -701,6 +707,7 @@
      else{const items=await all('inventory');metrics(area,{'Active listings':items.filter(x=>x.active&&x.productStatus==='published').length,'Out of stock':items.filter(x=>!x.quantity).length})}
     }
     if(canList&&!partnerDashboard&&!(key==='overview'&&identity.role==='customer'))orderList(area,orders,refresh,key);
+    if(admin&&key==='reports')window.KPMAdminFinal?.reportRefresh(area,refreshButton);
     if(customer){
      if(identity.superAdmin){
       const key=crypto.randomUUID();
@@ -772,6 +779,7 @@
      if(admin&&x.review_status==='pending')for(const status of ['verified','rejected'])row.append(button('Mark '+status,()=>confirm('Mark this document '+status+'?')&&save('documents',{id:x.id,status})));
     }
    }
+   if(key==='listings'&&identity.superAdmin)window.KPMV3Supplementary?.submissionDocs(area);
    if(key==='delivery'&&admin){
     const rates=el('div',null,'kai-rate-panel');rateEditor(rates,await all('portal/rates'),save,identity.superAdmin);area.classList.add('kai-delivery-workspace');area.prepend(rates);
    }
@@ -798,6 +806,7 @@
      row.append(form('Apply discount',[['discount','Whole percent (1–99)','number',x.percent??'']],v=>confirm('Apply '+v.discount+'% off '+x.name+'?')&&save('discounts',{id:x.id,percent:Number(v.discount)})));
      if(x.percent)row.append(button('Remove discount',()=>confirm('Restore list price?')&&save('discounts',{id:x.id},'DELETE')));
     }
+    window.KPMV3Supplementary?.campaignDiscounts(area);
 
    }
    if(key==='onboarding'){
@@ -841,7 +850,7 @@
     for(const x of rows){
      if(dataset==='listings'){
       const n=record(area,x.name,x.display_name,x.description,money(x.price_minor));
-      for(const s of ['published','rejected'])act(n,dataset,x.id,s);
+      for(const s of ['published','rejected'])act(n,dataset,x.id,s);if(admin)window.KPMV3Supplementary?.submissionCard(n,x);
      }
      if(dataset==='reviews'){
       const n=record(board,x.name,x.rating+' / 5 · '+x.moderation_status,x.body);if(identity.role==='partner')n.classList.add('kpv3-review-record');
@@ -857,16 +866,16 @@
         controls.append(decision);
        }
        if(x.photoCount)moderationPhotos(n,x,approve);
-       n.append(controls);
+       n.append(controls);window.KPMV3Supplementary?.reviewCard(n,x);
       }
      }
      if(dataset==='settlements'){const row=record(area,money(x.amount_minor),x.status,x.partner_id,[x.period_start,x.period_end].filter(Boolean).join(' – '));if(identity.role==='partner')row.classList.add('kpv3-settlement-record')}
-     if(dataset==='audit'){const card=record(area,x.action,date(x.created_at),x.entity_type,x.entity_id,x.actor_user_id);if(admin)window.KPMAdminFinal?.auditCard(card);}
+     if(dataset==='audit'){const card=record(area,x.action,date(x.created_at),x.entity_type,x.entity_id,x.actor_user_id);if(admin)window.KPMAdminFinal?.auditCard(card,x);}
      if(dataset==='rewards'){
       const available=x.available_points??Math.max(0,x.points_balance),delivered=x.delivered_orders??0;
       const n=record(board,(admin?x.points_balance:available)+' points',admin?x.customer_id:'Available balance',delivered+' qualifying delivered orders',x.points_balance<0?'Points reversal debt: '+(-x.points_balance)+' points; future earnings will offset it.':'');
       n.append(line('Earn 5 points for every 2 delivered orders. Redeem 20 points for ₹20 off at checkout.'));
-      if(admin)window.KPMAdminRest?.rewardCard(n,x);
+      if(admin){window.KPMAdminRest?.rewardCard(n,x);window.KPMV3Supplementary?.rewardCard(n,x,available);}
       if(!admin)n.append(line(available>=20?'Coupon unlocked — select KPM Rewards at checkout.':(20-available)+' more points to unlock your coupon.'),button('Shop now',()=>location.assign('../')));
      }
     }
@@ -877,7 +886,7 @@
    if(identity.access?.[({campaigns:'offers',listings:'products'})[key]||key]==='view'&&['listings','campaigns','reviews'].includes(key)){
     area.querySelectorAll('form,.record button').forEach(n=>n.remove());
    }
-   if(user()===identity&&versions.get(host)===rev){if(identity.role==='partner')window.KPMPartnerV3?.decorate(key,area);notice.replaceWith(area)}
+   if(user()===identity&&versions.get(host)===rev){if(identity.role==='partner')window.KPMPartnerV3?.decorate(key,area);notice.replaceWith(area);if(admin&&['payments','delivery'].includes(key))window.KPMOperationalV3?.finishQueue(area,refreshButton,key);if(key==='payments'&&identity.superAdmin){const panel=area.querySelector('.checkout-settings');if(panel)window.KPMOperationalV3?.ownerPanel(panel,'payments');}if(key==='delivery'&&admin){const panel=area.querySelector('.kai-rate-panel');if(panel)window.KPMOperationalV3?.ownerPanel(panel,'delivery');}}
   }catch(e){notice.textContent=e.message}
  }
  function show(key){

@@ -1,0 +1,36 @@
+/* V3 Care workspace keeps the actual inbox, call, details and assignment panes.
+   Expanded and compact views retain the original dedicated inbox layout. */
+.ka-admin .kc-layout .kc-expand{display:none}
+.ka-admin.kpm-v3-staff #tab-whatsapp .cols{align-items:start}
+.ka-admin.kpm-v3-staff #tab-whatsapp .panel-head h2{font-size:18px}
+.ka-admin.kpm-v3-staff #tab-whatsapp #wa-account-draft{scroll-margin-top:100px}
+@media(min-width:1280px){
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kc-layout .kc-expand{display:inline-flex;flex:none;margin-left:auto;color:#176549;border:1px solid #dce5df;min-height:42px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role]:has(#tab-support.active .kc-layout:not(.kc-expanded)) header.top:not(#kpm-support-launcher){display:flex!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role]:has(#tab-support.active .kc-layout:not(.kc-expanded)) .shell>aside{display:block;position:fixed;left:0;top:0;height:100dvh;width:var(--v3-sidebar);box-shadow:none;z-index:30}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role]:has(#tab-support.active .kc-layout:not(.kc-expanded)) .shell>main{margin-left:var(--v3-sidebar);padding:24px clamp(16px,2.2vw,36px) 28px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active:has(.kc-layout:not(.kc-expanded))>.pagehead{display:flex!important;margin-bottom:16px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active:has(.kc-layout:not(.kc-expanded)) #support-workspace{border:1px solid #e0e6e1;border-radius:17px;overflow:hidden}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded){height:calc(100dvh - 222px);min-height:520px;grid-template-columns:clamp(218px,19vw,270px) minmax(0,1fr) clamp(208px,18vw,268px);grid-template-rows:64px minmax(0,1fr)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) .kc-rail{display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) .kc-bar{grid-area:1/1/2/-1;padding-inline:14px;gap:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) :is(.kc-wordmark,.kc-caption,.kc-agent){display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) .kc-tabs{margin-left:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) .kc-tabs button{min-width:90px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) .kc-queue{grid-area:2/1}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) :is(.kc-log,#kpm-support-panel.kc-desk){grid-area:2/2}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) .kc-details{grid-area:2/3;padding:14px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) #kpm-support-panel.kc-desk .kpm-chat-form{margin-inline:10px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded) #kpm-support-panel.kc-desk .kpm-top{padding:12px 10px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role]:has(#tab-support.active .kc-layout.kc-expanded) header.top:not(#kpm-support-launcher){display:none!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role]:has(#tab-support.active .kc-layout:not(.kc-expanded))>.care-call[data-care=admin].kc-connected{inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(560px,94vw);height:min(690px,90dvh);max-height:90dvh}
+}
+@media(min-width:761px) and (max-width:1279px){.ka-admin .kc-layout .kc-tabs{margin-left:0;gap:2px}.ka-admin .kc-layout .kc-tabs button{min-width:90px}}
+.ka-admin.kpm-v3-staff #tab-whatsapp .wa-page-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+
+.ka-admin #tab-whatsapp .wa-template-list{display:grid;gap:0}
+.ka-admin #tab-whatsapp .wa-template-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.ka-admin #tab-whatsapp .wa-template-row:last-child{border-bottom:0}
+.ka-admin #tab-whatsapp .wa-template-row>div{min-width:0;display:grid;gap:4px}
+.ka-admin #tab-whatsapp .wa-template-row small{font-size:12px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.ka-admin #tab-whatsapp .wa-template-row .pill{flex:none}

@@ -102,6 +102,7 @@ await page.route(apiBase+'/commerce/catalogue**',route=>{
  if(method==='DELETE')listings=[];
  return route.fulfill({headers,json:{products:listings,categories:groups}});
 });
+let allowOrdinaryMonitor=false;
 const admins=[{id:"root",username:"kpm",name:"KPM",email:"owner@example.test",status:"active",self:true,superAdmin:true}];
 let pendingRole = null,pendingUsername=null;
 const mockCustomer={id:'22222222-2222-4222-8222-222222222222',name:'Registered Test Customer',username:'real-test-user',email:'customer@example.test',phone:null,status:'active',created_at:'2026-12-01 12:00:00',orders:2,cancelled:1,last_login:1797336000};
@@ -113,8 +114,8 @@ await page.route(accountPrefix + "**", async route => {
   const json = (status, body) => route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
   if(path.startsWith("login-monitor")){
-    const actor=sessions.get((req.headers().authorization||"").slice(7));if(!actor?.superAdmin)return json(403,{});
-    const permissions=["live","history","activity","alerts","export"],owner=true;
+    const actor=sessions.get((req.headers().authorization||"").slice(7));if(!actor?.superAdmin&&!(actor?.role==="admin"&&allowOrdinaryMonitor))return json(403,{});
+    const owner=actor.superAdmin===true,permissions=owner?["live","history","activity","alerts","export"]:["live"];
     if(path==="login-monitor/access")return json(200,{permissions,owner});
     const section=new URL(req.url()).searchParams.get("section");
     const now=Math.floor(Date.now()/1000);
@@ -267,6 +268,7 @@ await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
   return route.fulfill({headers,json:{data:{id:'new-offer'}}});
  }
  if(r.url().includes('/portal/audit?'))return route.fulfill({headers,json:{data:[{action:'fixture.updated',created_at:'2026-12-12 10:00:00',entity_type:'test',entity_id:'fixture',actor_user_id:'synthetic'}]}});
+ if(r.url().includes('/portal/listings?')&&r.method()==='GET')return route.fulfill({headers,json:{data:[{id:'listing-synthetic',name:'Synthetic listing for review',description:'Synthetic description only',status:'pending_review',display_name:'Test partner',price_minor:2750}]}});
  if(r.url().includes('/portal/rewards'))return route.fulfill({headers,json:{data:[{customer_id:'customer',points_balance:20,available_points:20,earned_points:20,delivered_orders:8}]}});
  if(r.url().includes('/portal/quote?'))return route.fulfill({headers,json:{data:{fee:1290,packing:290,courier:1000,manualUPI:true,methods:{upi:true,cod:true,netbanking:false}}}});
  if(r.url().endsWith('/portal/upi-proof')){
@@ -645,21 +647,21 @@ try {
   orderFixtures=[billingFixture,{...billingFixture,id:'return-fixture',orderNumber:'26121200002',status:'return_requested',invoiceNumber:null,invoiceDate:null,returnReason:'Synthetic return'},{...billingFixture,id:'pending-fixture',orderNumber:'26121200003',status:'requested',payment:'pending',invoiceNumber:null,invoiceDate:null}];
   await page.locator('button[data-tab="delivery"]').click();
   await page.locator('#tab-delivery .kai-order-row').first().waitFor({timeout:5000});
-  await page.locator('#tab-delivery .kai-rest-segment button[data-value=returns]').click();
+  await page.locator('#tab-delivery .kxo-segment button[data-value=returns]').click();
   if(await page.locator('#tab-delivery .kai-order-row').count()!==1||!(await page.locator('#tab-delivery .kai-order-row').textContent()).includes('26121200002'))throw Error('Return queue group did not preserve actual filtered data');
-  await page.locator('#tab-delivery .kai-rest-segment button[data-value=shipments]').click();
+  await page.locator('#tab-delivery .kxo-segment button[data-value=shipments]').click();
   if(await page.locator('#tab-delivery .kai-order-row').count()!==1||!(await page.locator('#tab-delivery .kai-order-row').textContent()).includes('26121200001'))throw Error('Shipment queue group did not preserve actual filtered data');
-  await page.locator('#tab-delivery .kai-rest-segment button[data-value=""]').click();
+  await page.locator('#tab-delivery .kxo-segment button[data-value=""]').click();
   await capture('superadmin-desktop-delivery');
   await page.setViewportSize({width:390,height:844});
   if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Delivery interior mobile overflow');
   await capture('superadmin-mobile-delivery');await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="payments"]').click();
   await page.locator('#tab-payments .kai-order-row').first().waitFor({timeout:5000});
-  await page.locator('#tab-payments .kai-rest-segment button[data-value=review]').click();
+  await page.locator('#tab-payments .kxo-segment button[data-value=review]').click();
   if(await page.locator('#tab-payments .kai-order-row').count()!==1||!(await page.locator('#tab-payments .kai-order-row').textContent()).includes('26121200003'))throw Error('Payment verification quick group failed');
   if(await page.locator('#tab-payments select[aria-label="Payment review"]').inputValue()!=='review')throw Error('Pending verification selection lost original filter');
-  await page.locator('#tab-payments .kai-rest-segment button[data-value=""]').click();
+  await page.locator('#tab-payments .kxo-segment button[data-value=""]').click();
   await capture('superadmin-desktop-payments');
   await page.setViewportSize({width:390,height:844});
   if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Payments interior mobile overflow');
@@ -669,7 +671,7 @@ try {
   await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
   await capture("superadmin-desktop-users");
   if(await page.locator('#identity-admin-rows button').count())throw Error("Self deletion available");
-  await page.locator('#new-account-name').fill('Demo Admin');
+  await page.locator('#kaf-create-open').click();await page.locator('#new-account-name').fill('Demo Admin');
   await page.locator('#new-account-email').fill('demo@example.test');
   await page.locator('#admin-username').fill('testmanager');
   await page.locator('#create-identity-account').click();
@@ -682,8 +684,9 @@ try {
   await page.locator('#kpm-action-code').fill('123456',{timeout:5000});
   await page.getByRole('button',{name:'Verify and continue'}).click();
   await page.locator('#identity-admin-rows').getByText('testmanager',{exact:true}).waitFor({timeout:5000});
+  if(await page.locator('.kaf-create-editor').getAttribute('open')!==null)await page.locator('.kaf-create-editor>summary').click();
   if(await page.locator('#admin-link').count())throw Error('Invitation link remains');
-  await page.locator('#identity-admin-rows').getByText('Turn off email TFA').waitFor({timeout:5000});
+  await page.locator('#identity-admin-rows .kaf-row-actions>summary').click();await page.locator('#identity-admin-rows').getByText('Turn off email TFA').waitFor({timeout:5000});
   await page.locator('#identity-admin-rows').getByText('Custom access').click();
   if(await page.inputValue('#access-chat')!=='full')throw Error('Missing saved chat access');
   await page.locator('#access-chat').selectOption('view');
@@ -691,14 +694,14 @@ try {
   await page.locator('#admin-submit').click();
   await page.locator('#admin-confirm').waitFor({state:'hidden',timeout:4000});
   if(admins[1].access.chat!=='view')throw Error('Access change was not sent');
-  await page.locator('#identity-admin-rows').getByText('Edit & set password').click();
+  if(!(await page.locator('#identity-admin-rows .kaf-row-actions').getAttribute('open')!==null))await page.locator('#identity-admin-rows .kaf-row-actions>summary').click();await page.locator('#identity-admin-rows').getByText('Edit & set password').click();
   await page.locator('#admin-edit-username').fill('updatedmanager');
   await page.locator('#admin-new-password').fill('Updated-test-password-456');
   await page.locator('#admin-new-confirm').fill('Updated-test-password-456');
   await page.locator('#admin-confirm-password').fill('Test-only-password-123');
   await page.locator('#admin-submit').click();
   await page.locator('#identity-admin-rows').getByText('updatedmanager',{exact:true}).waitFor({timeout:5000});
-  await page.locator('#identity-admin-rows').getByText('Delete admin').click({timeout:5000});
+  if(await page.locator('#identity-admin-rows .kaf-row-actions').getAttribute('open')===null)await page.locator('#identity-admin-rows .kaf-row-actions>summary').click();await page.locator('#identity-admin-rows').getByText('Delete admin').click({timeout:5000});
   await page.locator('#admin-confirm-password').fill('Test-only-password-123');
   await page.locator('#admin-submit').click();
   await page.locator('#identity-admin-rows').getByText('updatedmanager').waitFor({state:'detached',timeout:5000});
@@ -708,16 +711,16 @@ try {
   await page.locator('button[data-tab="customers"]').click();
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
   if((await page.locator('#customer-admin-rows').innerText()).includes('Priya S.'))throw Error('Sample customer remains');
-  await page.locator('#tab-customers .kai-rest-segment button[data-value=active]').click();
+  await page.locator('#tab-customers .kxo-extra-toggle').click();await page.locator('#customer-admin-status').selectOption('active');
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
   await capture('superadmin-desktop-customers');
   await page.setViewportSize({width:390,height:844});
   if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Customer directory mobile overflow');
   await capture('superadmin-mobile-customers');await page.setViewportSize({width:1365,height:900});
-  await page.locator('#tab-customers .kai-rest-segment button[data-value=""]').click();
+  await page.locator('#customer-admin-status').selectOption('');
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
 
-  await page.locator('#customer-admin-rows').getByText('View details',{exact:true}).click();
+  await page.locator('#customer-admin-rows').locator('.customer-admin-open').click();
   await page.locator('#customer-tfa').getByText('TFA reset').click({timeout:5000});
   await page.locator('#kpm-security-dialog').getByText(/real-test-user/).waitFor({timeout:5000});
   await page.locator('#kpm-security-dialog .kpm-login-secondary').click();
@@ -740,13 +743,13 @@ try {
   await page.locator("header").getByRole("button",{name:"Logout",exact:true}).waitFor();
   await page.locator('button[data-tab="partners"]').click();
   await page.locator("#partner-list-rows .partner-open").waitFor({timeout:5000});
-  await page.locator('#tab-partners .kai-rest-segment button[data-value="Pending KYC"]').click();
+  await page.locator('#tab-partners .kxo-segment button[data-value=__pending]').click();
   await page.locator("#partner-list-rows .partner-open").waitFor({timeout:5000});
   await capture('superadmin-desktop-partners');
   await page.setViewportSize({width:390,height:844});
   if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Partner directory mobile overflow');
   await capture('superadmin-mobile-partners');await page.setViewportSize({width:1365,height:900});
-  await page.locator('#tab-partners .kai-rest-segment button[data-value=""]').click();
+  await page.locator('#tab-partners .kxo-segment button[data-value=""]').click();
   await page.locator("#partner-list-rows .partner-open").click({timeout:5000});
   await page.locator("#partner-kyc-decision").selectOption("Verified");
   await page.locator("#partner-kyc-notes").fill("Checked test profile");
@@ -772,6 +775,7 @@ try {
   await page.locator('#tab-reviews').getByText(/5 \/ 5 · approved/).waitFor({timeout:5000});
   await page.locator('button[data-tab="loyalty"]').click();
   await page.locator('#tab-loyalty .kai-reward-card').getByText('20 points',{exact:true}).waitFor({timeout:5000});
+  if(!await page.locator('.kxp-reward-card .kxp-reward-open').isVisible())throw Error('Owner loyalty profile entry missing');
   await page.locator('#tab-loyalty .kai-rest-filter input').fill('nonexistent');
   if(await page.locator('#tab-loyalty .kai-reward-card').isVisible())throw Error('Loyalty search failed');
   await page.locator('#tab-loyalty .kai-rest-filter input').fill('customer');
@@ -785,11 +789,12 @@ try {
   await page.locator('#tab-campaigns .kai-rest-segment button[data-value=banner]').click();
   if(await page.locator('#tab-campaigns .kai-campaign-card').isVisible())throw Error('Promotion type filter failed');
   await page.locator('#tab-campaigns .kai-rest-segment button[data-value=offer]').click();
+  if(await promo.isVisible()||!await page.locator('#kxp-promotion-create').isVisible())throw Error('Promotion editor should open on demand');
   await capture('superadmin-desktop-campaigns');
   await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Promotions mobile overflow');
   await capture('superadmin-mobile-campaigns');await page.setViewportSize({width:1365,height:900});
 
-  await promo.locator('select').first().selectOption('announcement',{timeout:5000});
+  await page.locator('#kxp-promotion-create').click();await promo.locator('select').first().selectOption('announcement',{timeout:5000});
   await promo.getByLabel('Title').fill('Weekend special');
   await promo.locator('textarea').fill('Fresh today');
   await promo.locator('[name=startDate]').fill('2027-01-10');
@@ -801,7 +806,7 @@ try {
   await promo.locator('input[type=file]').setInputFiles({name:'announcement.jpg',mimeType:'image/jpeg',buffer:customImage});
   await promo.locator('img').waitFor({timeout:5000});
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('/portal/campaigns')&&r.request().method()==='POST',{timeout:5000}),promo.locator('button[type=submit]').click()]);
-  await page.locator('#tab-campaigns .promo-form textarea').waitFor({timeout:5000});
+  await page.locator('#tab-campaigns .promo-form textarea').waitFor({state:'attached',timeout:5000});
   if(postedPromotion?.startDate!=='2027-01-10'||postedPromotion?.endDate!=='2027-01-12'||postedPromotion?.variantId!=='variant'||postedPromotion?.theme!=='ocean'||postedPromotion.kind!=='announcement'||!postedPromotion.image?.startsWith('/9j/'))throw Error('Campaign publish data missing');
   await page.locator('button[data-tab="whatsapp"]').click();
   if(await page.locator('#wa-send-message').isEnabled())throw Error('WhatsApp sending must remain disabled');
@@ -810,9 +815,10 @@ try {
   await capture('superadmin-mobile-whatsapp');await page.setViewportSize({width:1365,height:900});
   const priorReportFixtures=orderFixtures;orderFixtures=[billingFixture,{...billingFixture,id:'report-pending',orderNumber:'26121200999',status:'requested',payment:'pending',invoiceNumber:null}];
   await page.locator('button[data-tab="reports"]').click();
-  await page.locator('#tab-reports .metrics').waitFor({timeout:5000});
-  await page.locator('#tab-reports .kaf-report-chart').waitFor({timeout:5000});
-  if(await page.locator('#tab-reports .kaf-report-status').count()!==new Set(orderFixtures.map(o=>o.status)).size)throw Error('Report distribution did not use filtered order records');
+  await page.locator('#tab-reports .kaf-report-kpis').waitFor({timeout:5000});
+  await page.locator('#tab-reports .kaf-line-chart').waitFor({timeout:5000});
+  if(await page.locator('#tab-reports .kaf-kpi').count()!==4||await page.locator('#tab-reports .kaf-stage').count()<4)throw Error('Report V3 KPI and lifecycle hierarchy missing');
+  await page.locator('#tab-reports .kaf-chart-controls').getByRole('button',{name:'Orders'}).click();if(await page.locator('#tab-reports .kaf-chart-controls').getByRole('button',{name:'Orders'}).getAttribute('aria-pressed')!=='true')throw Error('Report chart measure did not switch');
   await page.locator('#tab-reports').getByRole('button',{name:'Export CSV',exact:true}).waitFor();
   await capture('superadmin-desktop-reports');
   await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Reports mobile overflow');
@@ -830,8 +836,9 @@ try {
   await page.locator('#lm-total').getByText('1',{exact:true}).waitFor({timeout:5000});
   await capture('superadmin-desktop-login-monitor');await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Login monitor mobile overflow');await capture('superadmin-mobile-login-monitor');await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="users"]').click();await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
+  await page.locator('#kaf-create-open').click();if(await page.locator('.kaf-create-editor').getAttribute('open')===null)throw Error('Create editor did not open');await page.locator('.kaf-create-editor>summary').click();
   await capture('superadmin-desktop-users-final');await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Users mobile overflow');await capture('superadmin-mobile-users-final');await page.setViewportSize({width:1365,height:900});
-  await page.locator('button[data-tab="settings"]').click();await page.locator('#billing-profile').waitFor({timeout:5000});
+  await page.locator('button[data-tab="settings"]').click();await page.locator('#billing-profile').waitFor({state:'attached',timeout:5000});
   await capture('superadmin-desktop-settings-final');await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Settings mobile overflow');await capture('superadmin-mobile-settings-final');await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
@@ -841,7 +848,7 @@ try {
 
   await page.locator('#cat-items').getByText(/No KPM products/).waitFor({timeout:5000});
   await page.locator('[data-kai-catalogue=categories]').click();
-  await page.locator('#cat-name').fill('Test group');
+  await page.locator('.kxo-category-add').click();await page.locator('#cat-name').fill('Test group');
   const sample=await page.locator('#cat-name').screenshot();
   await page.locator('#category-image').setInputFiles({name:'category.png',mimeType:'image/png',buffer:sample});
   await page.locator('#cat-form img').waitFor({timeout:5000});
@@ -854,6 +861,10 @@ try {
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
   await checkCategoryImage('#cat-groups img[src$="21-kpm-naturals.webp"]');
   await capture('superadmin-desktop-categories');
+  await page.locator('[data-kai-catalogue=submissions]').click();
+  const submission=page.locator('.kxp-submission-card');await submission.getByText('Synthetic listing for review').waitFor({timeout:5000});
+  await submission.getByRole('button',{name:'Review',exact:true}).click();
+  if(!await submission.getByRole('button',{name:'Mark published',exact:true}).isVisible()||!await submission.getByRole('button',{name:'Mark rejected',exact:true}).isVisible())throw Error('Submission review actions lost');
   await page.locator('[data-kai-catalogue=products]').click();
   await page.locator('#tab-products a[href="products/add/"]').click();
   await page.locator('#name').fill('New listing',{timeout:5000});
@@ -864,9 +875,9 @@ try {
   await page.locator('#tab-products.active').waitFor({state:'attached',timeout:5000});
   // The editor redirects back to the catalogue; explicitly refresh after the
   // auth session has been restored so the assertion checks the persisted API record.
-  await page.locator('#cat-refresh').click();
+  await page.locator('.kxo-catalogue-advanced button').first().click();await page.locator('#cat-refresh').click();
   await page.locator('#cat-items').getByText('New listing',{exact:true}).waitFor({timeout:10000});
-  await page.locator('#cat-items').getByText('Live',{exact:true}).waitFor({timeout:10000});
+  await page.locator('#cat-items .kai-product-status:visible').filter({hasText:'Live'}).waitFor({timeout:10000});
   await page.locator('#cat-items .kai-product-fallback').waitFor({timeout:5000});
   await capture('superadmin-desktop-products');
   await page.setViewportSize({width:390,height:844});
@@ -882,13 +893,14 @@ try {
   await page.locator('#cat-items').getByText('Updated product').waitFor({timeout:6000});
   await page.locator('#cat-items').getByText('₹13.25').waitFor({timeout:5000});
   for(const [action,expected] of [['Remove','Removed'],['Publish','Live'],['Delete','No KPM products']]){
+    await page.locator('#cat-items .kxo-row-toggle').click();
     page.once('dialog',d=>d.accept());
     await page.locator('#cat-items').getByRole('button',{name:action,exact:true}).click();
-    await page.locator('#cat-items').getByText(expected).waitFor({timeout:5000});
+    await page.locator('#cat-items').getByText(expected).filter({visible:true}).waitFor({timeout:5000});
   }
 
   await page.locator('button[data-tab="settings"]').click();
-  await page.locator('#bill-email').fill('accounts@example.test');
+  if(await page.locator('.kaf-billing-editor').getAttribute('open')===null)await page.locator('.kaf-billing-editor>summary').click();await page.locator('#bill-email').fill('accounts@example.test');
   await page.locator('#bill-gstin').fill('33ABCDE1234F1Z5');
   await page.locator('#bill-tax').fill('5');
   await page.getByRole('button',{name:'Save invoice details'}).click();
@@ -925,7 +937,7 @@ try {
   if(await page.locator('#gstin').inputValue()||await page.locator('#pv-contact').innerText())throw Error('Partner template retained KPM details');
   // A saved GSTIN can be cleared without changing other invoice defaults.
   await page.goto(base+'/admin/#tab-settings',{waitUntil:'domcontentloaded'});
-  await page.locator('#billing-status').filter({hasText:'Shared settings loaded'}).waitFor({timeout:5000});
+  if(await page.locator('.kaf-billing-editor').getAttribute('open')===null)await page.locator('.kaf-billing-editor>summary').click();await page.locator('#billing-status').filter({hasText:'Shared settings loaded'}).waitFor({timeout:5000});
   const gstin=page.locator('#bill-gstin');
   await gstin.fill('short');
   if(await gstin.evaluate(field=>field.checkValidity()))throw Error('Invalid GSTIN accepted');
@@ -981,11 +993,30 @@ try {
   await page.locator('button[data-tab="customers"]').click();
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
   if(await page.locator('.customer-delete-action').count())throw Error('Ordinary admin has customer delete action');
-  await page.locator('#customer-admin-rows').getByText('View details',{exact:true}).click();
+  await page.locator('#customer-admin-rows').locator('.customer-admin-open').click();
   if(await page.locator('#customer-tfa button').count())throw Error("Unauthorized TFA buttons");
   if(await page.locator('#customer-admin-delete').isVisible())throw Error('Ordinary admin has profile delete action');
+  await page.locator('button[data-tab="reports"]').click();
+  await page.locator('#tab-reports .kaf-report-kpis').waitFor({timeout:5000});
+  await capture('admin-desktop-reports');await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Admin reports mobile overflow');
+  await capture('admin-mobile-reports');await page.setViewportSize({width:1365,height:900});
+  await page.locator('button[data-tab="settings"]').click();await page.locator('.kaf-settings-grid').waitFor();
+  await capture('admin-desktop-settings');await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Admin settings mobile overflow');
+  await capture('admin-mobile-settings');await page.setViewportSize({width:1365,height:900});
+  // Synthetic server-granted live-only monitor rights; no owner/export/security
+  // action is implicitly granted by the new row presentation.
+  allowOrdinaryMonitor=true;await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#login-monitor-nav').waitFor({timeout:5000});
+  await page.locator('#login-monitor-nav').click();
+  await page.locator('#lm-state').getByText(/^Updated/).waitFor({timeout:5000});
+  if(await page.locator('.kaf-monitor-tabs button').count()!==1||await page.locator('#lm-export').isVisible()||await page.locator('#lm-body').getByRole('button',{name:'Force logout'}).count())throw Error('Admin gained unavailable monitor permissions');
+  await capture('admin-desktop-login-monitor');await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Admin login monitor mobile overflow');
+  await capture('admin-mobile-login-monitor');await page.setViewportSize({width:1365,height:900});allowOrdinaryMonitor=false;
   await page.locator('button[data-tab="users"]').click();
-  if(await page.locator('#create-identity-panel').isVisible())throw Error('Ordinary admin can create administrators');
+  if(await page.locator('#create-identity-panel').isVisible()||await page.locator('#kaf-create-open').isVisible())throw Error('Ordinary admin can create administrators');
   // Simulate permissions narrowed by server, then direct URL of now-denied tab.
   sessions.get('a'.repeat(64)).access={dashboard:'full',settings:'full',users:'none',audit:'none'};
   await page.goto(base+'/admin/#users');await page.reload({waitUntil:'domcontentloaded'});

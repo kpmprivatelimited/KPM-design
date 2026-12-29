@@ -59,6 +59,7 @@ if($("tab-products")){
   const term=$("cat-search").value.trim().toLowerCase(),filter=$("cat-filter").value;
   if(typeof adminSummary==="function"){
    const live=state.products.filter(p=>p.status==="published");
+   window.KPMOperationalV3?.catalogueSummary(state.products.filter(p=>p.status==="draft").length);
    adminSummary("products",[live.length,state.products.filter(p=>p.status==="draft").length,
     live.filter(p=>Number(p.stock)===0).length,state.categories.filter(c=>c.active).length]);
   }
@@ -66,7 +67,8 @@ if($("tab-products")){
   for(const kind of ["products","categories"]){
    const cat=kind==="categories",table=$(cat?"cat-groups":"cat-items");table.replaceChildren();
    for(const item of state[kind]){
-    if(!cat&&((filter&&item.status!==filter)||!(item.name+" "+(item.sku||"")).toLowerCase().includes(term)))continue;
+    if(cat&&document.body.classList.contains("kpm-v3-staff")&&term&&!item.name.toLowerCase().includes(term))continue;
+    if(!cat&&((filter&&item.status!==filter)||!(item.name+" "+(item.sku||"")+" "+(names.get(item.category)||"")).toLowerCase().includes(term)))continue;
     const row=table.insertRow(),live=cat?!!item.active:item.status==="published";
     const fields=cat?[item.name,item.used,live?"Active":"Removed"]:[item.name,names.get(item.category)||"—",item.sku||"—",item.price==null?"—":"₹"+(item.price/100).toFixed(2),item.stock,live?"Live":item.status==="archived"?"Removed":item.status];
     for(const value of fields)row.insertCell().textContent=value;
@@ -116,7 +118,7 @@ if($("tab-products")){
      };
      cancel.onclick=render;
      input.onkeydown=e=>{if(e.key==="Enter")submit.click();if(e.key==="Escape")cancel.click();};
-     row.cells[0].replaceChildren(input,photo.box,msg);cell.replaceChildren(submit," ",cancel);input.select();
+     row.classList.add("kxo-editing");row.cells[0].replaceChildren(input,photo.box,msg);cell.replaceChildren(submit," ",cancel);input.select();
     };
     cell.append(edit);
     if(!cat&&item.price!=null&&window.KPMAuth?.getUser()?.access?.invoices!=='none'&&!(item.status==='archived')){
@@ -135,6 +137,7 @@ if($("tab-products")){
     if(cat||item.status!=="draft")action(live?"Remove":cat?"Restore":"Publish","PATCH",{active:!live});
     else action("Publish","PATCH",{active:true});
     action("Delete","DELETE");
+    window.KPMOperationalV3?.catalogueRow(row,item,cat,names.get(item.category));
    }
    if(!table.rows.length){const c=table.insertRow().insertCell();c.colSpan=cat?4:7;c.textContent=cat?"No categories yet.":term||filter?"No matching products.":"No KPM products yet. Select Add product to publish your first listing.";}
   }
@@ -146,7 +149,7 @@ if($("tab-products")){
  }
  async function change(path,method,body){
   if(busy)return;busy=true;note("Saving…");
-  try{await api(path,method,body);if(method==="POST"){$("cat-form").reset();picker.reset();}await load(method==="DELETE"?"Deleted.":"Catalogue updated.");}
+  try{await api(path,method,body);if(method==="POST"){$("cat-form").reset();picker.reset();window.KPMOperationalV3?.categorySaved();}await load(method==="DELETE"?"Deleted.":"Catalogue updated.");}
   catch(e){note(e.message);}finally{busy=false;}
  }
  $("cat-form").onsubmit=e=>{e.preventDefault();try{change("/categories","POST",{name:$("cat-name").value.trim(),...picker.fields()})}catch(err){note(err.message)}};

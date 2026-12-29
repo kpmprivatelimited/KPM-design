@@ -1,0 +1,76 @@
+/* V3 operational interiors only. No data or provider changes. */
+@media screen{
+.ka-admin .kxp-only{display:none!important}
+.ka-admin .kxp-icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;flex:none}
+.ka-admin:not(.kpm-v3-staff) :is(.kxp-promo-kind,.kxp-promo-art,.kxp-softicon,.kxp-reward-identity,.kxp-reward-detail small,.kxp-reward-open){display:none!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-only:not([hidden]){display:inline-flex!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-campaigns,#tab-reviews,#tab-loyalty) .pagehead{margin:0 0 22px;min-height:44px;align-items:center}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-campaigns,#tab-reviews,#tab-loyalty) .pagehead p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-campaigns,#tab-reviews,#tab-loyalty) .kai-rest-filter{margin:0 0 18px;display:flex;align-items:center;gap:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-campaigns,#tab-reviews) .kai-rest-filter .kai-segment{border:0;background:#eef1ee;gap:2px;border-radius:9px;padding:4px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-campaigns,#tab-reviews) .kai-rest-filter .kai-segment button{min-height:32px;font-size:13px;color:#41584c}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-campaigns,#tab-reviews) .kai-rest-filter .kai-segment button[aria-pressed=true]{background:#fff;color:var(--g);box-shadow:0 1px 5px #102d2022}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promotion-editor:not(.kxp-expanded),.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-editor-close:not(:has(+.kxp-promotion-editor.kxp-expanded)){display:none!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kai-campaign-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kai-campaign-grid .kxp-promo-card{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:0 18px 18px!important;overflow:hidden;border:1px solid #e0e6e1;border-radius:17px;background:#fff!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-hero{position:relative;overflow:hidden;min-height:200px;flex:1 1 calc(100% + 36px);margin:0 -18px 7px;padding:24px;color:white;background:linear-gradient(115deg,#143d32,#35866c);display:flex;align-items:flex-end;isolation:isolate}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#102f28e8,#102f2820)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-copy{position:relative;min-width:0;max-width:90%;overflow-wrap:anywhere}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-copy .kai-campaign-title{font:700 25px/1.25 var(--display,Georgia);color:#fff!important;display:block;margin:8px 0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-copy p{color:#fff!important;font-size:13px;line-height:1.5;margin:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-kind{display:inline-flex;align-items:center;gap:7px;font-size:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-status{position:static!important;margin:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-card>p{flex:1 0 100%;font-size:12px;margin:3px 0;color:#526659}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-card>button{margin:0;font-size:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-reviews,#tab-loyalty) .panel{border:1px solid #e0e6e1;background:white;border-radius:17px;padding:25px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-reviews .kxp-review-card{padding:17px 0!important;margin:0!important;border:0;border-top:1px solid #e6ece7;border-radius:0;background:transparent}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-head .kai-rest-badge{position:static!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-identity,.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-softicon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#e4f2ee;color:#12664d;flex:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-rating{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-rating p{margin:0;font-size:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-loyalty .kxp-reward-card{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(100px,1fr) minmax(90px,auto);align-items:center;gap:4px 16px;padding:17px 0!important;border:0;border-top:1px solid #e6ece7;border-radius:0;background:transparent;margin:0!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-name,.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-detail{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-name small,.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-detail small{font-size:12px;color:#526659}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-card .kxp-reward-legacy{display:none!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-card>p{grid-column:1/-1;color:#526659;font-size:12px;margin:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-card>.kxp-reward-open{grid-column:3;grid-row:1;justify-self:end}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-card>.kai-rest-badge{grid-column:2;grid-row:2;justify-self:start}
+@media(max-width:740px){
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kai-campaign-grid{grid-template-columns:1fr;gap:16px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-reviews,#tab-loyalty) .panel{padding:15px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-loyalty .kxp-reward-card{grid-template-columns:minmax(0,1fr) auto;gap:7px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-card>.kxp-reward-open{grid-column:2;grid-row:auto}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-reward-card>.kai-rest-badge{grid-column:2;grid-row:auto}
+}
+
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-disclosure:has(>button.kxp-only:not([hidden])):not(.kxp-open)>.kxp-extra{display:none!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kai-campaign-grid .kxp-promo-card{gap:4px 8px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:1 1 100%;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-info{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-date{font-size:12px;color:#526659}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-actions{display:flex;gap:8px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-extra{flex:1 1 100%;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-promo-more{min-height:30px!important;padding:5px 9px!important;font-size:11px!important;margin-left:auto}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-discount-group,.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-docs-group{margin-block:14px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-identity{flex:1;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-identity .kai-review-title{max-width:none!important;overflow-wrap:anywhere;white-space:normal}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-actions button{margin:0!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-review-card .review-strip{margin-top:7px!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kxp-submission-card{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(85px,1fr) minmax(70px,auto);gap:8px 16px;align-items:center;border:0;border-top:1px solid #e6ece7;border-radius:0;margin:0;padding:17px 0;background:white}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(.kxp-submission-item,.kxp-submission-actions){display:flex;gap:9px;align-items:center;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(.kxp-submission-name,.kxp-submission-detail){display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(.kxp-submission-name,.kxp-submission-detail) p{margin:0;font-size:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-submission-detail p{font-size:14px;font-weight:700}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-submission-review{grid-column:3;justify-self:end;grid-row:1}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-submission-actions{grid-column:3;grid-row:1;padding-right:76px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-submission-extra{grid-column:1/-1;min-width:0}
+@media(max-width:740px){
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kxp-submission-card{grid-template-columns:minmax(0,1fr) auto}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-submission-actions{grid-column:1;grid-row:2;padding:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-submission-review{grid-column:2;grid-row:2}
+}
+}

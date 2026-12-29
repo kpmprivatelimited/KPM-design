@@ -1,0 +1,1 @@
+body{margin:0;background:#f4f7f3;color:#193d2b;font:16px system-ui,sans-serif}header{background:#143e2b;color:white;padding:20px 6%;font-weight:700}main{max-width:740px;margin:40px auto;padding:0 20px}button{padding:13px 20px;border:0;border-radius:10px;background:#185437;color:white;font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:default}p{line-height:1.6}

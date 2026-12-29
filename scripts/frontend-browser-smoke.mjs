@@ -69,15 +69,16 @@ async function visualTheme(role){
 const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
 const sessions = new Map();
 const apiBase=accountPrefix.split('/auth/')[0];
-let groups=[],listings=[],monitorHits=0;
+let groups=[],listings=[],monitorHits=0,priorMonitorHits=0;
 await page.route(apiBase+'/commerce/monitor**',route=>{
  const req=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization'};
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
  if(sessions.get(req.headers().authorization?.slice(7))?.role!=='admin')return route.fulfill({status:403,headers,json:{}});
  const query=new URL(req.url()).searchParams;
- monitorHits++;
+ const today=new Date(Date.now()+330*60000).toISOString().slice(0,10),previous=query.get('to')<today;
+ if(previous)priorMonitorHits++;else monitorHits++;
  return route.fulfill({headers,json:{catalogue:{categories:groups.length,drafts:0,live:listings.length},next:null,
- items:[{id:'monitor-'+monitorHits,day:query.get('to'),status:'accepted',amount:5000,currency:'INR',customer:'Example',shipments:[],refunds:[{id:'case',status:'pending',amount:500}]}]}});
+ items:[{id:previous?'prior-fixture':'monitor-'+monitorHits,day:query.get('to'),status:'accepted',amount:previous?2500:5000,currency:'INR',customer:'Example',shipments:[],refunds:[{id:'case',status:'pending',amount:500}]}]}});
 });
 const storeHeaders={'access-control-allow-origin':base};
 await page.route(apiBase+'/commerce/photos/**',route=>route.fulfill({status:404,headers:storeHeaders,body:''}));
@@ -533,6 +534,8 @@ try {
   await page.locator('#tab-orders .kai-order-shortcuts button[data-status=""]').click();
   if(!await adminOrder.locator('.kai-order-date-inline').isVisible())throw Error('Order date missing in enhanced row');
   await capture('superadmin-desktop-orders');
+  const toolbar=await page.locator('#tab-orders .filters').evaluate(e=>{const a=e.querySelector('.kai-order-shortcuts').getBoundingClientRect(),b=e.querySelector('input[type=search]').getBoundingClientRect();return Math.abs(a.y-b.y)<20});if(!toolbar)throw Error('Original single-row Orders toolbar not restored');
+  await page.locator('#tab-orders .kax-order-advanced summary').click();await page.locator('#tab-orders .kax-order-advanced').getByRole('button',{name:'Refresh',exact:true}).waitFor();await page.locator('#tab-orders .kax-order-advanced summary').click();
   await page.setViewportSize({width:390,height:844});
   if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Admin Orders interior mobile overflow');
   await capture('superadmin-mobile-orders');
@@ -550,22 +553,28 @@ try {
   await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
   if(await page.locator('#kpi-confirmed').textContent()!=='1'||await page.locator('#kpi-refund-pending').textContent()!=='1')throw Error('Incorrect dashboard data');
   await page.waitForFunction(()=>document.getElementById('monitor-state').textContent.startsWith('Updated '),null,{timeout:5000});
+  await page.locator('#ka-chart .kax-prior-bar').first().waitFor({state:'attached',timeout:5000});
+  if(await page.locator('#ka-chart .kax-prior-bar').count()!==7||await page.locator('#kax-prior-label').textContent()!=='Previous period')throw Error('Previous period data not drawn');
   const bars=await page.locator('#ka-chart b').allTextContents();
   if(bars.length!==7||bars.join('')!=='0000001')throw Error('Order chart lost the current IST day or an empty day');
   await page.locator('[data-kai-chart=value]').click();
   const amounts=await page.locator('#ka-chart b').allTextContents();
   if(amounts.length!==7||!amounts.at(-1).includes('50'))throw Error('Actual order-value chart inaccurate');
+  if(!(await page.locator('#ka-chart .kax-prior-bar').last().getAttribute('title')).includes('25'))throw Error('Previous data was not used for comparison');
   if(await page.locator('#ka-returns').textContent()!=='0')throw Error('Chart measure reset return request data');
   await page.locator('[data-kai-chart=orders]').click();
-  const beforeTick=monitorHits;
+  const beforeTick=monitorHits,beforePriorTick=priorMonitorHits;
   await page.locator('#dashboard-order-rows').getByText('monitor-'+beforeTick).waitFor({timeout:5000});
   await page.clock.fastForward(61000);
   await page.locator('#dashboard-order-rows').getByText('monitor-'+(beforeTick+1)).waitFor({timeout:5000});
+  if(priorMonitorHits!==beforePriorTick)throw Error('Prior comparison refetched during minute refresh');
   await page.locator('#order-period').selectOption('month');
   await page.waitForFunction(()=>document.getElementById('monitor-state').textContent.startsWith('Updated '),null,{timeout:5000});
+  await page.locator('#tab-dashboard .kax-recent-advanced summary').click();
   await page.locator('#dashboard-order-search').fill('absent');
   await page.locator('#dashboard-order-empty').waitFor({timeout:5000});
   await page.locator('#dashboard-order-search').fill('');
+  await page.locator('#tab-dashboard .kax-recent-advanced summary').click();
   await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
   await visualTheme("superadmin");
   // Native selector, isolated browser-local cosmetic state, both original themes retained.

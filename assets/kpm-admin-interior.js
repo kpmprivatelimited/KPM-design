@@ -28,6 +28,7 @@
    const refresh=()=>{for(const b of bar.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.status===state.value));};
    for(const [value,label] of choices){const b=node("button",label);b.type="button";b.dataset.status=value;b.disabled=value!==""&&![...state.options].some(o=>o.value===value);b.addEventListener("click",()=>{state.value=value;state.dispatchEvent(new Event("input",{bubbles:true}));refresh()});bar.append(b);}
    state.addEventListener("input",refresh);refresh();host.prepend(bar);
+   if(window.KPMAdminExact)window.KPMAdminExact.orderToolbar(host,state);
   },
   labels(host){
    host.classList.add('kai-order-columns');
@@ -38,7 +39,7 @@
    for(const [i,txt] of labels.entries())host.append(node('span',txt,'kai-v3-only kai-order-'+['product','customer','payment'][i]));
   },
   summary(summary,order,ref){
-   summary.classList.add('kai-order-row');
+   summary.classList.add('kai-order-row');summary.dataset.kaxStatus=order.status;
    const children=[...summary.children];
    children[0].classList.add('kai-order-ref-cell');children[1].classList.add('kai-order-date-cell');
    children[2].classList.add('kai-order-amount');children[3].classList.add('kai-order-status');

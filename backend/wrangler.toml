@@ -1,8 +1,9 @@
 name = "kpm-marketplace-api-preview"
-main = "src/index.js"
+main = "src/native-root-worker.js"
 compatibility_date = "2026-12-13"
 [vars]
 ENVIRONMENT = "preview"
+CENTRAL_ROOT_ENROLLMENT_ENABLED = "false"
 AUTH_ENABLED = "false"
 STAFF_AUTH_ENABLED = "false"
 COMMERCE_ENABLED = "false"

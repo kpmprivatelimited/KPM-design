@@ -158,9 +158,15 @@ let importedLogoIdentity=null,wideLogoFailed=false;
 function readLogo(){
  let src='';try{src=localStorage.getItem(logoKey)||''}catch{}
  let wide=false;
- if(!src&&$('kind').value==='kpm'){
-  wide=!wideLogoFailed&&window.KPMInvoiceLogo?.studioVariant('kpm',importedLogoIdentity)==='wide';
-  src=wide?wideLogoURL:legacyLogoURL;
+ if($('kind').value==='kpm'){
+  // The legacy local key is shared with Partner Studio; it is not an
+  // explicit logo selection for a newly branded KPM-owned invoice.
+  // Fresh drafts always use approved KPM branding, even if the optional
+  // historical cutoff helper is unavailable. Imported issued drafts still
+  // require the immutable assignment policy to opt into the new branding.
+  wide=!wideLogoFailed&&(!importedLogoIdentity||window.KPMInvoiceLogo?.studioVariant('kpm',importedLogoIdentity)==='wide');
+  if(wide)src=wideLogoURL;
+  else if(!src)src=legacyLogoURL;
  }
  const img=$('logo');img.classList.toggle('kpm-invoice-wide',wide);
  img.onerror=wide?()=>{

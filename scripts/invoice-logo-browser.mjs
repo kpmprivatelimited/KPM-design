@@ -39,6 +39,7 @@ try{
   await page.route('**/*',async route=>{
    const url=route.request().url();
    if(url.startsWith(base+'/')){
+    if(nohelper&&url.includes('/assets/kpm-invoice-logo-policy.js'))return route.abort();
     if(!active&&url.includes('/assets/kpm-invoice-logo-policy.js'))return route.fulfill({contentType:types['.js'],body:disabledPolicy});
     if(fail&&url.includes('/assets/kpm-brand-static.svg'))return route.abort();
     if(studio&&url.includes('/assets/kpm-login.js'))return route.fulfill({contentType:types['.js'],body:"const user={id:'synthetic-admin',role:'admin',access:{invoices:'full'}};window.KPMAuth={getUser:()=>user,request:async()=>new Response(JSON.stringify({data:{fields:{seller:'KPM Private Limited'},version:0}}),{headers:{'Content-Type':'application/json'}})};window.dispatchEvent(new Event('kpm-signed-in'));"});
@@ -51,7 +52,7 @@ try{
   });
   if(studio)await page.addInitScript(({draft,custom})=>{
    if(draft)sessionStorage.setItem('kpm-invoice-draft-v1',JSON.stringify({owner:'synthetic-admin',at:Date.now(),draft}));
-   if(custom)localStorage.setItem('kpm-admin-portal-logo-v1','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lhslGQAAAABJRU5ErkJggg==');
+   if(custom)localStorage.setItem('kpm-admin-portal-logo-v1',custom==='legacy'?new URL('/assets/kpm-invoice-logo.webp',location.href).href:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lhslGQAAAABJRU5ErkJggg==');
   },{draft,custom});
   if(!studio)await page.addInitScript(()=>{
    const drawImage=CanvasRenderingContext2D.prototype.drawImage,fillText=CanvasRenderingContext2D.prototype.fillText;
@@ -158,7 +159,20 @@ try{
  await futureStudio.waitForFunction(()=>document.querySelector('#invno').value==='SYNTHETIC/26-27/000001');await futureStudio.locator('#logo').evaluate(img=>img.decode());await studioLogo(futureStudio,'wide');
  const unknownStudio=await makePage({studio:true,active:true,draft:{...draft,invoiceDate:undefined}});await unknownStudio.waitForFunction(()=>document.querySelector('#invno').value==='SYNTHETIC/26-27/000001');await studioLogo(unknownStudio,'legacy');
  const crmStudio=await makePage({studio:true,active:true,draft:{...draft,source:'CRM invoice record',invoiceDate:cutoff}});await crmStudio.waitForFunction(()=>document.querySelector('#invno').value==='SYNTHETIC');await studioLogo(crmStudio,'legacy');
- const customStudio=await makePage({studio:true,active:true,custom:true});await studioLogo(customStudio,'custom');await customStudio.locator('#kind').selectOption('partner');await studioLogo(customStudio,'custom');
+ const customStudio=await makePage({studio:true,active:true,custom:true});await customStudio.locator('#logo').evaluate(img=>img.decode());await studioLogo(customStudio,'wide');await customStudio.locator('#kind').selectOption('partner');await studioLogo(customStudio,'custom');
+ const staleStudio=await makePage({studio:true,active:true,custom:'legacy'});await staleStudio.locator('#logo').evaluate(img=>img.decode());await studioLogo(staleStudio,'wide');
+ await staleStudio.reload();await staleStudio.locator('#logo').evaluate(img=>img.decode());await studioLogo(staleStudio,'wide');
+ const formats=await staleStudio.locator('#design option').evaluateAll(options=>options.map(o=>o.value));assert.equal(formats.length,11);
+ for(const format of formats){await staleStudio.locator('#design').selectOption(format);await studioLogo(staleStudio,'wide');}
+ await staleStudio.locator('#design').selectOption('reference');
+ if(review)await staleStudio.locator('#invoice').screenshot({path:join(review,'studio-stale-key-corrected.png')});
+ await staleStudio.setViewportSize({width:390,height:844});await studioLogo(staleStudio,'wide');
+ if(review)await staleStudio.locator('#invoice').screenshot({path:join(review,'studio-stale-key-mobile.png')});
+ assert.match(await staleStudio.evaluate(()=>localStorage.getItem('kpm-admin-portal-logo-v1')),/kpm-invoice-logo\.webp/,'legacy shared local value preserved');
+ await staleStudio.locator('#kind').selectOption('partner');await studioLogo(staleStudio,'legacy');
+ const futureCustom=await makePage({studio:true,active:true,custom:'legacy',draft:{...draft,invoiceDate:cutoff}});await futureCustom.waitForFunction(()=>document.querySelector('#invno').value==='SYNTHETIC/26-27/000001');await futureCustom.locator('#logo').evaluate(img=>img.decode());await studioLogo(futureCustom,'wide');
+ const historicalCustom=await makePage({studio:true,active:true,custom:true,draft});await historicalCustom.waitForFunction(()=>document.querySelector('#invno').value==='SYNTHETIC/26-27/000001');await studioLogo(historicalCustom,'custom');
+ const nohelperStudio=await makePage({studio:true,active:true,nohelper:true,custom:'legacy'});await nohelperStudio.locator('#logo').evaluate(img=>img.decode());await studioLogo(nohelperStudio,'wide');
  const failedStudio=await makePage({studio:true,active:true,fail:true});await failedStudio.waitForFunction(()=>document.querySelector('#logo').src.includes('kpm-invoice-logo.webp'));await studioLogo(failedStudio,'legacy');
  console.log('PASS: cutoff policy, historical and receipt PDF byte preservation, new 180×64 static lockup, all content unchanged, zero pixels changed below header, fallback, exact A4, multipage, Studio imported date, custom and Partner logo behavior, downloadable HTML.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

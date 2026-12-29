@@ -36,7 +36,13 @@ test('named native verifier is packaged separately; default remains the existing
  assert.ok(manifest.some(([n,p])=>n==='account-auth/central-root-enrollment.mjs'&&p==='backend/account-auth/central-root-enrollment.mjs'));
  assert.match(workflow,/name: "CENTRAL_ROOT_ENROLLMENT_ENABLED", text: "false"/);
  const wrap=readFileSync(new URL('backend/src/native-root-worker.js',repo),'utf8');
- assert.match(wrap,/export \{ default \} from '\.\/index\.js'/);
+ assert.match(wrap,/import original from '\.\/index\.js'/);
  assert.match(wrap,/class CentralRootVerifier extends WorkerEntrypoint/);
- assert.doesNotMatch(wrap,/async fetch\(/);
+ assert.match(wrap,/class CentralOwnerTransport extends WorkerEntrypoint/);
+ assert.match(wrap,/pathname === '\/api\/auth\/account\/central-owner\/authorize' && request.method === 'POST'/);
+ assert.match(wrap,/return original\.fetch/);
+ assert.match(wrap,/return original\.scheduled/);
+ assert.match(wrap,/inWindow\(this.env,'CENTRAL_OWNER_HANDOFF',now\(\)\)/);
+ assert.ok(manifest.some(([n,p])=>n==='account-auth/central-owner-protocol.mjs'&&p==='backend/account-auth/central-owner-protocol.mjs'));
+ assert.ok(manifest.some(([n,p])=>n==='account-auth/marketplace-owner-authority.mjs'&&p==='backend/account-auth/marketplace-owner-authority.mjs'));
 });

@@ -33,6 +33,20 @@ async function accountVisual(role){
  }),role);
  if(theme.background!=='rgb(245, 247, 245)'||theme.sidebar!=='rgb(255, 255, 255)'||theme.header!=='rgb(255, 255, 255)'||theme.green!=='#106749'||!theme.brand.includes('kpm-brand-animated.svg')||theme.navigation!==(role==='customer'?7:13)||theme.overflow) throw Error('Incorrect account v3 theme '+JSON.stringify(theme));
 }
+async function reloadSection(role,tab,other){
+ const selector='button[data-tab="'+tab+'"]';
+ await page.locator(selector).click();
+ await page.waitForFunction(tab=>location.hash==='#'+tab,tab,{timeout:5000});
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.locator('#kpm-login-gate').waitFor({state:'detached',timeout:5000});
+ await page.locator(selector+'.active').waitFor({timeout:5000});
+ if(await page.evaluate(tab=>location.hash!=='#'+tab,tab))throw Error(role+' reload lost active section');
+ await page.locator('button[data-tab="'+other+'"]').click();
+ await page.goBack({waitUntil:'domcontentloaded'});
+ await page.locator(selector+'.active').waitFor({timeout:5000});
+ await page.goForward({waitUntil:'domcontentloaded'});
+ await page.locator('button[data-tab="'+other+'"].active').waitFor({timeout:5000});
+}
 async function visualTheme(role){
  await page.waitForFunction(role=>document.body.dataset.kpmVisualRole===role,role,{timeout:5000});
  const theme=await page.evaluate(()=>({
@@ -328,8 +342,9 @@ try {
 
   await page.goto(base+"/customer/",{waitUntil:"domcontentloaded"});
   await signIn("customer");
+  await reloadSection("customer","addresses","overview");
   await page.locator('button[data-tab="overview"]').click();
-  await page.locator('#tab-overview .metrics').waitFor({timeout:5000});
+  await page.locator('#tab-overview .kv3-overview-top').waitFor({timeout:5000});
   await accountVisual("customer");
   await capture("customer-desktop-dashboard");
   await page.setViewportSize({width:390,height:844});
@@ -350,11 +365,26 @@ try {
     delivery:{name:'Test customer தமிழ்',address:'Test billing address',mobile:'0000000000'},items:[{itemId:'item-1',name:'Fresh Coconut',productId:'test-product',category:'Naturals',sku:'TEST-SKU',quantity:1,unitPriceMinor:4000}]});
   orderFixtures[1].items=[{itemId:'unpictured-1',name:'Coconut Oil',quantity:1,unitPriceMinor:2000},{itemId:'unpictured-2',name:'Copra',quantity:1,unitPriceMinor:2000}];
   const billingFixture=structuredClone(orderFixtures[0]);
+  await page.locator('button[data-tab="overview"]').click();
+  await page.locator('#tab-overview .kv3-overview-top').waitFor({timeout:5000});
+  await page.locator('#tab-overview .kv3-card.kv3-recent').waitFor();
+  if(await page.locator('#tab-overview .kv3-recent .kv3-order-card').count()!==3||!(await page.locator('#tab-overview .kv3-reward').textContent()).includes('20 points'))throw Error('Overview did not use real order/reward fixtures');
+  await capture('customer-v3-interior-overview-desktop');
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Customer V3 interior mobile overflow');
+  await capture('customer-v3-interior-overview-mobile');
+  await page.setViewportSize({width:1365,height:900});
+
   await page.route(apiBase+'/commerce/photos/test-product/0',route=>route.fulfill({headers:storeHeaders,contentType:'image/jpeg',body:customImage}));
   await page.locator('button[data-tab="orders"]').click();
   const cards=page.locator('#tab-orders details');
   await cards.first().locator('summary').waitFor({timeout:5000});
-  await capture('customer-desktop-orders');
+  await page.locator('#tab-orders .kv3-order-labels').waitFor();
+  await capture('customer-v3-interior-orders-desktop');
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Orders mobile overflow');
+  await capture('customer-v3-interior-orders-mobile');
+  await page.setViewportSize({width:1365,height:900});
   for(const [i,current,count,pending] of [[0,'delivered',4,0],[1,'return_requested',7,2],[2,'returned',7,1],
     [3,'refunded',7,0],[4,'return_declined',6,0],[5,'cancelled',2,0]]){
     const card=cards.nth(i);
@@ -437,6 +467,7 @@ try {
   // Exercise the existing partner/admin navigation, not just their page loads.
   await page.goto(base + "/partner/", { waitUntil: "domcontentloaded" });
   await signIn("partner");
+  await reloadSection("partner","inventory","dashboard");
   await page.locator('button[data-tab="dashboard"]').click();
   await page.locator('#tab-dashboard .metrics').waitFor({timeout:5000});
   await accountVisual("partner");
@@ -459,6 +490,7 @@ try {
   await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
   if(await page.locator("#kpm-setup").count())throw Error("Public admin setup is still available");
   await signIn("admin");
+  await reloadSection("superadmin","settings","dashboard");
   orderFixtures=[billingFixture];
   await page.locator('button[data-tab="orders"]').click();
   const adminOrder=page.locator('#tab-orders details').filter({hasText:'26121200001'});
@@ -744,6 +776,7 @@ try {
   // Ordinary administrators can view customers but cannot delete them.
   customers=[mockCustomer];
   await signIn("admin","ordinary-admin");
+  await reloadSection("admin","products","dashboard");
   await page.locator('button[data-tab="dashboard"]').click();
   await page.locator('#monitor-categories').getByText('1',{exact:true}).waitFor({timeout:5000});
   await visualTheme("admin");
@@ -775,7 +808,14 @@ try {
   if(await page.locator('#customer-admin-delete').isVisible())throw Error('Ordinary admin has profile delete action');
   await page.locator('button[data-tab="users"]').click();
   if(await page.locator('#create-identity-panel').isVisible())throw Error('Ordinary admin can create administrators');
+  // Simulate permissions narrowed by server, then direct URL of now-denied tab.
+  sessions.get('a'.repeat(64)).access={dashboard:'full',settings:'full',users:'none',audit:'none'};
+  await page.goto(base+'/admin/#users');await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#kpm-login-gate').waitFor({state:'detached',timeout:5000});
+  await page.locator('button[data-tab="dashboard"].active').waitFor({timeout:5000});
+  if(await page.locator('button[data-tab="users"]').isVisible()||await page.evaluate(()=>location.hash==='#users'))throw Error('Denied active tab was restored');
   await page.getByRole("button",{name:"Logout",exact:true}).click();
+  if(await page.evaluate(()=>location.hash))throw Error('Logout retained old active section');
   await page.locator("#kpm-login-gate").waitFor({state:"visible"});
 
   await page.route("https://api.postalpincode.in/pincode/600001", route => route.fulfill({

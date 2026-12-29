@@ -165,7 +165,7 @@
 </section>
 <section id="tab-products" class="tab">
 
-<div class="pagehead"><div><div class="eyebrow">CATALOGUE MANAGEMENT</div><h1>Products & categories</h1><p>Publish KPM products directly or save them as drafts.</p></div><div class="toolbar"><a class="btn" href="invoices/">Invoice templates</a><a class="btn" href="products/add/">＋ Add product</a></div></div>
+<div class="pagehead"><div><div class="eyebrow">CATALOGUE MANAGEMENT</div><h1>Products & categories</h1><p>Publish KPM products directly or save them as drafts.</p></div><div class="toolbar"><a class="btn" href="invoices/">Invoice templates</a><a class="btn" href="products/add/">＋ Add product</a><a class="btn light" href="products/planned/">Planned catalogue</a></div></div>
 <div id="ka-products-stats" class="stats" hidden><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Package"/></svg><small>Live products</small><strong>—</strong></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Clock3"/></svg><small>Drafts</small><strong>—</strong></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#ShoppingBag"/></svg><small>Out of stock</small><strong>—</strong></div><div class="stat"><svg class="ka-icon" aria-hidden="true"><use href="../assets/admin-icons.svg?v=49#Tags"/></svg><small>Active categories</small><strong>—</strong></div></div>
 <div class="toolbar"><input type="search" id="cat-search" aria-label="Search products" placeholder="Search product or SKU"><select id="cat-filter" aria-label="Product status"><option value="">All statuses</option><option value="published">Live</option><option value="draft">Draft</option><option value="archived">Removed</option></select><button class="btn light" id="cat-refresh">Refresh</button></div>
 <p role="status" id="cat-message" style="margin:12px 0"></p>
@@ -409,7 +409,7 @@ document.querySelector('button[data-tab="partners"]').addEventListener('click',l
 window.addEventListener('kpm-signed-in',()=>{if(document.getElementById('tab-partners').classList.contains('active'))load();});
 window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('list-rows').replaceChildren();el('kyc-notes').value='';});
 })();
-</script><script src="../assets/kpm-support.js?v=56" defer></script><script src="../assets/kpm-login.js?v=58" defer></script><script>
+</script><script src="../assets/kpm-support.js?v=56" defer></script><script src="../assets/kpm-login.js?v=59" defer></script><script>
 (function(){
 const $=id=>document.getElementById(id);
 const draftKey='kpm-wa-account-draft-v1';
@@ -462,7 +462,7 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
     tab.classList.toggle('view-access',level==='view');
    }
   }
-  document.querySelectorAll('a[href="products/add/"]').forEach(link=>link.toggleAttribute('data-denied',!!access&&access.products!=='full'));
+  document.querySelectorAll('a[href="products/add/"],a[href="products/planned/"]').forEach(link=>link.toggleAttribute('data-denied',!!access&&access.products!=='full'));
   const billing=by('billing-profile');
   billing.closest('section').toggleAttribute('data-denied',access?.invoices==='none');
   billing.toggleAttribute('inert',access?.invoices==='view'||access?.settings==='view');

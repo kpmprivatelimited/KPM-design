@@ -31,5 +31,6 @@ jobs:
           trap 'kill $SERVER_PID' EXIT
           node scripts/frontend-browser-smoke.mjs
           node scripts/brand-browser.mjs
+          node scripts/planned-catalogue-browser.mjs
       - name: Run CRM address and form mapping checks
         run: node scripts/crm-address-browser.mjs

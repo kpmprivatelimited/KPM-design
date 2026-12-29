@@ -100,17 +100,17 @@
     [/shoe|footwear/i, "Footprints"],
   ];
   const glyph = (name) => art.find(([re]) => re.test(name))?.[1] || "Package";
-  async function get(path) {
-    const r = await fetch(api + path, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+  async function get(path, timeout = 15000) {
+    const r = await fetch(api + path, { cache: "no-store", signal: AbortSignal.timeout(timeout) });
     if (!r.ok) throw Error("Catalogue unavailable");
     const { data } = await r.json();
     if (!Array.isArray(data)) throw Error("Invalid catalogue");
     return data;
   }
-  async function products() {
+  async function products(path = "/products", timeout = 15000) {
     const rows = new Map();
     for (let page = 1; ; page++) {
-      const batch = await get("/products?limit=100&page=" + page);
+      const batch = await get(path + "?limit=100&page=" + page, timeout);
       const size = rows.size;
       for (const product of batch) rows.set(product.id, product);
       if (batch.length < 100) break;
@@ -118,7 +118,7 @@
     }
     return [...rows.values()];
   }
-  function setCatalogue(groups, rows) {
+  function setCatalogue(groups, rows, plannedRows = []) {
     items.clear();
     categories.clear();
     for (const c of groups) categories.set(c.id, { id: c.id, name: c.name, items: [],
@@ -155,7 +155,18 @@
         categories.get(c?.id)?.items.push(item);
       }
     }
-    for (const c of categories.values()) c.photo = c.image || c.items.find((p) => p.photos.length)?.photos[0];
+    // Discovery-only records have no actual variant, inventory or price.
+    for (const p of plannedRows) {
+      if (!/^planned-[a-f0-9-]{36}$/.test(p.id || "") || p.availability !== "not_yet_available" ||
+          p.priceMinor !== null || p.stockQuantity !== null || !categories.has(p.categoryId) || items.has(p.id)) continue;
+      const item = {id:p.id, name:p.name, title:p.name, description:p.description||"",
+        category:categories.get(p.categoryId).name, seller:"Planned assortment", sku:"",
+        price:null,mrp:null,off:0,stock:0,planned:true,photos:p.imageRevision?
+          [api+"/planned-products/"+encodeURIComponent(p.id)+"/image?v="+encodeURIComponent(p.imageRevision)]:[]};
+      items.set(item.id,item);
+      categories.get(p.categoryId).items.push(item);
+    }
+    for (const c of categories.values()) c.photo = c.image || c.items.find((p) => !p.planned && p.photos.length)?.photos[0];
   }
   function restore() {
     cart.clear();
@@ -220,11 +231,12 @@
   }
   const directory = () => [...categories.values()].map((c) => category(c)).join("");
   function price(p) {
+    if (p.planned) return '<div class="price"><b>Price not announced</b></div>';
     return `<div class="price"><b>${money(p.price)}</b>${p.mrp > p.price ? `<s>${money(p.mrp)}</s><em>${p.off ? p.off + "% off" : "Save " + money(p.mrp - p.price)}</em>` : ""}</div>`;
   }
   const heart = (p) =>
     `<button class="heart" data-fav="${escape(p.id)}" aria-label="Save ${escape(p.title)}" aria-pressed="${saved.has(p.id)}">${icon("Heart")}</button>`;
-  const addLabel = (p) => (p.stock ? "Add to cart" : "Out of stock");
+  const addLabel = (p) => p.planned ? "Not yet available" : p.stock ? "Add to cart" : "Out of stock";
   function score(p){
     if(!p.reviewCount||!Number.isFinite(p.averageRating))return "";
     const value=p.averageRating.toFixed(1);
@@ -234,7 +246,7 @@
     const name = escape(p.title);
     return `<article class="product${wide ? " wide" : ""}"><button class="open" data-product="${escape(p.id)}">
       <span class="art">${visual(p.photos[0], p.name)}${score(p)}</span><div class="meta">
-      ${wide ? `<small>${escape(p.brand || p.seller)}</small>` : ""}<h3>${name}</h3>${price(p)}
+      ${wide ? `<small>${escape(p.brand || p.seller)}</small>` : ""}<h3>${name}</h3>${price(p)}${p.planned&&p.photos.length?'<small>Reference image (illustrative)</small>':""}
       ${wide ? `<p>${escape(p.description)}</p><strong>View details ${icon("ArrowRight", 16)}</strong>` : ""}</div>
       </button>${heart(p)}<button class="add" data-add="${escape(p.id)}" ${p.stock ? "" : "disabled"} aria-label="${addLabel(p)} — ${name}">${icon("ShoppingCart", 16)} ${addLabel(p)}</button></article>`;
   }
@@ -425,13 +437,13 @@
     const rows = (c ? c.items : group.startsWith("cat:") ? [] : [...items.values()]).filter((p) => {
       if ((group === "deals" || discount) && !deal(p)) return false;
       if (group === "naturals" && !natural(p)) return false;
-      if (budget && p.price >= 100000) return false;
+      if (budget && (p.planned || p.price >= 100000)) return false;
       const haystack = [p.title, p.brand, p.category, p.seller, p.sku].join(" ").toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
     const sort = {
-      low: (a, b) => a.price - b.price,
-      high: (a, b) => b.price - a.price,
+      low: (a, b) => Number(!!a.planned)-Number(!!b.planned) || a.price - b.price,
+      high: (a, b) => Number(!!a.planned)-Number(!!b.planned) || b.price - a.price,
       az: (a, b) => a.title.localeCompare(b.title),
       discount: (a, b) => b.off - a.off,
     }[$("#sort").value];
@@ -492,15 +504,25 @@
   function mini(p, inCart) {
     const id = escape(p.id),
       label = escape(p.title);
-    return `<div class="mini"><button data-product="${id}" aria-label="View ${label}">${visual(p.photos[0], p.name)}</button><div><h3>${label}</h3><strong>${money(p.price)}</strong>${inCart ? step(cart.get(p.id), p.stock, p.id) : `<button class="outline" data-product="${id}">View product</button>`}</div><button class="remove" aria-label="Remove ${label}" data-remove="${id}" data-bag="${inCart}">${icon("Trash2", 18)}</button></div>`;
+    return `<div class="mini"><button data-product="${id}" aria-label="View ${label}">${visual(p.photos[0], p.name)}</button><div><h3>${label}</h3><strong>${p.planned?"Price not announced":money(p.price)}</strong>${inCart ? step(cart.get(p.id), p.stock, p.id) : `<button class="outline" data-product="${id}">View product</button>`}</div><button class="remove" aria-label="Remove ${label}" data-remove="${id}" data-bag="${inCart}">${icon("Trash2", 18)}</button></div>`;
   }
   const remaining = (p) => p.stock - (cart.get(p.id) || 0);
   function detail(id) {
     current = id;
     qty = 1;
     photo = 0;
-    const p = items.get(id),
-      max = remaining(p);
+    const p = items.get(id);
+    if (!p) return;
+    if (p.planned) {
+      openBox(p.category || "Product details",`<div class="detailArt">${visual(p.photos[0],p.name)}${heart(p)}</div>
+        <h2>${escape(p.title)}</h2>${price(p)}
+        ${p.photos.length?"<small>Reference image (illustrative)</small>":""}
+        ${p.description?"<p>"+escape(p.description)+"</p>":""}
+        <p>Not yet available. Price and availability will be announced when confirmed.</p>
+        <button class="primary" disabled>Not yet available</button>`);
+      return;
+    }
+    const max = remaining(p);
     openBox(
       p.category || "Product details",
       `<div class="detailArt">${visual(p.photos[0], p.name)}${score(p)}${heart(p)}</div>
@@ -564,6 +586,7 @@
   }
   function add(id, count) {
     const p = items.get(id);
+    if (!p || p.planned || !p.stock) { feedback(p ? addLabel(p) : "Product unavailable"); return; }
     if (!cart.has(id) && cart.size >= 20) {
       actions.cart();
       $("#cartError").textContent = "You can check out with up to 20 different items.";
@@ -725,9 +748,9 @@
     loading = true;
     if (!loaded) $(".loadMessage").textContent = "Loading the catalogue…";
     try {
-      const [groups, rows] = await Promise.all([get("/categories?includeEmpty=1"), products()]);
+      const [groups, rows, plannedRows] = await Promise.all([get("/categories?includeEmpty=1"), products(), products("/planned-products", 3000).catch(()=>[])]);
       if (dialog.open) return;
-      setCatalogue(groups, rows);
+      setCatalogue(groups, rows, plannedRows);
       restore();
       paintHome();
       if (!$("#listing").hidden) results();

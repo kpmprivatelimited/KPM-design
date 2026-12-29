@@ -111,6 +111,15 @@ await page.route(accountPrefix + "**", async route => {
   const headers = {"access-control-allow-origin":base,"access-control-allow-methods":"GET, POST, PATCH, DELETE, OPTIONS","access-control-allow-headers":"content-type, authorization"};
   const json = (status, body) => route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+  if(path.startsWith("login-monitor")){
+    const actor=sessions.get((req.headers().authorization||"").slice(7));if(!actor?.superAdmin)return json(403,{});
+    const permissions=["live","history","activity","alerts","export"],owner=true;
+    if(path==="login-monitor/access")return json(200,{permissions,owner});
+    const section=new URL(req.url()).searchParams.get("section");
+    const now=Math.floor(Date.now()/1000);
+    const row=section==="activity"?{action:"synthetic_audit",created_at:now,entity_type:"fixture",entity_id:"fixture",actor_user_id:"synthetic"}:{username:"monitor-fixture",name:"Monitor Fixture",role:"admin",status:"online",account_status:"active",started_at:now-60,seen_at:now,expires_at:now+600,method:"password"};
+    return json(200,{permissions,owner,rows:[row],counts:section==="live"?{total:1,online:1,offline:0,failed:0}:null,hasMore:false,serverTime:now});
+  }
   if(path.startsWith("customers")){
     const actor=sessions.get((req.headers().authorization||"").slice(7));
     if(actor?.role!=="admin")return json(403,{});
@@ -256,6 +265,7 @@ await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
   postedPromotion=r.postDataJSON();
   return route.fulfill({headers,json:{data:{id:'new-offer'}}});
  }
+ if(r.url().includes('/portal/audit?'))return route.fulfill({headers,json:{data:[{action:'fixture.updated',created_at:'2026-12-12 10:00:00',entity_type:'test',entity_id:'fixture',actor_user_id:'synthetic'}]}});
  if(r.url().includes('/portal/rewards'))return route.fulfill({headers,json:{data:[{customer_id:'customer',points_balance:20,available_points:20,earned_points:20,delivered_orders:8}]}});
  if(r.url().includes('/portal/quote?'))return route.fulfill({headers,json:{data:{fee:1290,packing:290,courier:1000,manualUPI:true,methods:{upi:true,cod:true,netbanking:false}}}});
  if(r.url().endsWith('/portal/upi-proof')){
@@ -780,6 +790,31 @@ try {
   await capture('superadmin-desktop-whatsapp');
   await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('WhatsApp mobile overflow');
   await capture('superadmin-mobile-whatsapp');await page.setViewportSize({width:1365,height:900});
+  const priorReportFixtures=orderFixtures;orderFixtures=[billingFixture,{...billingFixture,id:'report-pending',orderNumber:'26121200999',status:'requested',payment:'pending',invoiceNumber:null}];
+  await page.locator('button[data-tab="reports"]').click();
+  await page.locator('#tab-reports .metrics').waitFor({timeout:5000});
+  await page.locator('#tab-reports .kaf-report-chart').waitFor({timeout:5000});
+  if(await page.locator('#tab-reports .kaf-report-status').count()!==new Set(orderFixtures.map(o=>o.status)).size)throw Error('Report distribution did not use filtered order records');
+  await page.locator('#tab-reports').getByRole('button',{name:'Export CSV',exact:true}).waitFor();
+  await capture('superadmin-desktop-reports');
+  await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Reports mobile overflow');
+  await capture('superadmin-mobile-reports');await page.setViewportSize({width:1365,height:900});orderFixtures=priorReportFixtures;
+  await page.locator('button[data-tab="audit"]').click();
+  await page.locator('#tab-audit .kaf-audit-record').getByText('fixture.updated',{exact:true}).waitFor({timeout:5000});
+  await page.locator('#tab-audit .kaf-audit-search input').fill('absent');if(await page.locator('#tab-audit .kaf-audit-record').isVisible())throw Error('Audit search did not filter');
+  await page.locator('#tab-audit .kaf-audit-search input').fill('fixture');await page.locator('#tab-audit .kaf-audit-record').waitFor();
+  await capture('superadmin-desktop-audit');await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Audit mobile overflow');await capture('superadmin-mobile-audit');await page.setViewportSize({width:1365,height:900});
+  await page.locator('#login-monitor-nav').click({timeout:5000});
+  await page.locator('#lm-state').getByText(/^Updated/).waitFor({timeout:5000});
+  await page.locator('.kaf-monitor-tabs').getByRole('button',{name:'Audit activity'}).click();
+  await page.locator('#lm-body').getByText('synthetic_audit',{exact:true}).waitFor({timeout:5000});
+  await page.locator('.kaf-monitor-tabs').getByRole('button',{name:'Live sessions'}).click();
+  await page.locator('#lm-total').getByText('1',{exact:true}).waitFor({timeout:5000});
+  await capture('superadmin-desktop-login-monitor');await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Login monitor mobile overflow');await capture('superadmin-mobile-login-monitor');await page.setViewportSize({width:1365,height:900});
+  await page.locator('button[data-tab="users"]').click();await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
+  await capture('superadmin-desktop-users-final');await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Users mobile overflow');await capture('superadmin-mobile-users-final');await page.setViewportSize({width:1365,height:900});
+  await page.locator('button[data-tab="settings"]').click();await page.locator('#billing-profile').waitFor({timeout:5000});
+  await capture('superadmin-desktop-settings-final');await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Settings mobile overflow');await capture('superadmin-mobile-settings-final');await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
   if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {

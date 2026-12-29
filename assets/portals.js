@@ -544,11 +544,12 @@
     stats['Returns']=shown.filter(o=>o.status==='return_requested').length;
    }
    if(!compact)metrics(results,stats);
+   if(admin&&mode==='reports')window.KPMAdminFinal?.reportChart(results,shown,money);
    if(v3Orders){const labels=el('div',null,'kv3-order-labels');for(const text of ['Order ID / date','Product','Amount','Payment','Status',''])labels.append(el('span',text));results.append(labels)}
    if(admin){
     const labels=el('div',null,'ka-order ka-order-labels');
     for(const title of ['Order','Placed','Amount','Status'])labels.append(el('span',title));
-    if(['orders','delivery','payments'].includes(mode))window.KPMAdminInterior?.labels(labels);
+    if(['orders','delivery','payments','reports'].includes(mode))window.KPMAdminInterior?.labels(labels);
     results.append(labels);
    }
    for(const o of shown){
@@ -559,7 +560,7 @@
      if(['rejected','cancelled'].includes(o.status))badge.classList.add('ka-negative');
      else if(!['delivered','refunded'].includes(o.status))badge.classList.add('pending');
      const ref=orderSummaryRef(o);summary.append(ref,el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
-     if(['orders','delivery','payments'].includes(mode))window.KPMAdminInterior?.summary(summary,o,ref);
+     if(['orders','delivery','payments','reports'].includes(mode))window.KPMAdminInterior?.summary(summary,o,ref);
      n.append(summary);
     }else if(v3Orders){
      n.classList.add('kv3-order-card');const summary=el('summary',null,'kp-order-summary kv3-order-row');
@@ -850,7 +851,7 @@
       }
      }
      if(dataset==='settlements'){const row=record(area,money(x.amount_minor),x.status,x.partner_id,[x.period_start,x.period_end].filter(Boolean).join(' – '));if(identity.role==='partner')row.classList.add('kpv3-settlement-record')}
-     if(dataset==='audit')record(area,x.action,date(x.created_at),x.entity_type,x.entity_id,x.actor_user_id);
+     if(dataset==='audit'){const card=record(area,x.action,date(x.created_at),x.entity_type,x.entity_id,x.actor_user_id);if(admin)window.KPMAdminFinal?.auditCard(card);}
      if(dataset==='rewards'){
       const available=x.available_points??Math.max(0,x.points_balance),delivered=x.delivered_orders??0;
       const n=record(board,(admin?x.points_balance:available)+' points',admin?x.customer_id:'Available balance',delivered+' qualifying delivered orders',x.points_balance<0?'Points reversal debt: '+(-x.points_balance)+' points; future earnings will offset it.':'');
@@ -859,6 +860,7 @@
       if(!admin)n.append(line(available>=20?'Coupon unlocked — select KPM Rewards at checkout.':(20-available)+' more points to unlock your coupon.'),button('Shop now',()=>location.assign('../')));
      }
     }
+    if(admin&&dataset==='audit')window.KPMAdminFinal?.auditBoard(area);
     if(admin&&dataset==='reviews')window.KPMAdminRest?.reviewBoard(area,board);
     if(admin&&dataset==='rewards')window.KPMAdminRest?.rewardBoard(area,board);
    }

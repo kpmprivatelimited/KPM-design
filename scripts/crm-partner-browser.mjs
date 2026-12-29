@@ -60,7 +60,7 @@ try{
   await page.goto(base+path);
   await page.locator('#kpm-username').fill(username);
   await page.locator('#kpm-password').fill('Synthetic-Test-Password-123');
-  await page.locator('#kpm-login-gate form').getByRole('button',{name:'Log in'}).click();
+  await page.locator('#kpm-login-gate form').getByRole('button',{name:'Sign in'}).click();
   await page.locator('#kpm-login-gate').waitFor({state:'hidden'});return page;
  }
  const pa=await login('partner-a','partner/');

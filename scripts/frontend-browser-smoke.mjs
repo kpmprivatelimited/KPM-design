@@ -245,10 +245,10 @@ async function signIn(role,username="test-"+role){
   if(await page.locator('#kpm-login-gate input[type="checkbox"]').count())throw Error('Unexpected login checkbox');
   await page.locator("#kpm-username").fill(username);
   await page.locator("#kpm-password").fill("Incorrect-password-123");
-  await page.getByRole("button",{name:"Log in",exact:true}).click();
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await page.getByText("Incorrect details or verification code.",{exact:false}).waitFor();
   await page.locator("#kpm-password").fill("Test-only-password-123");
-  await page.getByRole("button",{name:"Log in",exact:true}).click();
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
   if(role!=="customer"&&username!=="test-admin"){
   await page.locator("#kpm-otp").waitFor({state:"visible"});
   await page.locator("#kpm-otp").fill("111111");
@@ -540,6 +540,24 @@ try {
   await page.getByLabel('Reporting period').selectOption('30');
   await page.locator('#tab-dashboard .kpv3-segments button').getByText('Delivered value').click();
   if(await page.locator('#tab-dashboard .kpv3-segments button[data-mode="value"]').getAttribute('aria-pressed')!=='true'||await page.locator('#tab-dashboard .kpv3-point').count()!==6)throw Error('Partner report range or metric switch lost');
+  const actualPartnerFixture=orderFixtures;
+  orderFixtures=[];
+  await page.locator('#tab-dashboard .kpv3-refresh').click();
+  await page.locator('#tab-dashboard .kpv3-chart-wrap').getByText('No delivered order value recorded in either selected period.',{exact:true}).waitFor({timeout:5000});
+  const zero=await page.locator('#tab-dashboard .kpv3-ylabels span').allTextContents();
+  if(zero.length!==1||zero[0]!=='₹0.00')throw Error('Partner zero-value axis introduces duplicate or nonzero labels');
+  await page.locator('#tab-dashboard .kpv3-segments [data-mode=orders]').click();
+  const zeroOrders=await page.locator('#tab-dashboard .kpv3-ylabels span').allTextContents();
+  if(zeroOrders.length!==1||zeroOrders[0]!=='0')throw Error('Partner zero order count baseline inaccurate');
+  orderFixtures=[{...actualPartnerFixture[0],totalMinor:1,items:[{name:'Synthetic one-paise fixture',quantity:1,unitPriceMinor:1}]}];
+  await page.locator('#tab-dashboard .kpv3-refresh').click();
+  await page.locator('#tab-dashboard .kpv3-metric').first().getByText('₹0.01',{exact:true}).waitFor({timeout:5000});
+  const low=await page.locator('#tab-dashboard .kpv3-ylabels span').allTextContents();
+  if(new Set(low).size!==low.length||!low.includes('₹0.01')||!low.includes('₹0.00'))throw Error('Partner tiny-amount axis labels not unique minor units');
+  orderFixtures=actualPartnerFixture;
+  await page.locator('#tab-dashboard .kpv3-refresh').click();
+  await page.locator('#tab-dashboard .kpv3-metric').first().getByText('₹40.00',{exact:true}).waitFor({timeout:5000});
+
   await accountVisual("partner");
   await capture("partner-desktop-dashboard");
   await page.setViewportSize({width:390,height:844});
@@ -1057,6 +1075,9 @@ try {
   await page.waitForFunction(()=>[...document.querySelectorAll('#kqm-staff-quicknav button')].map(b=>b.textContent.trim()).join('|')==='Home|Orders|Products|Delivery|KPM Care');
   if(await page.locator('#kqm-staff-quicknav [data-kqm-dest=users],#kqm-staff-quicknav [data-kqm-dest=login-monitor]').count())throw Error('Regular Admin got owner quick links');
   if(await page.locator('.kax-header-role').innerText()!=='Admin'||!await page.locator('.kax-header-role').isVisible())throw Error('Admin mobile identity not actual role');
+  const visibleKpis=await page.locator('#order-kpis .stat:visible').evaluateAll(rows=>rows.map(n=>({label:n.querySelector('small').textContent,caption:n.querySelector('em').textContent,icon:getComputedStyle(n.querySelector('svg')).display!=='none',shown:getComputedStyle(n.querySelector('em')).display!=='none'})));
+  if(visibleKpis.length!==4||visibleKpis.some(k=>!k.icon||!k.shown||!k.caption)||!visibleKpis.some(k=>k.label==='Delivered')||!visibleKpis.some(k=>k.label==='Dispatched'))throw Error('Original ordinary Admin KPI icons/captions or real role-specific metrics lost');
+
   await capture('admin-mobile-quicknav');
   await page.setViewportSize({width:1365,height:900});
   if(await page.locator("#kaxo-online").isVisible()||await page.locator("#kaxo-team-list").isVisible()||await page.locator("#ka-chart.kaxo-line-chart").count())throw Error("Ordinary Admin dashboard altered");

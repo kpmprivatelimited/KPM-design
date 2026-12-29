@@ -42,7 +42,7 @@ try{
   if(path.startsWith('/api/commerce/photos/'))return route.fulfill({headers,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="14" fill="#876743"/></svg>'});
   return reply({data:[]});
  });
- await page.goto(base+'/partner/');await page.locator('#kpm-username').fill('synthetic-partner');await page.locator('#kpm-password').fill('Test-only-password-123');await page.getByRole('button',{name:'Log in',exact:true}).click();await page.locator('#kpm-login-gate').waitFor({state:'detached'});
+ await page.goto(base+'/partner/');await page.locator('#kpm-username').fill('synthetic-partner');await page.locator('#kpm-password').fill('Test-only-password-123');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.locator('#kpm-login-gate').waitFor({state:'detached'});
  async function tab(key,selector){await page.locator('button[data-tab="'+key+'"]').click();await page.locator(selector).first().waitFor({state:'visible'});}
  async function shot(key){if(review){await page.waitForTimeout(700);await page.screenshot({path:join(review,key+'.png'),animations:'disabled'});}}
  async function mobile(key){await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),key+' overflow');await shot(key+'-mobile');await page.setViewportSize({width:1365,height:900});}

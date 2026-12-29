@@ -39,17 +39,20 @@
     const buckets=length===7?7:6,span=length/buckets;
     const value=rows=>mode==='orders'?rows.length:rows.filter(o=>o.status==='delivered').reduce((n,o)=>n+safeMinor(o.totalMinor),0);
     const groups=Array.from({length:buckets},(_,i)=>{const first=start+i*span,last=first+span-1;return {label:dayLabel(first)+(span>1?' – '+dayLabel(last):''),now:value(orders.filter(o=>dayOf(o.createdAt)>=first&&dayOf(o.createdAt)<=last)),prior:value(orders.filter(o=>dayOf(o.createdAt)>=first-length&&dayOf(o.createdAt)<=last-length))}});
-    const max=Math.max(1,...groups.flatMap(g=>[g.now,g.prior]));const fmt=v=>mode==='orders'?String(v):money(v);
+    const observedMax=Math.max(0,...groups.flatMap(g=>[g.now,g.prior])),empty=observedMax===0;
+    // Use exact minor-unit/count ticks; a zero-only series has only its actual
+    // zero baseline, rather than five rounded/repeated artificial penny labels.
+    const step=empty?1:Math.max(1,Math.ceil(observedMax/4)),max=empty?1:step*4;const fmt=v=>mode==='orders'?String(v):money(v);
     const legend=el('div',null,'kpv3-legend');legend.append(el('span','Current period'),el('span','Previous period'));
     const graph=el('div',null,'kpv3-graph'),yLabels=el('div',null,'kpv3-ylabels'),plotArea=el('div',null,'kpv3-plot-area'),labels=el('div',null,'kpv3-xlabels');
-    const ticks=mode==='orders'&&max<4?Array.from({length:max+1},(_,i)=>max-i):[1,.75,.5,.25,0].map(fraction=>Math.round(max*fraction));for(const tick of ticks)yLabels.append(el('span',fmt(tick)));
+    const ticks=empty?[0]:[4,3,2,1,0].map(n=>n*step);if(empty)yLabels.style.justifyContent='flex-end';for(const tick of ticks)yLabels.append(el('span',fmt(tick)));
     const w=600,h=158,x=i=>10+i*(w-20)/Math.max(1,groups.length-1),y=v=>h-6-v/max*(h-12);
     const canvas=svg('svg',{viewBox:`0 0 ${w} ${h}`,preserveAspectRatio:'none',role:'list','aria-label':mode==='orders'?'Order count by period':'Delivered value by period'});
     const path=key=>groups.map((g,i)=>{const end=x(i),yy=y(g[key]);if(!i)return 'M'+end+' '+yy;const prev=x(i-1),mid=(prev+end)/2;return `C${mid} ${y(groups[i-1][key])} ${mid} ${yy} ${end} ${yy}`}).join(' ');
     canvas.append(svg('path',{d:path('now')+` L${x(groups.length-1)} ${h} L${x(0)} ${h} Z`,fill:'#18845e','fill-opacity':'.09'}),svg('path',{d:path('prior'),stroke:'#d5a34f','stroke-width':2,'stroke-dasharray':'5 6',fill:'none','vector-effect':'non-scaling-stroke'}),svg('path',{d:path('now'),stroke:'#18845e','stroke-width':3,fill:'none','vector-effect':'non-scaling-stroke'}));
     groups.forEach((g,i)=>{const point=svg('circle',{cx:x(i),cy:y(g.now),r:4,fill:'#18845e',stroke:'white','stroke-width':1.5,tabindex:0,role:'listitem','aria-label':g.label+': current '+fmt(g.now)+', previous '+fmt(g.prior),class:'kpv3-point'});const tip=svg('title');tip.textContent=g.label+': '+fmt(g.now)+' current / '+fmt(g.prior)+' previous';point.append(tip);canvas.append(point);labels.append(el('small',g.label))});
     plotArea.append(canvas,labels);graph.append(yLabels,plotArea);
-    chart.replaceChildren(legend,graph,el('p',mode==='orders'?'Counts reflect existing partner-owned orders.':'Delivered order value, not bank settlement confirmation.'));
+    chart.replaceChildren(legend,graph,el('p',empty?(mode==='orders'?'No partner orders recorded in either selected period.':'No delivered order value recorded in either selected period.'):mode==='orders'?'Counts reflect existing partner-owned orders.':'Delivered order value, not bank settlement confirmation.'));
     for(const b of segments.children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
    }
    for(const [key,label] of [['value','Delivered value'],['orders','Orders']]){const b=button(label,()=>{mode=key;plot()});b.dataset.mode=key;segments.append(b)}plot();

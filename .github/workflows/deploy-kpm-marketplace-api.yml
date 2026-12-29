@@ -31,6 +31,8 @@ jobs:
       - name: Validate account authentication modules
         run: |
           node --check backend/src/index.js
+          node --check backend/src/native-root-worker.js
+          node --check backend/account-auth/central-root-enrollment.mjs
           node --check backend/src/auth.js
           node --check backend/account-auth/account-auth.js
           node --check backend/account-auth/otp-email.js
@@ -52,7 +54,7 @@ jobs:
           if (!token) throw new Error("CLOUDFLARE_API_TOKEN GitHub secret is missing");
 
           const metadata = {
-            main_module: "index.js",
+            main_module: "native-root-worker.js",
             compatibility_date: "2026-12-13",
             compatibility_flags: ["nodejs_compat"],
             usage_model: "standard",
@@ -61,6 +63,7 @@ jobs:
               { type: "plain_text", name: "ALLOWED_ORIGIN", text: "https://kpmprivatelimited.github.io" },
               { type: "service", name: "AUTH", service: "kpm-auth", environment: "production" },
               { type: "plain_text", name: "AUTH_ENABLED", text: "true" },
+              { type: "plain_text", name: "CENTRAL_ROOT_ENROLLMENT_ENABLED", text: "false" },
               { type: "plain_text", name: "BREVO_FROM_EMAIL", text: "kpmprivatelimited@gmail.com" },
               { type: "plain_text", name: "COMMERCE_ENABLED", text: "true" },
               { type: "plain_text", name: "COMMERCE_PLANNED_CATALOGUE_ENABLED", text: "true" },
@@ -81,6 +84,8 @@ jobs:
 
           const modules = [
             ["index.js", "backend/src/index.js"],
+            ["native-root-worker.js", "backend/src/native-root-worker.js"],
+            ["account-auth/central-root-enrollment.mjs", "backend/account-auth/central-root-enrollment.mjs"],
             ["auth.js", "backend/src/auth.js"],
             ["commerce.js", "backend/src/commerce.js"],
             ["account-auth/account-auth.js", "backend/account-auth/account-auth.js"],

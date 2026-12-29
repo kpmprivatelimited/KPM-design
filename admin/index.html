@@ -178,7 +178,7 @@
 </section>
 <section id="tab-orders" class="tab"><div class="pagehead"><h1>Orders</h1><a class="btn" href="invoices/">Create invoice</a></div><div class="panel"><div class="live" data-live="orders" aria-live="polite"></div></div></section>
 <section id="tab-delivery" class="tab"><div class="pagehead"><h1>Delivery and tracking</h1></div><div class="panel"><div class="live" data-live="delivery" aria-live="polite"></div></div></section>
-<section id="tab-payments" class="tab"><div class="pagehead"><h1>Payments and settlements</h1></div><div class="panel"><div class="live" data-live="payments" aria-live="polite"></div></div></section>
+<section id="tab-payments" class="tab"><div class="pagehead"><h1>Payments and settlements</h1><a class="btn light" id="payment-gateway-setup-link" href="payments/gateway/" hidden style="display:none">Payment Configure / Demo</a></div><div class="panel"><div class="live" data-live="payments" aria-live="polite"></div></div></section>
 <section id="tab-campaigns" class="tab"><div class="pagehead"><h1>Storefront offers and banners</h1></div><div class="panel"><div class="live" data-live="campaigns" aria-live="polite"></div></div></section>
 <span id="whatsapp" hidden></span><section id="tab-whatsapp" class="tab">
 <div class="pagehead"><div><div class="eyebrow">CUSTOMER COMMUNICATION</div><h1>WhatsApp Business</h1><p>Configure your business account, monitor connection health and manage customer messages.</p></div><span class="preview">META API · NOT CONNECTED</span></div>
@@ -203,7 +203,7 @@
 <div class="notice" style="margin-top:14px"><b>Access token & webhook verification token</b><p style="margin:6px 0 0">Configure <code>WHATSAPP_ACCESS_TOKEN</code>, <code>WHATSAPP_PHONE_ID</code>, <code>WHATSAPP_GRAPH_VERSION</code>, <code>WHATSAPP_APP_SECRET</code> and <code>WHATSAPP_WEBHOOK_VERIFY_TOKEN</code> as encrypted Cloudflare Worker secrets. Never paste secret values into this admin page.</p></div>
 <label style="display:block;margin-top:13px">Webhook callback URL<input id="wa-webhook-url" readonly value="https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/whatsapp/webhook" aria-label="Webhook callback URL"></label>
 <div class="toolbar" style="margin-top:14px"><button class="btn" id="wa-save-config" type="button">Save account details</button><button class="btn light" id="wa-test-connection" type="button">Check connection</button><button class="btn light" id="wa-copy-webhook" type="button">Copy webhook URL</button></div>
-<p class="help" style="font-size:10px;color:var(--muted)">Non-secret account details are saved in this browser as a setup draft. Check connection uses the Worker credentials.</p>
+<p id="wa-setup-feedback" role="status" class="help" style="font-size:10px;color:var(--muted)">Non-secret account details are saved as an account-scoped browser draft. Check connection is read-only and uses existing Worker credentials. No changes are activated.</p>
 </section>
 <section class="panel">
 <div class="panel-head"><h2>Connection & service status</h2><span class="pill pending">Preview</span></div>
@@ -222,12 +222,12 @@
 <div class="cols">
 <section class="panel">
 <div class="panel-head"><h2>Compose a WhatsApp message</h2><span class="pill pending">Sending disabled</span></div>
-<label>Recipient mobile number<input id="wa-recipient" placeholder="+91 98765 43210" inputmode="tel"></label>
-<label style="display:block;margin-top:10px">Message type<select id="wa-message-type"><option value="template">Approved message template</option><option value="text">Free-form text (24-hour customer service window)</option></select></label>
-<label id="wa-template-wrap" style="display:block;margin-top:10px">Template name<input id="wa-template-name" placeholder="e.g. order_confirmation"></label>
-<label style="display:block;margin-top:10px">Message content<textarea id="wa-message-body" rows="4" placeholder="Write your message or template preview..." style="width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit;resize:vertical"></textarea></label>
-<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:11px"><input id="wa-consent" type="checkbox" style="width:auto;margin-top:2px"> I confirm the recipient has opted in to receive WhatsApp messages from KPM.</label>
-<button class="btn" id="wa-send-message" type="button" style="margin-top:13px">Send message</button>
+<label>Recipient mobile number<input id="wa-recipient" disabled placeholder="+91 98765 43210" inputmode="tel"></label>
+<label style="display:block;margin-top:10px">Message type<select id="wa-message-type" disabled><option value="template">Approved message template</option><option value="text">Free-form text (24-hour customer service window)</option></select></label>
+<label id="wa-template-wrap" style="display:block;margin-top:10px">Template name<input id="wa-template-name" disabled placeholder="e.g. order_confirmation"></label>
+<label style="display:block;margin-top:10px">Message content<textarea id="wa-message-body" disabled rows="4" placeholder="Write your message or template preview..." style="width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit;resize:vertical"></textarea></label>
+<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:11px"><input id="wa-consent" disabled type="checkbox" style="width:auto;margin-top:2px"> I confirm the recipient has opted in to receive WhatsApp messages from KPM.</label>
+<button class="btn" id="wa-send-message" type="button" style="margin-top:13px" disabled>Sending disabled</button> <button class="btn light" id="wa-preview-demo" type="button" style="margin-top:13px">Demo / Guide</button><p id="wa-demo-output" class="notice" hidden>Demonstration only: create your own Meta business account, verify WABA/phone IDs, configure secrets directly in your Worker, verify callback and approved utility template, then confirm recipient opt-in. This page does not send messages or activate Meta messaging.</p>
 <p style="font-size:10px;color:var(--muted)">Sending is intentionally disabled until Meta credentials, template approval, opt-in records and backend message APIs are configured.</p>
 </section>
 <section class="panel">
@@ -409,31 +409,7 @@ document.querySelector('button[data-tab="partners"]').addEventListener('click',l
 window.addEventListener('kpm-signed-in',()=>{if(document.getElementById('tab-partners').classList.contains('active'))load();});
 window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('list-rows').replaceChildren();el('kyc-notes').value='';});
 })();
-</script><script src="../assets/kpm-support.js?v=56" defer></script><script src="../assets/kpm-login.js?v=59" defer></script><script>
-(function(){
-const $=id=>document.getElementById(id);
-const draftKey='kpm-wa-account-draft-v1';
-const ids=['wa-waba-id','wa-phone-id','wa-display-name','wa-phone-number','wa-business-id','wa-country'];
-try{const d=JSON.parse(localStorage.getItem(draftKey)||'{}');ids.forEach(id=>{if(d[id]!==undefined&&$(id))$(id).value=d[id]})}catch(e){}
-$('wa-save-config')?.addEventListener('click',()=>{const d={};ids.forEach(id=>d[id]=$(id).value.trim());if(!d['wa-waba-id']||!d['wa-phone-id']||!d['wa-display-name']||!d['wa-phone-number']){toast('Enter the WABA ID, Phone Number ID, business name and phone number.');return}try{localStorage.setItem(draftKey,JSON.stringify(d));toast('Account setup draft saved in this browser. No Meta connection was made.')}catch(e){toast('Could not save the local setup draft.')}});
-$('wa-test-connection')?.addEventListener('click',async()=>{
- try{
-  const r=await KPMAuth.request('/api/commerce/portal/whatsapp',{cache:'no-store'});
-  if(!r.ok)throw Error();
-  const {data}=await r.json();
-  $('wa-api-status').textContent=$('wa-connection-kpi').textContent=data.api?'Phone ID verified':'Not connected';
-  $('wa-webhook-state').textContent=data.webhook?'Secrets set, verify in Meta':'Secrets missing';
-  toast(data.api?'Meta returned the configured phone ID.':'Check the Meta token, API version and phone ID in Cloudflare.');
- }catch{toast('Sign in as Super Admin to check Meta settings.')}
-});
-$('wa-copy-webhook')?.addEventListener('click',()=>{const v=$('wa-webhook-url').value;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(v).then(()=>toast('Webhook URL copied.')).catch(()=>toast(v));else toast(v)});
-$('wa-message-type')?.addEventListener('change',e=>{$('wa-template-wrap').hidden=e.target.value!=='template'});
-$('wa-send-message')?.addEventListener('click',()=>{if(!$('wa-recipient').value.trim()||!$('wa-message-body').value.trim()){toast('Enter a recipient and message content.');return}if(!$('wa-consent').checked){toast('Confirm customer WhatsApp opt-in before sending.');return}toast('Message not sent. Connect and verify the secure Meta WhatsApp backend first.')});
-const filter=()=>{const q=$('wa-history-search').value.toLowerCase(),st=$('wa-history-filter').value;[...$('wa-history-rows').rows].forEach(row=>row.hidden=!!row.cells.length&&(!row.innerText.toLowerCase().includes(q)||(st&&!row.innerText.includes(st))))};
-$('wa-history-search')?.addEventListener('input',filter);$('wa-history-filter')?.addEventListener('change',filter);
-$('wa-refresh-history')?.addEventListener('click',()=>toast('No live message events are available until webhook integration is deployed.'));
-})();
-</script><script>
+</script><script src="../assets/kpm-support.js?v=56" defer></script><script src="../assets/kpm-login.js?v=59" defer></script><script src="../assets/kpm-provider-setup.js?v=1" defer></script><script>
 (()=>{
  const search=document.getElementById('identity-search');
  const filter=()=>{const q=search.value.trim().toLowerCase();document.querySelectorAll('#identity-admin-rows tr').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));};
@@ -448,6 +424,7 @@ $('wa-refresh-history')?.addEventListener('click',()=>toast('No live message eve
  const show=(id,visible)=>{by(id).hidden=!visible;by(id).style.display=visible?'':'none';};
  function sync(){
   const owner=isOwner();
+  const gatewayLink=by('payment-gateway-setup-link');if(gatewayLink){gatewayLink.hidden=!owner;gatewayLink.style.display=owner?'':'none';gatewayLink.toggleAttribute('inert',!owner);}
   const user=window.KPMAuth?.getUser();
   // Cosmetic role theme only, taken from the existing verified session. Never grants access.
   if(user?.role==='admin')document.body.dataset.kpmVisualRole=owner?'superadmin':'admin';

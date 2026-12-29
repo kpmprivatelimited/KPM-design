@@ -17,7 +17,7 @@ function label(value){
 }
 const stages=["Placed","Confirmed","Processing","Dispatched","Delivered","Return requested","Returned","Refund pending","Refunded","Cancelled","Rejected"];
 for(const stage of stages)status.add(new Option(stage,stage));
-let data=[],filtered=[],last="",range="",timer,controller,version=0,applied=null;
+let data=[],filtered=[],last="",range="",timer,controller,version=0,applied=null,measure="orders";
 const visible=()=>!document.hidden&&panel.classList.contains("active")&&window.KPMAuth?.getUser()?.role==="admin";
 function dates(){
  if(period.value==="custom")return applied;
@@ -32,33 +32,45 @@ function dates(){
 }
 // Bucket long periods without drawing a bar for every day in a year.
 function drawTrend(){
- const host=$("ka-chart");
+ const host=$("ka-chart"),note=$("kai-chart-note"),buttons=[...panel.querySelectorAll("[data-kai-chart]")];
  host.replaceChildren();
- text("ka-returns","");
- if(!last)return;
+ if(note)note.textContent="";
+ if(!last){for(const button of buttons)button.disabled=true;return;}
+ const currencies=[...new Set(data.map(o=>o.currency))],mixed=currencies.length>1;
+ if(mixed&&measure==="value")measure="orders";
+ for(const button of buttons){button.disabled=button.dataset.kaiChart==="value"&&mixed;button.setAttribute("aria-pressed",String(button.dataset.kaiChart===measure));}
+ if(mixed&&note)note.textContent="Order value chart unavailable for mixed currencies.";
  const [from,to]=range.split(" → ");
  const start=Date.parse(from),days=1+Math.round((Date.parse(to)-start)/86400000);
- const width=Math.ceil(days/7);
- const bins=Array.from({length:Math.ceil(days/width)},()=>0);
+ const width=Math.ceil(days/7),bins=Array.from({length:Math.ceil(days/width)},()=>0);
+ const currency=currencies[0]||"INR",valueMode=measure==="value";
  for(const row of data){
   const index=Math.floor((Date.parse(row.day)-start)/86400000/width);
-  if(index>=0&&index<bins.length)bins[index]++;
+  if(index>=0&&index<bins.length)bins[index]+=valueMode?row.amount:1;
  }
- const max=Math.max(1,...bins);
+ const max=Math.max(1,...bins),step=Math.max(1,Math.ceil(max/4)),ceiling=step*4;
  const format=(day,weekday=false)=>new Date(start+day*86400000).toLocaleDateString("en-IN",
   {timeZone:"UTC",...(weekday?{weekday:"short"}:{day:"numeric",month:"short"})});
- host.previousElementSibling.querySelector("h2").textContent=width===1?"Orders by day":"Orders by period";
+ const fmt=n=>valueMode?money(n,currency):String(n);
+ const axis=document.createElement("div"),plot=document.createElement("div");axis.className="kai-axis";plot.className="kai-plot";
+ axis.setAttribute("aria-hidden","true");
+ for(let i=4;i>=0;i--){const tick=document.createElement("small");tick.textContent=fmt(i*step);axis.append(tick);}
+ host.append(axis,plot);
  for(const [i,count] of bins.entries()){
-  const offset=i*width, end=Math.min(days-1,offset+width-1);
+  const offset=i*width,end=Math.min(days-1,offset+width-1);
   const column=document.createElement("div"),bar=document.createElement("span"),caption=document.createElement("small");
-  const title=format(offset)+(end===offset?"":" – "+format(end))+" · "+count+" orders";
+  column.className="kai-column";bar.className="kai-bar";caption.className="kai-tick";
+  const title=format(offset)+(end===offset?"":" – "+format(end))+" · "+fmt(count)+(valueMode?"":" orders");
   column.title=title;column.setAttribute("aria-label",title);column.setAttribute("role","img");
-  bar.style.height=(count/max*78)+"%";
-  const value=document.createElement("b");value.textContent=count;bar.append(value);
+  bar.style.height=(Math.max(0,count)/ceiling*100)+"%";
+  bar.classList.toggle("kai-zero",count===0);
+  const value=document.createElement("b");value.textContent=fmt(count);bar.append(value);
   caption.textContent=width===1?format(offset,true):format(offset);
-  column.append(bar,caption);host.append(column);
+  column.append(bar,caption);plot.append(column);
  }
+ const heading=$("kai-chart-title");if(heading)heading.textContent="Order performance";
 }
+for(const button of panel.querySelectorAll("[data-kai-chart]"))button.addEventListener("click",()=>{measure=button.dataset.kaiChart;drawTrend()});
 function fill(id,rows){
  const body=$(id);body.replaceChildren();
  for(const row of rows){
@@ -129,7 +141,7 @@ function render(items,counts){
  renderOrders();
 }
 function clear(){
- last="";data=[];filtered=[];drawTrend();panel.querySelectorAll("#order-kpis strong,#ka-secondary strong,#return-summary,#refund-summary,#monitor-categories,#monitor-live,#monitor-drafts").forEach(e=>e.textContent="—");
+ last="";data=[];filtered=[];text("ka-returns","");drawTrend();panel.querySelectorAll("#order-kpis strong,#ka-secondary strong,#return-summary,#refund-summary,#monitor-categories,#monitor-live,#monitor-drafts").forEach(e=>e.textContent="—");
  $("order-stage-list").replaceChildren();fill("dashboard-return-rows",[]);$("dashboard-return-empty").hidden=true;renderOrders();
 }
 function stop(){clearTimeout(timer);version++;controller?.abort();}

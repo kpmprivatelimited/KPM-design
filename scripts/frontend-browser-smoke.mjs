@@ -2,7 +2,7 @@ import {pathToFileURL} from "node:url";
 import {join} from "node:path";
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE).href:"playwright");
 
-const base = "http://127.0.0.1:4173";
+const base = process.env.KPM_SMOKE_BASE || "http://127.0.0.1:4173";
 const routes = [
   "/", "/customer/", "/customer/login/", "/customer/checkout/",
   "/partner/", "/partner/invoices/", "/admin/", "/admin/audit-logs/",
@@ -80,6 +80,7 @@ await page.route(apiBase+'/commerce/monitor**',route=>{
  items:[{id:'monitor-'+monitorHits,day:query.get('to'),status:'accepted',amount:5000,currency:'INR',customer:'Example',shipments:[],refunds:[{id:'case',status:'pending',amount:500}]}]}});
 });
 const storeHeaders={'access-control-allow-origin':base};
+await page.route(apiBase+'/commerce/photos/**',route=>route.fulfill({status:404,headers:storeHeaders,body:''}));
 await page.route(apiBase+'/categories**',route=>route.fulfill({headers:storeHeaders,json:{data:[{id:'naturals',name:'Naturals',productCount:1}]}}));
 await page.route(apiBase+'/planned-products**',route=>route.fulfill({headers:storeHeaders,json:{data:[]}}));
 await page.route(apiBase+'/products**',route=>route.fulfill({headers:{'access-control-allow-origin':base},json:{data:[{id:'one',name:'Fresh Coconut',...(customerReview?.moderation_status==='approved'?{averageRating:5,reviewCount:1}:{}),ownershipType:'kpm',category:{id:'naturals',name:'Naturals'},variants:[{id:'variant',priceMinor:3000,stockQuantity:10}]}]}}));
@@ -226,12 +227,16 @@ async function signIn(role,username="test-"+role){
 
 await page.route(apiBase+'/commerce/review-photos/**',route=>route.fulfill({headers:storeHeaders,contentType:'image/jpeg',body:Buffer.from(customerReview.photos[0],'base64')}));
 page.on("pageerror", error => errors.push(error.stack || error.message));
-let deliveredForReview=false,customerReview,postedPromotion, submitted, orderFixtures=[], invoiceProfile={version:0,fields:{}};
+let deliveredForReview=false,customerReview,postedPromotion, submitted, orderFixtures=[], partnerFixtureActive=false, invoiceProfile={version:0,fields:{}};
 await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
  const r=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type,authorization'};
  if(r.method()==='OPTIONS')return route.fulfill({status:204,headers});
  if(r.method()==='GET'&&new URL(r.url()).pathname==='/api/commerce/orders')
   return route.fulfill({headers,json:{data:orderFixtures}});
+ if(partnerFixtureActive&&r.method()==='GET'&&sessions.get((r.headers().authorization||'').slice(7))?.role==='partner'){
+  if(new URL(r.url()).pathname==='/api/commerce/inventory')return route.fulfill({headers,json:{data:[{name:'Synthetic partner coconut',variantId:'own-variant',priceMinor:4000,quantity:7,active:true,productStatus:'published'},{name:'Synthetic soldout',variantId:'own-zero',priceMinor:2000,quantity:0,active:false,productStatus:'archived'}]}});
+  if(new URL(r.url()).pathname==='/api/commerce/portal/earnings')return route.fulfill({headers,json:{data:[{order_id:'partner-own-1',gross:4000,commission:400}]}});
+ }
  if(r.url().includes('/portal/review-photo?'))return route.fulfill({headers,json:{data:customerReview.photos[0]}});
  if(r.url().endsWith('/portal/review-requests'))return route.fulfill({headers,json:{data:deliveredForReview&&!customerReview?[{orderId:'normal',itemId:'item-1',name:'Fresh Coconut'}]:[]}});
  if(r.url().includes('/portal/reviews')){
@@ -467,15 +472,30 @@ try {
   // Exercise the existing partner/admin navigation, not just their page loads.
   await page.goto(base + "/partner/", { waitUntil: "domcontentloaded" });
   await signIn("partner");
+  partnerFixtureActive=true;const recentDate=new Date().toISOString().slice(0,19).replace('T',' ');
+  orderFixtures=[{id:'partner-own-1',orderNumber:'26122900001',createdAt:recentDate,status:'delivered',totalMinor:4000,payment:'verified',items:[{name:'Synthetic partner coconut',quantity:1,unitPriceMinor:4000}]},{id:'partner-own-2',orderNumber:'26122900002',createdAt:recentDate,status:'shipped',totalMinor:6000,payment:'verified',items:[{name:'Synthetic partner item',quantity:2,unitPriceMinor:3000}]}];
   await reloadSection("partner","inventory","dashboard");
   await page.locator('button[data-tab="dashboard"]').click();
-  await page.locator('#tab-dashboard .metrics').waitFor({timeout:5000});
+  await page.locator('#tab-dashboard .kpv3-metrics').waitFor({timeout:5000});
+  const pm=page.locator('#tab-dashboard .kpv3-metric');
+  if(!(await pm.nth(0).textContent()).includes('₹40.00')||!(await pm.nth(1).textContent()).includes('2')||!(await pm.nth(2).textContent()).includes('1 out of stock')||!(await pm.nth(3).textContent()).includes('₹36.00'))throw Error('Partner dashboard ignored actual owned data');
+  await page.getByLabel('Reporting period').selectOption('30');
+  await page.locator('#tab-dashboard .kpv3-segments button').getByText('Delivered value').click();
+  if(await page.locator('#tab-dashboard .kpv3-segments button[data-mode="value"]').getAttribute('aria-pressed')!=='true'||await page.locator('#tab-dashboard .kpv3-point').count()!==6)throw Error('Partner report range or metric switch lost');
   await accountVisual("partner");
   await capture("partner-desktop-dashboard");
   await page.setViewportSize({width:390,height:844});
   await accountVisual("partner");
   await capture("partner-mobile-dashboard");
   await page.setViewportSize({width:1365,height:900});
+  await page.locator('button[data-tab="orders"]').click();
+  const partnerRows=page.locator('#tab-orders .kv3-order-card');await partnerRows.first().waitFor();
+  if(await partnerRows.count()!==2||!(await partnerRows.first().innerText()).includes('26122900001'))throw Error('Partner owned order rows missing');
+  await capture('partner-v3-interior-orders-desktop');
+  await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Partner orders mobile overflow');
+  await capture('partner-v3-interior-orders-mobile');await page.setViewportSize({width:1365,height:900});
+  await partnerRows.first().locator('summary').click();
+  if(await partnerRows.first().getByRole('button',{name:'View invoice',exact:true}).count()||await partnerRows.first().getByRole('button',{name:'Cancel order',exact:true}).count())throw Error('Partner gained restricted owner/customer actions');
   await page.locator('button[data-tab="onboarding"]').click();
   await page.locator("#tab-onboarding.active").waitFor({ state: "attached" });
   await page.locator('button[data-tab="products"]').click();
@@ -486,6 +506,7 @@ try {
     throw new Error("Partner product workspace is not reachable.");
   }
 
+  partnerFixtureActive=false;orderFixtures=[];
   await page.clock.install();
   await page.goto(base + "/admin/", { waitUntil: "domcontentloaded" });
   if(await page.locator("#kpm-setup").count())throw Error("Public admin setup is still available");
@@ -495,6 +516,16 @@ try {
   await page.locator('button[data-tab="orders"]').click();
   const adminOrder=page.locator('#tab-orders details').filter({hasText:'26121200001'});
   await adminOrder.locator('summary .kp-order-ref img.kp-order-photo-ready').waitFor({timeout:5000});
+  if(!await adminOrder.locator('summary .kai-order-product').isVisible()||!await adminOrder.locator('summary .kai-order-payment').isVisible())throw Error('Admin order detail presentation missing');
+  await page.locator('#tab-orders .kai-order-shortcuts button[data-status=delivered]').click();
+  if(await page.locator('#tab-orders select[aria-label="Order status"]').inputValue()!=='delivered')throw Error('Quick status did not set real filter');
+  await page.locator('#tab-orders .kai-order-shortcuts button[data-status=""]').click();
+  if(!await adminOrder.locator('.kai-order-date-inline').isVisible())throw Error('Order date missing in enhanced row');
+  await capture('superadmin-desktop-orders');
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Admin Orders interior mobile overflow');
+  await capture('superadmin-mobile-orders');
+  await page.setViewportSize({width:1365,height:900});
   await adminOrder.locator('summary').click({timeout:5000});
   await adminOrder.getByRole('button',{name:'View invoice',exact:true}).click();
   const adminPreview=page.locator('.kpm-billing-preview[open]');
@@ -510,6 +541,11 @@ try {
   await page.waitForFunction(()=>document.getElementById('monitor-state').textContent.startsWith('Updated '),null,{timeout:5000});
   const bars=await page.locator('#ka-chart b').allTextContents();
   if(bars.length!==7||bars.join('')!=='0000001')throw Error('Order chart lost the current IST day or an empty day');
+  await page.locator('[data-kai-chart=value]').click();
+  const amounts=await page.locator('#ka-chart b').allTextContents();
+  if(amounts.length!==7||!amounts.at(-1).includes('50'))throw Error('Actual order-value chart inaccurate');
+  if(await page.locator('#ka-returns').textContent()!=='0')throw Error('Chart measure reset return request data');
+  await page.locator('[data-kai-chart=orders]').click();
   const beforeTick=monitorHits;
   await page.locator('#dashboard-order-rows').getByText('monitor-'+beforeTick).waitFor({timeout:5000});
   await page.clock.fastForward(61000);
@@ -533,6 +569,9 @@ try {
     await capture('theme-'+theme+'-desktop');
   }
   await checkStaffTheme('classic','rgb(13, 56, 47)','rgb(244, 246, 243)');
+  await page.locator('button[data-tab="products"]').click();
+  await page.locator('#cat-name').waitFor({state:'visible',timeout:5000});
+  if(await page.locator('.kai-catalogue-switch').isVisible())throw Error('Classic catalogue layout changed');
   await checkStaffTheme('midnight','rgb(23, 38, 56)','rgb(16, 27, 41)');
   await page.setViewportSize({width:390,height:844});
   if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Midnight mobile overflow');
@@ -677,6 +716,7 @@ try {
   }
 
   await page.locator('#cat-items').getByText(/No KPM products/).waitFor({timeout:5000});
+  await page.locator('[data-kai-catalogue=categories]').click();
   await page.locator('#cat-name').fill('Test group');
   const sample=await page.locator('#cat-name').screenshot();
   await page.locator('#category-image').setInputFiles({name:'category.png',mimeType:'image/png',buffer:sample});
@@ -689,6 +729,8 @@ try {
   await page.locator('#cat-groups').getByRole('button',{name:'Save'}).click();
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
   await checkCategoryImage('#cat-groups img[src$="21-kpm-naturals.webp"]');
+  await capture('superadmin-desktop-categories');
+  await page.locator('[data-kai-catalogue=products]').click();
   await page.locator('#tab-products a[href="products/add/"]').click();
   await page.locator('#name').fill('New listing',{timeout:5000});
   await page.locator('#category').selectOption('naturals',{timeout:5000});
@@ -701,6 +743,12 @@ try {
   await page.locator('#cat-refresh').click();
   await page.locator('#cat-items').getByText('New listing',{exact:true}).waitFor({timeout:10000});
   await page.locator('#cat-items').getByText('Live',{exact:true}).waitFor({timeout:10000});
+  await page.locator('#cat-items .kai-product-fallback').waitFor({timeout:5000});
+  await capture('superadmin-desktop-products');
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Admin product interior mobile overflow');
+  await capture('superadmin-mobile-products');
+  await page.setViewportSize({width:1365,height:900});
   await page.locator('#cat-items').getByRole('button',{name:'Edit'}).click();
   await page.getByRole('button',{name:'Save changes',exact:true}).waitFor({timeout:6000});
   if(await page.locator('#name').inputValue()!=='New listing'||await page.locator('#price').inputValue()!=='12.50')throw Error('Product details missing');
@@ -797,7 +845,9 @@ try {
   await capture("admin-mobile-dashboard");
   await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="products"]').click();
+  await page.locator('[data-kai-catalogue=categories]').click();
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
+  await page.locator('[data-kai-catalogue=products]').click();
   await page.locator('#tab-products a[href="products/planned/"]').waitFor({state:"attached"});
   await capture("admin-desktop-products");
   await page.locator('button[data-tab="customers"]').click();

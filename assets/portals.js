@@ -506,13 +506,14 @@
  }
  function orderList(host,rows,refresh,mode){
   const admin=user().role==='admin',can=key=>admin&&(!user().access||user().access[key]==='full');
-  const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer',compact=buyer&&mode==='overview',v3Orders=buyer&&['overview','orders'].includes(mode);
+  const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer',partner=user().role==='partner'&&!!window.KPMPartnerV3,compact=buyer&&mode==='overview'||partner&&mode==='dashboard',v3Orders=buyer&&['overview','orders'].includes(mode)||partner&&['dashboard','orders'].includes(mode);
   const controls=el('div',null,'filters'),filter=el('input'),state=el('select'),from=el('input'),to=el('input'),results=el('div');
   filter.placeholder='Search order or item';filter.type='search';
   state.setAttribute('aria-label','Order status');state.add(new Option('All statuses',''));
   for(const x of new Set(rows.map(r=>r.status)))state.add(new Option(KPMOrderProgress.label(x),x));
   from.type=to.type='date';from.setAttribute('aria-label','From date');to.setAttribute('aria-label','Through date');
   controls.append(filter,state,from,to);if(!compact)host.append(controls);host.append(results);if(v3Orders)results.className='kv3-order-results'+(compact?' kv3-compact':'');
+  if(admin&&mode==='orders')window.KPMAdminInterior?.controls(controls,state);
   const attention=admin&&['payments','delivery'].includes(mode)?el('select'):null;
   if(attention){
    const payments=mode==='payments';
@@ -542,6 +543,7 @@
    if(admin){
     const labels=el('div',null,'ka-order ka-order-labels');
     for(const title of ['Order','Placed','Amount','Status'])labels.append(el('span',title));
+    if(mode==='orders')window.KPMAdminInterior?.labels(labels);
     results.append(labels);
    }
    for(const o of shown){
@@ -551,14 +553,15 @@
      const badge=el('span',KPMOrderProgress.label(o.status),'pill');
      if(['rejected','cancelled'].includes(o.status))badge.classList.add('ka-negative');
      else if(!['delivered','refunded'].includes(o.status))badge.classList.add('pending');
-     summary.append(orderSummaryRef(o),el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
+     const ref=orderSummaryRef(o);summary.append(ref,el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
+     if(mode==='orders')window.KPMAdminInterior?.summary(summary,o,ref);
      n.append(summary);
     }else if(v3Orders){
      n.classList.add('kv3-order-card');const summary=el('summary',null,'kp-order-summary kv3-order-row');
      const ref=orderSummaryRef(o);ref.append(el('time',date(o.createdAt),'kv3-order-date'));
      const first=o.items?.[0];const product=el('span',first?.name||first?.variantId||'Product information unavailable','kv3-order-product');
      if(first?.quantity)product.append(el('small',' × '+first.quantity+(o.items.length>1?' + '+(o.items.length-1)+' more':'')));
-     const pay=el('span',o.payment==='pending'?'Under review':o.payment||'Not recorded','kv3-order-payment');pay.append(el('small',({upi:'UPI',netbanking:'NetBanking',bank:'Bank transfer (legacy)',cod:'Cash on delivery'})[o.paymentMethod]||'Method not recorded'));
+     const pay=el('span',o.payment==='pending'?'Under review':o.payment||'Not recorded','kv3-order-payment');if(buyer)pay.append(el('small',({upi:'UPI',netbanking:'NetBanking',bank:'Bank transfer (legacy)',cod:'Cash on delivery'})[o.paymentMethod]||'Method not recorded'));
      const badge=el('span',KPMOrderProgress.label(o.status),'kv3-order-status');badge.dataset.status=o.status;
      const arrow=el('span','›','kv3-order-chevron');arrow.setAttribute('aria-hidden','true');
      summary.append(ref,product,el('b',money(o.totalMinor),'kv3-order-amount'),pay,badge,arrow);n.append(summary);
@@ -669,6 +672,8 @@
    if(['overview','dashboard','orders','payments','reports','delivery','tracking','analytics','customer'].includes(key)){
     const section=admin&&['payments','delivery','reports'].includes(key)?key:'orders';
     const canList=identity.access?.[section]!=='none';
+    const partnerDashboard=identity.role==='partner'&&key==='dashboard'&&!!window.KPMPartnerV3;
+    const partnerExtras=partnerDashboard?Promise.all([all('inventory'),all('portal/earnings').catch(()=>null)]).then(result=>({result}),error=>({error})):null;
     const orders=canList?await all('orders'+(customer?'?customer='+encodeURIComponent(customer):section!=='orders'?'?view='+section:'')):[];
     if(key==='overview'){
      const [points,addresses]=await Promise.all([all('portal/rewards'),all('portal/addresses')]);
@@ -676,10 +681,10 @@
      else{metrics(area,{'Reward points':points[0]?.available_points??Math.max(0,points[0]?.points_balance??0),'Saved addresses':addresses.length});area.append(button('Shop now',()=>location.assign('../')))}
     }
     if(key==='dashboard'){
-     const items=await all('inventory');
-     metrics(area,{'Active listings':items.filter(x=>x.active&&x.productStatus==='published').length,'Out of stock':items.filter(x=>!x.quantity).length});
+     if(partnerDashboard){const extra=await partnerExtras;if(extra.error)throw extra.error;const [inventory,earnings]=extra.result;KPMPartnerV3.renderDashboard({area,orders,inventory,earnings,refresh,refreshButton,orderList,el,button,money});}
+     else{const items=await all('inventory');metrics(area,{'Active listings':items.filter(x=>x.active&&x.productStatus==='published').length,'Out of stock':items.filter(x=>!x.quantity).length})}
     }
-    if(canList&&!(key==='overview'&&identity.role==='customer'))orderList(area,orders,refresh,key);
+    if(canList&&!partnerDashboard&&!(key==='overview'&&identity.role==='customer'))orderList(area,orders,refresh,key);
     if(customer){
      if(identity.superAdmin){
       const key=crypto.randomUUID();

@@ -46,6 +46,7 @@
   }
   s.onchange=()=>filterRows(true);filterRows();
  }
+ window.KPMCustomerTracking={choose(ref){if(active()&&typeof ref==='string'&&ref.length<=200)selectRecord.set(trackingHost,ref)}};
  function setAddresses(host){
   const a=area(host);if(!a||!a.querySelector(':scope>p')?.textContent.includes('of 20 addresses saved'))return;
   a.classList.add('kci-address-area');

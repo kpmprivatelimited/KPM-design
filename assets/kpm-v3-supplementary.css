@@ -74,3 +74,40 @@
 .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kxp-submission-review{grid-column:2;grid-row:2}
 }
 }
+/* Original V3 campaign desk: direct category tabs and two-column cards.
+   Real search, refresh, metadata and discount actions remain available. */
+@media screen{
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns>.panel{border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;border-radius:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .live h3:has(+.kai-rest-filter){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kai-rest-filter{padding:0;border:0;background:transparent;gap:10px;align-items:center;margin:0 0 24px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kai-rest-filter input{max-width:240px;min-width:110px;flex:0 1 240px;margin-left:auto;min-height:36px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kai-rest-filter .kxp-campaign-refresh{min-height:36px;padding:7px 10px;border:1px solid var(--line);background:#fff;color:var(--g);font-size:12px;margin:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns #kxp-promotion-create::before{content:"＋ ";margin-right:3px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kai-campaign-grid .kxp-promo-card{padding:0!important;gap:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-card::before{display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-hero{flex:1 1 100%;margin:0;min-height:200px;padding:25px 30px;align-items:center;background:linear-gradient(90deg,#143d32 0%,#265848 48%,#78958a 74%,#e1e8e4 100%)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-card[data-theme=sunrise] .kxp-promo-hero{background:linear-gradient(90deg,#674419 0%,#a96c2f 48%,#c9a781 74%,#f2e9db 100%)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-card[data-theme=ocean] .kxp-promo-hero{background:linear-gradient(90deg,#183e5d 0%,#39749c 48%,#80a8bd 74%,#e6edf2 100%)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-card[data-theme=rose] .kxp-promo-hero{background:linear-gradient(90deg,#69304c 0%,#a75772 48%,#cc9cac 74%,#f4e7eb 100%)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-hero:not(:has(.kxp-promo-art)):after{background:linear-gradient(90deg,#102f282b 0%,#102f2820 70%,transparent 100%)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-copy{max-width:70%;text-shadow:0 1px 3px #102f2880}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-footer{padding:16px 20px;min-height:85px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-status{text-transform:capitalize}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-actions button{background:white;color:var(--g);border:1px solid var(--line);border-radius:9px;padding:8px 12px;min-height:36px;font-size:12px;font-weight:650}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-actions .kxp-promo-more{min-height:36px!important;padding:8px 12px!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-card.kxp-disclosure:not(.kxp-open)>.kxp-extra{display:none!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-extra{border-top:1px solid var(--line);padding:12px 20px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-extra>p{flex-basis:100%;margin:0;font-size:12px;line-height:1.5}
+.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] #tab-campaigns .kxp-promo-status,.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] #tab-campaigns .kxp-promo-extra{color:#172d26}
+@media(max-width:740px){
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kai-rest-filter input{flex:1 1 130px;max-width:none;margin-left:0}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-hero{min-height:180px;padding:20px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-copy{max-width:83%}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-campaigns .kxp-promo-footer{padding:13px}
+}
+}
+@media screen{
+.ka-admin:not(.kpm-v3-staff) #tab-campaigns .kai-rest-filter:has(.kxp-campaign-refresh){display:block!important}
+.ka-admin:not(.kpm-v3-staff) #tab-campaigns .kai-rest-filter :is(.kai-rest-segment,input){display:none!important}
+}

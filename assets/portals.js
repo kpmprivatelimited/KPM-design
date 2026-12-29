@@ -477,15 +477,42 @@
   ref.append(el('strong','#'+(order.orderNumber||order.id)));
   return ref;
  }
+ // V3 customer overview is composed from existing authorized live reads.
+ function customerNav(label,key){return button(label,()=>document.querySelector('button[data-tab="'+key+'"]')?.click())}
+ function customerOverview(area,orders,points,addresses,refresh){
+  area.classList.add('kv3-overview');
+  const top=el('div',null,'kv3-overview-top'),active=el('section',null,'kv3-card kv3-active'),reward=el('section',null,'kv3-card kv3-reward');
+  const sorted=[...orders].sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  const order=sorted.find(o=>['requested','accepted','packed','shipped','return_requested'].includes(o.status));
+  const hero=el('div',null,'kv3-order-hero');
+  if(order){
+   hero.append(el('span',KPMOrderProgress.label(order.status),'kv3-hero-status'),el('h2',order.items?.[0]?.name||'Current order'),el('p','#'+(order.orderNumber||order.id)));
+   const thumb=orderProductThumb(order);if(thumb.childElementCount)hero.append(thumb);
+   hero.append(customerNav('View tracking','tracking'));active.append(hero,KPMOrderProgress.render(order));
+  }else{hero.append(el('span','Order activity','kv3-hero-status'),el('h2','No active orders'),line('Track your next order here.'),button('Shop now',()=>location.assign('../')));active.append(hero)}
+  const balance=points[0]?.available_points??Math.max(0,points[0]?.points_balance??0);
+  reward.append(el('h2','KPM Rewards'),el('strong',balance+' points','kv3-points'),el('b',balance>=20?'₹20 discount available':'Keep earning rewards'),line(balance>=20?'Use 20 points at checkout for ₹20 off.':'Earn 5 points after every two qualifying delivered orders.'),customerNav('View rewards','rewards'));
+  top.append(active,reward);area.append(top);
+  const lower=el('div',null,'kv3-overview-lower'),recent=el('section',null,'kv3-card kv3-recent'),saved=el('section',null,'kv3-card kv3-addresses');
+  const rh=el('div',null,'kv3-cardhead');rh.append(el('h2','Recent orders'),customerNav('View all','orders'));recent.append(rh);
+  orderList(recent,sorted.slice(0,3),refresh,'overview');
+  const ah=el('div',null,'kv3-cardhead');ah.append(el('h2','Saved addresses'),customerNav('Manage','addresses'));saved.append(ah,el('p',addresses.length+' saved '+(addresses.length===1?'address':'addresses')));
+  for(const row of addresses.slice(0,2)){
+   let d;try{d=JSON.parse(row.details)}catch{continue}if(!d||typeof d!=='object')continue;
+   const card=el('div',null,'kv3-address');card.append(el('b',d.type||'Saved address'),line([d.address,d.village,d.city,d.district,d.state,d.pin].filter(Boolean).join(', ')));saved.append(card);
+  }
+  if(!addresses.length)saved.append(customerNav('Add address','addresses'));
+  lower.append(recent,saved);area.append(lower);
+ }
  function orderList(host,rows,refresh,mode){
   const admin=user().role==='admin',can=key=>admin&&(!user().access||user().access[key]==='full');
-  const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer';
+  const manage=can('orders'),dispatch=can('delivery'),buyer=user().role==='customer',compact=buyer&&mode==='overview',v3Orders=buyer&&['overview','orders'].includes(mode);
   const controls=el('div',null,'filters'),filter=el('input'),state=el('select'),from=el('input'),to=el('input'),results=el('div');
   filter.placeholder='Search order or item';filter.type='search';
   state.setAttribute('aria-label','Order status');state.add(new Option('All statuses',''));
   for(const x of new Set(rows.map(r=>r.status)))state.add(new Option(KPMOrderProgress.label(x),x));
   from.type=to.type='date';from.setAttribute('aria-label','From date');to.setAttribute('aria-label','Through date');
-  controls.append(filter,state,from,to);host.append(controls,results);
+  controls.append(filter,state,from,to);if(!compact)host.append(controls);host.append(results);if(v3Orders)results.className='kv3-order-results'+(compact?' kv3-compact':'');
   const attention=admin&&['payments','delivery'].includes(mode)?el('select'):null;
   if(attention){
    const payments=mode==='payments';
@@ -510,7 +537,8 @@
     stats['To verify']=shown.filter(o=>o.payment==='pending').length;
     stats['Returns']=shown.filter(o=>o.status==='return_requested').length;
    }
-   metrics(results,stats);
+   if(!compact)metrics(results,stats);
+   if(v3Orders){const labels=el('div',null,'kv3-order-labels');for(const text of ['Order ID / date','Product','Amount','Payment','Status',''])labels.append(el('span',text));results.append(labels)}
    if(admin){
     const labels=el('div',null,'ka-order ka-order-labels');
     for(const title of ['Order','Placed','Amount','Status'])labels.append(el('span',title));
@@ -525,6 +553,15 @@
      else if(!['delivered','refunded'].includes(o.status))badge.classList.add('pending');
      summary.append(orderSummaryRef(o),el('time',date(o.createdAt)),el('b',money(o.totalMinor)),badge);
      n.append(summary);
+    }else if(v3Orders){
+     n.classList.add('kv3-order-card');const summary=el('summary',null,'kp-order-summary kv3-order-row');
+     const ref=orderSummaryRef(o);ref.append(el('time',date(o.createdAt),'kv3-order-date'));
+     const first=o.items?.[0];const product=el('span',first?.name||first?.variantId||'Product information unavailable','kv3-order-product');
+     if(first?.quantity)product.append(el('small',' × '+first.quantity+(o.items.length>1?' + '+(o.items.length-1)+' more':'')));
+     const pay=el('span',o.payment==='pending'?'Under review':o.payment||'Not recorded','kv3-order-payment');pay.append(el('small',({upi:'UPI',netbanking:'NetBanking',bank:'Bank transfer (legacy)',cod:'Cash on delivery'})[o.paymentMethod]||'Method not recorded'));
+     const badge=el('span',KPMOrderProgress.label(o.status),'kv3-order-status');badge.dataset.status=o.status;
+     const arrow=el('span','›','kv3-order-chevron');arrow.setAttribute('aria-hidden','true');
+     summary.append(ref,product,el('b',money(o.totalMinor),'kv3-order-amount'),pay,badge,arrow);n.append(summary);
     }else{
      const summary=el('summary',null,'kp-order-summary');
      summary.append(orderSummaryRef(o),el('span',KPMOrderProgress.label(o.status)+' · '+money(o.totalMinor),'kp-order-summary-meta'));
@@ -624,7 +661,8 @@
   if(admin&&host.dataset.review){
    area.dataset.review='1';delete host.dataset.review;
   }
-  host.append(button('Refresh',refresh),notice);
+  const refreshButton=button('Refresh',refresh);
+  if(identity.role==='customer'&&['overview','orders'].includes(key)){const toolbar=el('div',null,'kv3-toolbar');toolbar.append(button('Shop now',()=>location.assign('../')),refreshButton);host.append(toolbar,notice)}else host.append(refreshButton,notice);
   const save=async(k,data,method)=>{await api('portal/'+k,data,method);await refresh()};
   const act=(row,k,id,status)=>row.append(button('Mark '+status,()=>save(k,{id,status})));
   try{
@@ -634,14 +672,14 @@
     const orders=canList?await all('orders'+(customer?'?customer='+encodeURIComponent(customer):section!=='orders'?'?view='+section:'')):[];
     if(key==='overview'){
      const [points,addresses]=await Promise.all([all('portal/rewards'),all('portal/addresses')]);
-     metrics(area,{'Reward points':points[0]?.available_points??Math.max(0,points[0]?.points_balance??0),'Saved addresses':addresses.length});
-     area.append(button('Shop now',()=>location.assign('../')));
+     if(identity.role==='customer')customerOverview(area,orders,points,addresses,refresh);
+     else{metrics(area,{'Reward points':points[0]?.available_points??Math.max(0,points[0]?.points_balance??0),'Saved addresses':addresses.length});area.append(button('Shop now',()=>location.assign('../')))}
     }
     if(key==='dashboard'){
      const items=await all('inventory');
      metrics(area,{'Active listings':items.filter(x=>x.active&&x.productStatus==='published').length,'Out of stock':items.filter(x=>!x.quantity).length});
     }
-    if(canList)orderList(area,orders,refresh,key);
+    if(canList&&!(key==='overview'&&identity.role==='customer'))orderList(area,orders,refresh,key);
     if(customer){
      if(identity.superAdmin){
       const key=crypto.randomUUID();

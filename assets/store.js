@@ -6,6 +6,11 @@
   const api = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api";
   const dialog = $("dialog"),
     inside = $("#inside");
+  const v4 = window.KPMV4Shopping;
+  const v4Initial = v4 ? new URLSearchParams(location.search) : null;
+  let v4InitialDone=false;
+  function v4Location(page,id=""){if(!v4)return;const url=new URL(location.href);url.search="?shopping=1";url.hash="";if(page!=="marketplace")url.searchParams.set("open",page);if(id)url.searchParams.set("id",id);history.replaceState(null,"",url);}
+  const inlineOpen = () => !!v4 && inside.parentElement===v4.product;
   const escape = (value) =>
     String(value ?? "").replace(
       /[&<>"']/g,
@@ -54,7 +59,18 @@
     clearTimeout(timer);
     timer = setTimeout(() => ($("#feedback").textContent = ""), 3500);
   }
-  function openBox(label, html, cartView = false) {
+  function openBox(label, html, cartView = false, page = "") {
+    if(v4 && page){
+      if(dialog.open)dialog.close();
+      if(!inlineOpen())v4.product.append(inside);
+      inside.classList.toggle("cart-drawer",cartView);
+      inside.innerHTML=html;
+      v4.show(page);
+      v4Location(page,page==="product"?current:"");
+      window.scrollTo(0,0);
+      return;
+    }
+    if(inlineOpen()){dialog.append(inside);v4.show("marketplace");v4Location("marketplace");}
     $("#title").textContent = label;
     inside.classList.toggle("cart-drawer", cartView);
     inside.innerHTML = html;
@@ -62,7 +78,8 @@
     dialog.scrollTop = 0;
   }
   function close() {
-    dialog.close();
+    if(dialog.open)dialog.close();
+    if(inlineOpen()){dialog.append(inside);v4.show("marketplace");}
     inside.classList.remove("cart-drawer");
     inside.replaceChildren();
     applyPendingPlanned();
@@ -203,6 +220,11 @@
         return { id, title: p.title, price: p.price / 100, seller: p.seller, qty };
       });
       sessionStorage.setItem("kpm-bag", JSON.stringify(lines));
+      // Presentation metadata only; do not change the bag JSON used by pending payment idempotency.
+      // Checkout validates a product UUID before constructing the existing public photo path.
+      try{sessionStorage.setItem("kpm-bag-photos",JSON.stringify(Object.fromEntries([...cart.keys()].flatMap(id=>{
+        const p=items.get(id);return p?.photos.length&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(p.productId||"")?[[id,p.productId]]:[];
+      }))));}catch{}
       return true;
     } catch {
       return false;
@@ -212,13 +234,17 @@
     for (const el of $$(".count")) {
       const n = [...cart.values()].reduce((a, b) => a + b, 0);
       el.textContent = n;
-      el.hidden = !n;
+      el.hidden = !n && !el.closest(".kv4-shopping-counts");
     }
     for (const el of $$(".saved")) {
       el.textContent = saved.size;
-      el.hidden = !saved.size;
+      el.hidden = !saved.size && !el.closest(".kv4-shopping-counts");
     }
-    for (const el of $$("[data-fav]")) el.setAttribute("aria-pressed", String(saved.has(el.dataset.fav)));
+    for (const el of $$("[data-fav]")) {
+      const selected=saved.has(el.dataset.fav);
+      el.setAttribute("aria-pressed",String(selected));
+      if(el.classList.contains("kv4-save"))el.querySelector("span").textContent=selected?"Saved":"Save";
+    }
   }
   function visual(url, label) {
     return url
@@ -250,6 +276,7 @@
   }
   const heart = (p) =>
     `<button class="heart" data-fav="${escape(p.id)}" aria-label="Save ${escape(p.title)}" aria-pressed="${saved.has(p.id)}">${icon("Heart")}</button>`;
+  const saveButton=p=>`<button class="kv4-outline kv4-save" type="button" data-fav="${escape(p.id)}" aria-pressed="${saved.has(p.id)}">${icon("Heart",16)}<span>${saved.has(p.id)?"Saved":"Save"}</span></button>`;
   const addLabel = (p) => p.planned ? "Not yet available" : p.stock ? "Add to cart" : "Out of stock";
   function score(p){
     if(!p.reviewCount||!Number.isFinite(p.averageRating))return "";
@@ -258,6 +285,7 @@
   }
   function card(p, wide = false) {
     const name = escape(p.title);
+    if(v4)return `<article class="product sku"><button class="open" data-product="${escape(p.id)}"><span class="art skupic">${visual(p.photos[0],p.name)}</span><div class="meta"><small>${escape(p.brand||p.seller)}${p.unit?' · '+escape(p.unit):''}</small><h3>${escape(p.name)}</h3>${p.reviewCount&&Number.isFinite(p.averageRating)?'<span class="kv4-rating">★ '+p.averageRating.toFixed(1)+' ('+Number(p.reviewCount)+')</span>':'<small>No published reviews yet</small>'}${price(p)}${p.planned&&p.photos.length?'<small>Reference image (illustrative)</small>':''}</div></button><div class="kv4-card-actions"><button class="add primary" data-add="${escape(p.id)}" ${p.stock?"":"disabled"} aria-label="${addLabel(p)} — ${name}">${icon("ShoppingCart",16)} ${addLabel(p)}</button>${saveButton(p)}</div></article>`;
     return `<article class="product${wide ? " wide" : ""}"><button class="open" data-product="${escape(p.id)}">
       <span class="art">${visual(p.photos[0], p.name)}${score(p)}</span><div class="meta">
       ${wide ? `<small>${escape(p.brand || p.seller)}</small>` : ""}<h3>${name}</h3>${price(p)}${p.planned&&p.photos.length?'<small>Reference image (illustrative)</small>':""}
@@ -304,9 +332,10 @@
       photo:c.imageRevision ? api+'/commerce/campaign-images/'+encodeURIComponent(c.id)+'?v='+encodeURIComponent(c.imageRevision)
         : items.get(c.variantId)?.photos[0]
     }));
+    if(v4){v4.campaigns.innerHTML=promotions.map(promotionCard).join("");v4.campaigns.hidden=root.dataset.v4Page!=="marketplace"||!promotions.length;}
     slides=[...promotions.slice(0,4),...standardSlides];
     showSlide(0);
-    if(location.hash==='#offers')openOffers(false);
+    if(location.hash==='#offers'&&!v4)openOffers(false);
   }
   function leaveOffers(){
     $("#offers").hidden=true;
@@ -327,7 +356,7 @@
     if(push)window.scrollTo(0,0);
   }
   window.addEventListener("hashchange",()=>{
-    if(location.hash==="#offers")openOffers(false);
+    if(location.hash==="#offers"&&!v4)openOffers(false);
     else if(!$("#offers").hidden)home();
   });
   function paintHome(preserveHero=false) {
@@ -338,9 +367,8 @@
     const rest = data.filter((p) => !top.includes(p)).slice(0, 6);
     $(".departments").hidden = !groups.length;
     $(".departments").innerHTML =
-      `<button data-action="categories"><span class="catpic">${icon("Grid2X2", 27)}</span><b>All</b></button>` +
-      groups
-        .slice(0, 10)
+      (v4?"":`<button data-action="categories"><span class="catpic">${icon("Grid2X2", 27)}</span><b>All</b></button>`) +
+      (v4?groups:groups.slice(0,10))
         .map((c) => category(c, true))
         .join("");
     $("#deals").hidden = !top.length;
@@ -413,7 +441,7 @@
         '<div class="arrange">' + visual(s.photo, s.sub) + "</div>",
       );
     $(".kicker strong").textContent = s.label;
-    $("h1").textContent = s.heading;
+    $(".hero h1").textContent = s.heading;
     $(".heroText p").textContent = s.sub;
     const action=$("#shopNow").dataset;
     delete action.group;delete action.product;
@@ -463,7 +491,7 @@
       discount: (a, b) => b.off - a.off,
     }[$("#sort").value];
     if (sort) rows.sort(sort);
-    $("#num").textContent = rows.length + (rows.length === 1 ? " item" : " items") + (plannedPending ? " · loading additional listings…" : "");
+    $("#num").textContent = (v4?"· "+rows.length:rows.length + (rows.length === 1 ? " item" : " items")) + (plannedPending ? " · loading additional listings…" : "");
     const message =
       plannedPending ? "Loading additional catalogue listings…" : plannedUnavailable ? "Some additional listings could not be loaded. Try again." :
       budget || discount || query
@@ -485,11 +513,13 @@
     $("#sort").value = "featured";
     $("#home").hidden = true;
     $("#listing").hidden = false;
+    if(v4){v4.show("marketplace");v4Location("marketplace");}
     results();
     $("#listTitle").focus({ preventScroll: true });
-    $("#listing").scrollIntoView();
+    if(v4)window.scrollTo(0,0);else $("#listing").scrollIntoView();
   }
   function home(section) {
+    if(v4){browse("all");return;}
     leaveOffers();
     close();
     $("#home").hidden = false;
@@ -508,9 +538,10 @@
     results();
   };
   $("#sort").onchange = results;
+  if(v4)$("#query").addEventListener("input",()=>{if(loaded){query=$("#query").value.trim();results();}});
   $(".search").onsubmit = (e) => {
     e.preventDefault();
-    if (ready()) browse("all", $("#query").value.trim());
+    if (ready()){if(v4){query=$("#query").value.trim();results();}else browse("all", $("#query").value.trim());}
   };
 
   function step(n, max, id) {
@@ -520,6 +551,7 @@
   function mini(p, inCart) {
     const id = escape(p.id),
       label = escape(p.title);
+    if(v4&&inCart)return `<div class="cartitem kv4-cartitem"><button data-product="${id}" aria-label="View ${label}">${visual(p.photos[0],p.name)}</button><div class="kv4-cartitem-name"><h3>${escape(p.name)}</h3><small>${p.unit?escape(p.unit)+" · ":""}${money(p.price)} each</small></div>${step(cart.get(p.id),p.stock,p.id)}<b class="kv4-line-total">${money(p.price*cart.get(p.id))}</b><button class="remove" aria-label="Remove ${label}" data-remove="${id}" data-bag="true">${icon("Trash2",18)}</button></div>`;
     return `<div class="mini"><button data-product="${id}" aria-label="View ${label}">${visual(p.photos[0], p.name)}</button><div><h3>${label}</h3><strong>${p.planned?"Price not announced":money(p.price)}</strong>${inCart ? step(cart.get(p.id), p.stock, p.id) : `<button class="outline" data-product="${id}">View product</button>`}</div><button class="remove" aria-label="Remove ${label}" data-remove="${id}" data-bag="${inCart}">${icon("Trash2", 18)}</button></div>`;
   }
   const remaining = (p) => p.stock - (cart.get(p.id) || 0);
@@ -529,7 +561,13 @@
     photo = 0;
     const p = items.get(id);
     if (!p) return;
-    if (p.planned) {
+    if(v4){
+      v4.lastProduct(id);
+      const max=remaining(p);
+      const variants=p.planned?[]:[...items.values()].filter(v=>!v.planned&&v.productId===p.productId);
+      openBox("Product details",`<section class="kv4-detail-grid buybox"><div><div class="detailArt">${visual(p.photos[0],p.name)}</div>${p.photos.length>1?'<div class="gallery">'+p.photos.map((url,i)=>`<button data-photo="${i}" aria-label="Photo ${i+1}" aria-pressed="${i===0}">${visual(url,p.name)}</button>`).join("")+'</div>':''}</div><div class="kv4-detail-info"><small>${escape(p.brand||p.seller)}</small><h2>${escape(p.name)}</h2><div class="kv4-rating-holder">${score(p)}</div>${price(p)}${p.description?'<p>'+escape(p.description)+'</p>':''}${variants.length?'<div class="kv4-variants">'+variants.map(v=>`<button class="kv4-outline" data-product="${escape(v.id)}" aria-pressed="${v.id===p.id}">${escape(v.unit||v.title)}</button>`).join("")+'</div>':''}<p><span class="kv4-stock">${p.planned?"Not yet available":p.stock?"In stock":"Out of stock"}</span>${p.sku?' · '+escape(p.sku):''}</p>${p.planned&&p.photos.length?'<small>Reference image (illustrative)</small>':''}${max>0?'<div class="row"><strong>Quantity</strong>'+step(qty,max)+'</div>':''}<div class="kv4-detail-actions">${p.planned?'<button class="primary" disabled>Not yet available</button>':max>0?'<button class="primary" data-action="add">'+icon("ShoppingCart")+' Add to cart · <span class="lineTotal">'+money(p.price)+'</span></button>':p.stock?'<button class="primary" data-action="cart">View cart · limit reached</button>':'<button class="primary" disabled>Out of stock</button>'}${saveButton(p)}</div><small>Delivery availability is confirmed at checkout.</small></div></section>${p.planned?'':'<section class="reviews"><h3>Approved reviews</h3><div role="status">Loading reviews…</div></section>'}<button class="kv4-outline" data-action="home">Back to marketplace</button>`,false,"product");
+      if(p.planned)return;
+    }else if (p.planned) {
       openBox(p.category || "Product details",`<div class="detailArt">${visual(p.photos[0],p.name)}${heart(p)}</div>
         <h2>${escape(p.title)}</h2>${price(p)}
         ${p.photos.length?"<small>Reference image (illustrative)</small>":""}
@@ -539,7 +577,7 @@
       return;
     }
     const max = remaining(p);
-    openBox(
+    if(!v4)openBox(
       p.category || "Product details",
       `<div class="detailArt">${visual(p.photos[0], p.name)}${score(p)}${heart(p)}</div>
     ${p.photos.length > 1 ? '<div class="gallery">' + p.photos.map((url, i) => `<button data-photo="${i}" aria-label="Photo ${i + 1}" aria-pressed="${i === 0}">${visual(url, p.name)}</button>`).join("") + "</div>" : ""}
@@ -563,11 +601,11 @@
           holder.querySelector('.rating-point')?.remove();
           holder.insertAdjacentHTML('beforeend',score(p));
         };
-        updateBadge($(".detailArt"));
+        updateBadge(v4?$(".kv4-rating-holder"):$(".detailArt"));
         for(const button of $$(".product .open")){
           if(items.get(button.dataset.product)?.productId===p.productId)updateBadge(button.querySelector('.art'));
         }
-        $(".reviews h3").textContent=count?"Customer reviews · "+average.toFixed(1)+" / 5 ("+count+")":"Customer reviews";
+        $(".reviews h3").textContent=(v4?"Approved reviews":"Customer reviews")+(count?" · "+average.toFixed(1)+" / 5 ("+count+")":"");
         reviews.textContent = rows.length ? "" : "No published reviews yet.";
         for (const review of rows) {
           const entry = document.createElement("p");
@@ -624,9 +662,11 @@
     promotions: () => openOffers(),
     reset() {
       budget = discount = false;
+      if(v4){group="all";query="";$("#query").value="";$("#sort").value="featured";}
       results();
     },
     categories() {
+      if(v4)return openBox("All categories",'<div class="kv4-category-directory shelves all">'+directory()+'</div>',false,"categories");
       openBox(
         "All categories",
         `<button class="primary" data-group="all">Browse all products ${icon("ArrowRight")}</button><div class="directory allcats">${directory()}</div>`,
@@ -664,6 +704,7 @@
       };
     },
     wish() {
+      if(v4)return openBox("Wishlist",saved.size?'<div class="kv4-grid skuGrid">'+[...saved].map(id=>items.get(id)).filter(Boolean).map(p=>card(p)).join("")+'</div>':'<div class="kv4-empty"><span>'+icon("Package",46)+'</span><h2>Your wishlist is empty</h2><p>Save a product to find it here.</p><button class="primary" data-action="home">Browse marketplace</button></div>',false,"wish");
       openBox(
         "Wishlist",
         saved.size
@@ -682,6 +723,7 @@
         was += p.mrp * n;
         total += p.price * n;
       }
+      if(v4)return openBox("Shopping cart",cart.size?`<div class="kv4-cart-grid buygrid"><section><h2>Items</h2>${[...cart.keys()].map(id=>mini(items.get(id),true)).join("")}</section><section><h2>Summary</h2><div class="row"><span>Items (${[...cart.values()].reduce((a,b)=>a+b,0)})</span><b>${money(total)}</b></div>${was>total?`<div class="row"><span>Items at MRP</span><b>${money(was)}</b></div><div class="row discount"><span>Discount</span><b>−${money(was-total)}</b></div>`:""}<div class="row"><span>Packing</span><b>To review</b></div><div class="row"><span>Delivery</span><b>To review</b></div><div class="row"><span>Rewards</span><b>At checkout</b></div><div class="row total"><b>Product subtotal</b><b>${money(total)}</b></div><small>Sign in at checkout to confirm charges, discounts and final prices.</small><div id="cartError" role="alert"></div><button class="primary cart-checkout" data-action="checkout">Checkout ${icon("ArrowRight")}</button></section></div><button class="kv4-outline cart-continue" data-action="home">Continue shopping</button>`:'<div class="kv4-empty"><span>'+icon("ShoppingCart",46)+'</span><h2>Your cart is empty</h2><p>Add an available item to see charges at checkout.</p><button class="primary" data-action="home">Browse marketplace</button></div>',true,"cart");
       openBox(
         "Your cart",
         (cart.size
@@ -714,11 +756,11 @@
     if (d.group && ready()) return browse(d.group);
     if (d.product) return detail(d.product);
     if (d.add) return add(d.add, 1);
-    if (d.fav) return favourite(d.fav);
+    if (d.fav) {favourite(d.fav);if(v4&&root.dataset.v4Page==="wish")actions.wish();return;}
     if (d.photo !== undefined) {
       photo = Number(d.photo);
       const p = items.get(current);
-      $(".detailArt").innerHTML = visual(p.photos[photo], p.name) + score(p) + heart(p);
+      $(".detailArt").innerHTML = visual(p.photos[photo], p.name) + (v4?"":score(p)+heart(p));
       $$("[data-photo]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
     }
     if (d.step) {
@@ -752,7 +794,7 @@
     if (loaded) return true;
     if (loading) feedback("Loading the catalogue…");
     else {
-      home("products");
+      if(!v4)home("products");
       load();
     }
     return false;
@@ -764,7 +806,7 @@
     else message.textContent="No products are available yet.";
   }
   function applyPendingPlanned() {
-    if(!pendingMerge||dialog.open)return;
+    if(!pendingMerge||dialog.open||(inlineOpen()&&root.dataset.v4Page==="product"))return;
     const {generation,result}=pendingMerge;pendingMerge=null;
     if(generation!==catalogueGeneration)return;
     if(result.ok){
@@ -778,9 +820,10 @@
     paintHome(true);
     if(!$("#listing").hidden)results();
     badges();catalogueMessage();
+    if(v4&&inlineOpen()&&["wish","categories"].includes(root.dataset.v4Page))actions[root.dataset.v4Page]();
   }
   async function load() {
-    if (loading || dialog.open) return;
+    if (loading || dialog.open || inlineOpen()) return;
     loading = true;
     const generation=++catalogueGeneration;
     pendingMerge=null;plannedPending=true;plannedUnavailable=false;
@@ -793,15 +836,23 @@
       setCatalogue(groups, rows, []);
       restore();
       paintHome();
-      if (!$("#listing").hidden) results();
+      if(v4&&!loaded){$("#home").hidden=true;v4.show("marketplace");results();}
+      else if (!$("#listing").hidden) results();
       catalogueMessage();
       if (!loaded && location.hash === "#products") $("#products").scrollIntoView();
       refreshPromotions();
       loaded = true;
       lastSync = Date.now();
+      if(v4&&!v4InitialDone){v4InitialDone=true;const open=v4Initial.get("open"),id=v4Initial.get("id");
+        if(["categories","wish","cart"].includes(open))actions[open]();
+        else if(open==="product"&&items.has(id))detail(id);
+        else if(open==="product"&&plannedId(id)){/* optional planned catalogue resolves below */}
+        else v4Location("marketplace");
+      }
       optional.then(result=>{
         if(generation!==catalogueGeneration)return;
         pendingMerge={generation,result};applyPendingPlanned();
+        if(v4&&v4Initial.get("open")==="product"&&plannedId(v4Initial.get("id"))&&root.dataset.v4Page==="marketplace"){const id=v4Initial.get("id");v4Initial.delete("open");if(items.has(id))detail(id);else v4Location("marketplace");}
       });
     } catch {
       if(generation!==catalogueGeneration)return;
@@ -810,6 +861,7 @@
         feedback("Could not refresh the catalogue. Please reload to retry.");
         return;
       }
+      if(v4)v4.show("failure");
       $(".loadMessage").innerHTML =
         'Unable to load the catalogue. <button class="outline" data-action="retry">Try again</button>';
     } finally {
@@ -826,6 +878,7 @@
   load();
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) {
+      if(v4){location.reload();return;}
       close();
       preferredPin();
       if (loaded) restore();

@@ -23,25 +23,25 @@
 #fee-info{white-space:pre-line}
 .rewards-coupon{border:1px solid #d4e4d7;border-radius:9px;background:#f2f8f2;padding:12px;margin-top:14px;font-size:13px}.rewards-coupon label{display:flex;align-items:center;gap:8px;margin-top:10px}.rewards-coupon input{accent-color:var(--green)}.rewards-coupon p{margin:6px 0;color:#365643}.rewards-coupon strong{color:var(--green)}
 </style><link rel="stylesheet" href="../../assets/customer-site-redesign.css?v=1">
-<link rel="stylesheet" href="../../assets/kpm-address.css?v=57"><script src="../../assets/kpm-address.js?v=57"></script><link rel="stylesheet" href="../../assets/kpm-brand.css?v=1"></head><body>
-<header class="top"><a class="brand kpm-brand-heading" href="../../"><picture class="kpm-brand-lockup kpm-brand-inverse"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/kpm-brand-static.svg?v=1"><img src="../../assets/kpm-brand-animated.svg?v=1" alt="KPM Private Limited" width="1050" height="370"></picture></a><div class="top-right"><a href="../../">← Continue shopping</a></div></header>
-<main class="wrap"><div class="intro"><div class="eyebrow">KPM MARKETPLACE</div><h1>Checkout</h1><p>Choose a saved address or enter a new one, then select how to pay.</p></div>
-<div id="empty-state" class="panel empty hidden">Your bag is empty. <a href="../../">Return to the marketplace</a> to add products.</div>
-<section id="payment-status" class="panel" hidden aria-live="polite">
-<h2>Payment status</h2><p></p><button class="action" type="button">Check again</button><a href="../#orders">My orders</a></section>
+<link rel="stylesheet" href="../../assets/kpm-address.css?v=57"><script src="../../assets/kpm-address.js?v=57"></script><link rel="stylesheet" href="../../assets/kpm-brand.css?v=1"><link rel="stylesheet" href="../../assets/kpm-v4-shopping.css?v=1"><link rel="stylesheet" href="../../assets/kpm-v4-checkout.css?v=1"></head><body class="kvc-checkout kv4-shopping">
+<header class="top"><button class="kv4-menu" id="kvc-menu" type="button" aria-label="Open shopping navigation" aria-expanded="false" aria-controls="kv4-shopping-navigation"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Menu"/></svg></button><a class="brand kpm-brand-heading" href="../../"><picture class="kpm-brand-lockup"><source media="(prefers-reduced-motion: reduce)" srcset="../../assets/kpm-brand-static.svg?v=1"><img src="../../assets/kpm-brand-animated.svg?v=1" alt="KPM Private Limited" width="1050" height="370"></picture></a><a class="kv4-role" href="../"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Users"/></svg>Customer</a><div class="top-right"><a href="../../?shopping=1">← Continue shopping</a></div><a class="kv4-care" aria-label="KPM Care" href="../#tab-support"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#MessageCircle"/></svg></a></header>
+<nav class="kv4-shopping-nav" id="kv4-shopping-navigation" aria-label="Customer shopping navigation"><div class="kv4-shop-identity"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Users"/></svg><div><b id="kvc-account-name">Customer account</b><small>Shopping and orders</small></div></div><span>MY ACCOUNT</span><a href="../"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#LayoutDashboard"/></svg>Overview</a><a href="../#orders"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#ShoppingBag"/></svg>My orders</a><a href="../#tab-tracking"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Truck"/></svg>Track order</a><a href="../#tab-rewards"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Award"/></svg>KPM Rewards</a><span>SHOPPING</span><a href="../../?shopping=1"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#ShoppingBag"/></svg>Marketplace</a><a href="../../?shopping=1&amp;open=categories"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#LayoutDashboard"/></svg>Categories</a><button type="button" disabled title="Select a product in Marketplace"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Package"/></svg>Product details</button><a href="../../?shopping=1&amp;open=wish"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Star"/></svg>Wishlist</a><a href="../../?shopping=1&amp;open=cart"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#ShoppingBag"/></svg>Cart</a><button type="button" data-kvc-stage="Checkout" disabled><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#ShoppingBag"/></svg>Checkout</button><button type="button" data-kvc-stage="Payment" disabled><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Wallet"/></svg>Payment</button><button type="button" data-kvc-stage="Order result" disabled><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#CircleCheck"/></svg>Order result</button><a href="../#tab-documents"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#ReceiptText"/></svg>Invoices &amp; receipts</a><span>PREFERENCES</span><a href="../#tab-addresses"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Package"/></svg>Addresses</a><a href="../#tab-profile"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Users"/></svg>My profile</a><a href="../#tab-support"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Headset"/></svg>Help &amp; support</a><a href="../../"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#ShoppingBag"/></svg>Public storefront</a></nav><main class="wrap"><div class="intro kvc-pagehead"><h1 id="checkout-heading">Checkout</h1><a class="kvc-btn" id="edit-cart" href="../../?shopping=1&amp;open=cart"><svg aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#ShoppingBag"/></svg> Edit cart</a></div>
+<div id="empty-state" class="panel empty hidden">Your bag is empty. <a href="../../?shopping=1">Return to the marketplace</a> to add products.</div>
+<section id="payment-status" hidden aria-live="polite">
+<h2>Payment status</h2><p class="kvc-notice"></p><button class="action" type="button">Check again</button><a class="kvc-btn" href="../#orders">My orders</a></section>
+<section class="panel kvc-result" id="confirmation" hidden aria-live="polite" aria-labelledby="confirmation-title"><h2 id="confirmation-title"></h2><dl id="confirmation-details"></dl><p class="kvc-notice" id="confirmation-note"></p><div class="kvc-actions"><a class="action" id="confirmation-view" href="../#orders">View order</a><a class="kvc-btn" href="../#orders">My orders</a><a class="kvc-btn" href="../../?shopping=1">Shop again</a><button type="button" class="kvc-btn" id="confirmation-retry" hidden>Retry checkout</button><a class="kvc-btn" href="../#tab-support" id="confirmation-care" hidden>KPM Care</a></div></section>
 <template id="upi-screen">
 <form id="upi-form">
-<strong></strong><div id="merchant"></div><div id="code"></div>
-<a class="action" id="open-app">Open UPI app</a>
-<p>Time left to submit <time>02:00</time></p>
+<section class="panel kvc-payment-request"><h3>Payment request</h3><div class="kvc-qr"><div id="code"></div><strong></strong><div id="merchant"></div><a class="kvc-btn" id="open-app">Open UPI app</a></div></section>
+<section class="panel kvc-proof"><div class="kvc-panelhead"><h3>Submit payment proof</h3><time aria-label="Time left to submit">02:00</time></div>
 <label>UPI transaction ID or UTR<input name="reference" autocomplete="off" required pattern="[A-Za-z0-9]{8,32}" maxlength="32" placeholder="Enter the ID from your payment receipt"></label>
 <label>Attach payment screenshot (optional)<input name="proof" type="file" accept="image/jpeg,image/png,image/webp"></label>
 <small>JPG, PNG or WebP up to 10 MB. Crop out unrelated details. KPM will check the credit before dispatch.</small>
-<button type="submit" class="action">Submit and place order</button>
-<div role="alert"></div></form></template>
+<button type="submit" class="action">Submit for manual review</button>
+<div role="alert"></div></section></form></template>
 <form id="checkout-form"  class="layout">
 <div>
-<section class="panel"><h2>1. Delivery address</h2><select id="saved" aria-label="Use a saved address" hidden></select><div class="fields">
+<section class="panel"><div class="kvc-panelhead"><h2>Delivery address</h2><button type="button" class="kvc-btn" id="new-address" hidden>+ New address</button></div><select id="saved" aria-label="Use a saved address" hidden></select><div id="saved-address-cards" role="group" aria-label="Saved delivery addresses" hidden></div><button type="button" class="kvc-btn" id="edit-address" hidden>Edit selected address</button><div id="address-editor"><div class="fields">
 <label class="field">Full name<input name="name" required maxlength="80" placeholder="Recipient full name"></label>
 <label class="field">Mobile number<input name="mobile" required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile"></label>
 <label class="field">PIN code *<input id="delivery-pin" name="pin" autocomplete="postal-code" aria-describedby="pin-lookup-status" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Enter 6-digit PIN code"></label>
@@ -51,16 +51,16 @@
 <label class="field">Village / Post office *<select id="delivery-village" name="village" required><option value="">Enter PIN code first</option></select><input id="delivery-village-manual" class="manual-address" placeholder="Type village / post office manually" hidden></label>
 <label class="field">City / Town (optional)<input name="city" maxlength="60" placeholder="City or town"></label>
 <label class="field">Address type<select name="type"><option>Home</option><option>Work</option><option>Other</option></select></label>
-</div><p id="pin-lookup-status" class="hint" role="status">Enter a 6-digit PIN code to look up State, District and Village / Post office. If lookup is unavailable, manual text fields will appear.</p></section>
-<section class="panel"><h2>2. Payment method</h2>
+</div><p id="pin-lookup-status" class="hint" role="status">Enter a 6-digit PIN code to look up State, District and Village / Post office. If lookup is unavailable, manual text fields will appear.</p></div></section>
+<section class="panel"><h2>Payment method</h2>
 <div id="method" role="radiogroup" aria-label="Payment method">
 <label><input type="radio" name="paymentMethod" value="upi" required disabled><span><strong>UPI</strong><small>Scan a QR code or open your UPI app to pay</small></span></label>
 <label><input type="radio" name="paymentMethod" value="cod" required disabled><span><strong>Cash on delivery</strong><small>Pay in cash when your order arrives</small></span></label>
 <label><input type="radio" name="paymentMethod" value="netbanking" required disabled><span><strong>NetBanking</strong><small>Choose your bank and pay securely</small></span></label>
 </div>
 <p id="payment-note" class="hint" aria-live="polite">Enter your delivery PIN to check available methods.</p></section></div>
-<aside><section class="panel"><h2>Order summary</h2><div id="checkout-items" class="items"></div><div class="total-row grand"><span>Product subtotal</span><b id="subtotal"></b></div><div class="rewards-coupon" id="rewards-coupon" aria-live="polite"><strong>KPM Rewards</strong><p id="rewards-balance">Checking reward points…</p><label><input type="checkbox" id="redeem-rewards" disabled> Redeem 20 points for ₹20 off</label><p id="rewards-hint">Earn 5 points for every 2 delivered orders.</p></div><p class="secure-note" id="fee-info" aria-live="polite">Enter your PIN to check delivery charges.</p><button id="place-order" class="action" type="submit">Continue</button><p id="checkout-result" aria-live="polite"></p></section></aside>
-</form></main>
+<aside><section class="panel rewards-coupon" id="rewards-coupon" aria-live="polite"><div class="kvc-panelhead"><h2>KPM Rewards</h2><span id="rewards-balance" class="kvc-tag">Checking reward points…</span></div><label><input type="checkbox" id="redeem-rewards" disabled> Use 20 points for ₹20 off</label><p id="rewards-hint">Earn 5 points for every 2 delivered orders.</p></section><section class="panel"><h2>Order summary</h2><div id="checkout-items" class="items"></div><div class="total-row grand"><span id="subtotal-label">Items</span><b id="subtotal"></b></div><div class="secure-note" id="fee-info" aria-live="polite">Enter your PIN to check delivery charges.</div><button id="place-order" class="action" type="submit">Continue</button><p id="checkout-result" aria-live="polite"></p></section></aside>
+</form><div class="kvc-footer">KPM Private Limited</div></main><nav class="kv4-shopping-dock" aria-label="Quick account navigation"><a href="../"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#LayoutDashboard"/></svg>Home</a><a href="../#orders"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#ShoppingBag"/></svg>Orders</a><a href="../#tab-tracking"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Truck"/></svg>Track</a><a href="../#tab-rewards"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#Award"/></svg>Rewards</a><a href="../#tab-support"><svg width="19" height="19" aria-hidden="true"><use href="../../assets/admin-icons.svg?v=49#MessageCircle"/></svg>KPM Care</a></nav>
 <script>
 (()=>{
 const money=value=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(value);
@@ -70,8 +70,16 @@ bag=Array.isArray(bag)?bag.filter(x=>x&&typeof x.title==='string'&&Number.isFini
 const form=document.getElementById('checkout-form'),empty=document.getElementById('empty-state');
 const items=document.getElementById('checkout-items'),subtotal=bag.reduce((sum,x)=>sum+Number(x.price)*Number(x.qty),0);
 if(!bag.length){form.classList.add('hidden');empty.classList.remove('hidden')}
-bag.forEach(item=>{const row=document.createElement('div');row.className='item';const left=document.createElement('div'),name=document.createElement('b'),meta=document.createElement('small'),right=document.createElement('b');name.textContent=item.title;meta.textContent='Qty '+item.qty+' · '+money(item.price)+' each';right.textContent=money(Number(item.price)*Number(item.qty));left.append(name,meta);row.append(left,right);items.append(row)});
-document.getElementById('subtotal').textContent=money(subtotal);
+let bagPhotos={};try{const parsed=JSON.parse(sessionStorage.getItem('kpm-bag-photos')||'{}');if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))bagPhotos=parsed}catch{}
+bag.forEach(item=>{
+ const row=document.createElement('div');row.className='item';
+ const left=document.createElement('div'),name=document.createElement('b'),meta=document.createElement('small'),right=document.createElement('b'),thumb=document.createElement('span'),fallback=document.createElement('span');
+ left.className='kvc-item-copy';thumb.className='kvc-item-thumb';fallback.textContent=item.title.trim().slice(0,1).toUpperCase()||'–';fallback.setAttribute('aria-label',item.title+' (photo unavailable)');fallback.setAttribute('role','img');thumb.append(fallback);
+ const productId=Object.prototype.hasOwnProperty.call(bagPhotos,item.id)?bagPhotos[item.id]:null;
+ if(typeof productId==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(productId)){const img=document.createElement('img');img.alt=item.title;img.loading='lazy';img.addEventListener('load',()=>fallback.hidden=true,{once:true});img.addEventListener('error',()=>{img.remove();fallback.hidden=false},{once:true});img.src='https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/photos/'+encodeURIComponent(productId)+'/0';thumb.append(img)}
+ name.textContent=item.title;meta.textContent='Qty '+item.qty+' · '+money(item.price)+' each';right.textContent=money(Number(item.price)*Number(item.qty));left.append(name,meta);row.append(thumb,left,right);items.append(row)
+});
+document.getElementById('subtotal').textContent=money(subtotal);document.getElementById('subtotal-label').textContent='Items ('+bag.reduce((n,item)=>n+Number(item.qty),0)+')';
 const pinInput=document.getElementById('delivery-pin'),pinStatus=document.getElementById('pin-lookup-status');
 const addressFields={state:{select:document.getElementById('delivery-state'),manual:document.getElementById('delivery-state-manual')},district:{select:document.getElementById('delivery-district'),manual:document.getElementById('delivery-district-manual')},village:{select:document.getElementById('delivery-village'),manual:document.getElementById('delivery-village-manual')}};
 function showManual(field,show){field.manual.hidden=!show;field.select.hidden=show;field.manual.required=show;field.select.required=!show;}
@@ -99,14 +107,21 @@ const saved=document.getElementById('saved'),submit=document.getElementById('pla
 let quotedPin='',fee=null,sequence=0;
 const feeInfo=document.getElementById('fee-info'),method=document.getElementById('method'),note=document.getElementById('payment-note');
 const redeem=document.getElementById('redeem-rewards'),rewardBalance=document.getElementById('rewards-balance'),rewardHint=document.getElementById('rewards-hint');
-let availablePoints=null,deliveryText='';
+let availablePoints=null,deliveryText='',quotedPacking=null,quotedCourier=null;
+function summaryPair(label,value,grand=false){const row=document.createElement('div'),left=document.createElement('span'),right=document.createElement('b');row.className='kvc-summary-pair'+(grand?' kvc-summary-total':'');left.textContent=label+' ';right.textContent=value;row.append(left,right);return row;}
 function renderRewards(){
  const eligible=Number.isInteger(availablePoints)&&availablePoints>=20&&subtotal>=20&&(fee==null?subtotal>20:subtotal+fee/100>20);
  redeem.disabled=!eligible;
  if(!eligible)redeem.checked=false;
  rewardBalance.textContent=availablePoints===null?'Reward points unavailable':availablePoints+' points available';
  rewardHint.textContent=availablePoints===null?'Sign in to check your balance.':availablePoints<20?'Earn '+(20-availablePoints)+' more points to unlock ₹20 off.':!eligible?'Add more products to use your ₹20 coupon.':'Use 20 points for ₹20 off. One coupon per order.';
- if(quotedPin)feeInfo.textContent=deliveryText+(redeem.checked?'\nKPM Rewards discount −'+money(20):'')+(fee===null?'':'\nTotal '+money(subtotal+fee/100-(redeem.checked?20:0)));
+ if(quotedPin){
+  feeInfo.replaceChildren();
+  if(fee===null){feeInfo.textContent=deliveryText;return;}
+  if(quotedPacking!==null&&quotedCourier!==null)feeInfo.append(summaryPair('Packing',money(quotedPacking/100)),summaryPair('Courier',money(quotedCourier/100)));
+  else feeInfo.append(summaryPair('Delivery and packing',money(fee/100)));
+  feeInfo.append(summaryPair('KPM Rewards discount',redeem.checked?'−'+money(20):'—'),summaryPair('Total',money(subtotal+fee/100-(redeem.checked?20:0)),true));
+ }
 }
 redeem.addEventListener('change',renderRewards);
 async function loadRewards(){
@@ -146,7 +161,7 @@ async function quote(){
   if(!r.ok)throw Error();
   const {data}=await r.json();
   if(seq!==sequence||pin!==pinInput.value||current!==KPMAuth.getUser())return;
-  fee=data.fee;quotedPin=pin;
+  fee=data.fee;quotedPin=pin;quotedPacking=Number.isSafeInteger(data.packing)?data.packing:null;quotedCourier=Number.isSafeInteger(data.courier)?data.courier:null;
   sandbox=data.gateway==='sandbox';
   const online=!!data.gateway&&fee!=null;
   paymentChoices({cod:data.methods?.cod,upi:data.manualUPI&&data.methods?.upi,netbanking:online&&data.methods?.netbanking});
@@ -155,24 +170,49 @@ async function quote(){
   renderRewards();
  }catch{if(seq===sequence)feeInfo.textContent='Could not check delivery. Re-enter the PIN to try again.'}
 }
-for(const event of ['input','kpm-located'])pinInput.addEventListener(event,()=>{saved.value='';quote()});
-const panel=document.querySelector('#payment-status'),again=panel.querySelector('button'),message=panel.querySelector('p');
+for(const event of ['input','kpm-located'])pinInput.addEventListener(event,()=>{saved.value='';syncSavedCards();quote()});
+const panel=document.querySelector('#payment-status'),again=panel.querySelector('button'),message=panel.querySelector('p'),confirmation=document.getElementById('confirmation'),heading=document.getElementById('checkout-heading'),editCart=document.getElementById('edit-cart');
+const stage=(name)=>{heading.textContent=name;editCart.hidden=name!=='Checkout';confirmation.hidden=name!=='Order result';document.querySelectorAll('[data-kvc-stage]').forEach(b=>{const current=b.dataset.kvcStage===(name==='Manual UPI'?'Payment':name);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});};
+const menu=document.getElementById('kvc-menu'),shoppingNav=document.getElementById('kv4-shopping-navigation'),identityName=document.getElementById('kvc-account-name');
+function toggleMenu(open,restore=false){shoppingNav.classList.toggle('kv4-menu-open',open);menu.setAttribute('aria-expanded',String(open));if(open)shoppingNav.querySelector('a')?.focus();else if(restore)menu.focus()}
+menu.onclick=()=>toggleMenu(!shoppingNav.classList.contains('kv4-menu-open'));
+shoppingNav.addEventListener('click',e=>{if(e.target.closest('a'))toggleMenu(false)});
+document.addEventListener('click',e=>{if(shoppingNav.classList.contains('kv4-menu-open')&&!shoppingNav.contains(e.target)&&!menu.contains(e.target))toggleMenu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&shoppingNav.classList.contains('kv4-menu-open'))toggleMenu(false,true)});
+matchMedia('(min-width:901px)').addEventListener('change',e=>{if(e.matches)toggleMenu(false)});
+stage('Checkout');
+let confirmedOwner=null;
+function showResult(user,id,state,orderNumber,context={}){
+ if(user!==KPMAuth.getUser())return;
+ confirmedOwner=user;
+ form.classList.add('hidden');empty.classList.add('hidden');panel.hidden=true;stage('Order result');
+ document.getElementById('confirmation-title').textContent=state==='placed'?'Order '+(orderNumber||id):'Payment failed or timed out';
+ const details=document.getElementById('confirmation-details');details.replaceChildren();
+ const add=(label,value)=>{const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;row.append(dt,dd);details.append(row)};
+ confirmation.dataset.result=state;if(state!=='placed')add('Order',orderNumber||id);add('Status',state==='placed'?'Order placed':'Cancelled');
+ if(Number.isSafeInteger(context.totalMinor)&&context.totalMinor>=0)add('Total',money(context.totalMinor/100));
+ const methodLabel=({upi:'UPI',cod:'Cash on delivery',netbanking:'NetBanking'})[context.method];
+ if(methodLabel)add('Method',methodLabel);
+ if(state==='placed')add('Payment',context.method==='upi'?'Manual verification required':context.method==='cod'?'Due on delivery':'Check payment status in My orders');
+ document.getElementById('confirmation-note').textContent=state==='placed'?(context.method==='upi'?'Submitted for manual verification. Do not pay again. Check My orders for the latest payment status; a receipt follows verification.':'Your order is recorded. Check My orders for the latest status.'):'Your cart is saved. If money was debited, do not pay again. Contact KPM Care with your transaction ID.';
+ const view=document.getElementById('confirmation-view');view.hidden=state!=='placed';view.onclick=()=>{if(user===KPMAuth.getUser()&&state==='placed')try{sessionStorage.setItem('kpm-result-order-'+user.id,String(id));}catch{}};document.getElementById('confirmation-retry').hidden=state!=='failed';document.getElementById('confirmation-care').hidden=state!=='failed';
+ document.getElementById('confirmation-retry').onclick=()=>location.reload();
+ confirmation.scrollIntoView({block:'start'});
+}
 let timer;
 const pendingKey=u=>'kpm-pending-'+u.id;
 const requestKeyFor=u=>'kpm-order-request-'+u.id;
-function finish(user,id,state,orderNumber){
+function finish(user,id,state,orderNumber,actual={}){
+ if(user!==KPMAuth.getUser())return;
  clearTimeout(timer);panel.querySelector('form')?.remove();again.hidden=false;
  const pending=JSON.parse(sessionStorage.getItem(pendingKey(user))||'null');
  if(pending?.id===id){
   sessionStorage.removeItem(requestKeyFor(user));
   sessionStorage.removeItem(pendingKey(user));
-  if(state==='placed'&&pending.bag===sessionStorage.getItem('kpm-bag'))sessionStorage.removeItem('kpm-bag');
+  if(state==='placed'&&pending.bag===sessionStorage.getItem('kpm-bag')){sessionStorage.removeItem('kpm-bag');sessionStorage.removeItem('kpm-bag-photos');bag=[];}
  }
  history.replaceState(null,'',location.pathname);
- if(state==='placed'){location.replace('../#orders');return}
- panel.querySelector('h2').textContent='Payment failed or timed out';
- message.textContent='Order '+(orderNumber||pending?.orderNumber||id)+' was cancelled. Your cart is saved. If money was debited, do not pay again. Contact KPM at +91 90259 45243 with your transaction ID.';
- again.disabled=false;again.textContent='Return to checkout';again.onclick=()=>location.reload();
+ showResult(user,id,state,orderNumber||pending?.orderNumber,{method:pending?.id===id?pending.method:actual.method,totalMinor:actual.totalMinor??(pending?.id===id?pending.totalMinor:undefined)});
 }
 async function compress(file){
  if(!file)return '';
@@ -191,7 +231,7 @@ async function compress(file){
 }
 function manual(user,data){
  clearTimeout(timer);form.classList.add('hidden');empty.classList.add('hidden');panel.hidden=false;
- panel.querySelector('h2').textContent='Pay with UPI';
+ stage('Manual UPI');panel.querySelector('h2').textContent='Pay with UPI';
  message.textContent='Order '+(data.orderNumber||data.id)+' · Scan or open your app. Pay only once.';
  again.hidden=true;panel.querySelector('form')?.remove();
  again.before(document.querySelector('#upi-screen').content.cloneNode(true));
@@ -222,14 +262,15 @@ function manual(user,data){
    if(user!==KPMAuth.getUser())return;
    if(r.status===409)throw Error('This transaction ID is already in use. Check My orders before retrying.');
    if(!r.ok||!['placed','failed'].includes(reply.data?.state))throw Error('Unable to confirm submission. Retry with the same ID. Do not pay again.');
-   return finish(user,data.id,reply.data.state,reply.data.orderNumber||data.orderNumber);
+   if(reply.data.id!==data.id)throw Error('Unable to confirm submission. Check My orders; do not pay again.');
+   return finish(user,data.id,reply.data.state,reply.data.orderNumber||data.orderNumber,{method:'upi',totalMinor:data.total});
   }catch(e){err.textContent=e.message;btn.disabled=false;clearTimeout(timer);tick()}
  };
 }
 async function verify(user,id,count=0){
  clearTimeout(timer);
  form.classList.add('hidden');empty.classList.add('hidden');panel.hidden=false;
- again.disabled=true;message.textContent='Checking your payment…';
+ stage('Payment');panel.querySelector('h2').textContent='Payment status';again.disabled=true;message.textContent='Checking your payment…';
  try{
   const r=await KPMAuth.request('/api/commerce/portal/payment-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id}),signal:AbortSignal.timeout(20000)});
   const {data}=await r.json();
@@ -252,9 +293,10 @@ async function redirect(data){
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 window.addEventListener('kpm-signed-in',async()=>{
  try {
-  const customer=KPMAuth.getUser(),pending=JSON.parse(sessionStorage.getItem(pendingKey(customer))||'null');
+  const customer=KPMAuth.getUser();if(customer?.role!=='customer')return;identityName.textContent=customer.name||customer.username||'Customer account';const pending=JSON.parse(sessionStorage.getItem(pendingKey(customer))||'null');
   const id=pending?.id||new URLSearchParams(location.search).get('payment');
   if(id&&/^[a-f0-9-]{36}$/.test(id))return verify(customer,id);
+  if(confirmedOwner===customer)return;
   const preferredPin = sessionStorage.getItem('kpm-store-pin');
   if(!pinInput.value && /^[1-9]\d{5}$/.test(preferredPin)){
    pinInput.value=preferredPin;
@@ -270,11 +312,21 @@ window.addEventListener('kpm-signed-in',async()=>{
   const {data}=await r.json();if(user!==KPMAuth.getUser()||!data.length)return;
   saved.replaceChildren(new Option('Enter a new address',''));
   for(const {details} of data){const d=JSON.parse(details);saved.add(new Option(d.type+' · '+d.name+' · '+d.address+' · '+d.pin,details))}
-  saved.hidden=false;
+  const cards=document.getElementById('saved-address-cards');cards.replaceChildren();cards.hidden=false;document.getElementById('new-address').hidden=false;
+  for(const opt of Array.from(saved.options).slice(1)){
+   const d=JSON.parse(opt.value),b=document.createElement('button'),dot=document.createElement('span'),copy=document.createElement('span'),name=document.createElement('b'),desc=document.createElement('small');b.type='button';b.className='kvc-address-choice';b.setAttribute('aria-pressed','false');dot.className='kvc-address-dot';dot.setAttribute('aria-hidden','true');name.textContent=d.type+' · '+d.name;desc.textContent=[d.address,d.village,d.district,d.state,d.pin].filter(Boolean).join(', ');copy.append(name,desc);b.append(dot,copy);b.onclick=()=>{saved.value=opt.value;saved.onchange();};cards.append(b);
+  }
+  saved.hidden=true;
  }catch{}
 });
+const editor=document.getElementById('address-editor'),editAddress=document.getElementById('edit-address');
+function expandAddress(expand){editor.hidden=!expand;editAddress.hidden=expand||!saved.value;}
+editAddress.onclick=()=>{expandAddress(true);form.elements.name.focus()};
+document.getElementById('new-address').onclick=()=>{saved.value='';saved.onchange();form.elements.name.focus()};
+function syncSavedCards(){const buttons=document.querySelectorAll('#saved-address-cards button');buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(saved.selectedIndex===i+1)));}
 saved.onchange=()=>{
- if(!saved.value){addressLookup.reset();form.reset();quote();return}
+ syncSavedCards();
+ if(!saved.value){expandAddress(true);addressLookup.reset();form.reset();quote();return}
  addressLookup.reset();
  const d=JSON.parse(saved.value);
  for(const key of ['name','mobile','address','pin','city'])form.elements[key].value=d[key];
@@ -283,15 +335,18 @@ saved.onchange=()=>{
  for(const [key,field] of Object.entries(addressFields)){showManual(field,true);field.manual.value=d[key]}
  quote();
  pinStatus.textContent='Check your saved address before submitting.';
+ const valid=[...editor.querySelectorAll('input,select')].every(x=>x.checkValidity());expandAddress(!valid);
 };
-window.addEventListener('kpm-signed-out',()=>{clearTimeout(timer);panel.hidden=true;panel.querySelector('form')?.remove();again.hidden=false;if(bag.length)form.classList.remove('hidden');addressLookup.reset();form.reset();availablePoints=null;renderRewards();quote();saved.hidden=true;saved.replaceChildren();result.textContent='';pinStatus.textContent='Enter a PIN code.'});
+window.addEventListener('kpm-signed-out',()=>{confirmedOwner=null;stage('Checkout');identityName.textContent='Customer account';toggleMenu(false);message.textContent='';document.getElementById('confirmation-details').replaceChildren();document.getElementById('confirmation-title').textContent='';document.getElementById('confirmation-note').textContent='';document.getElementById('saved-address-cards').replaceChildren();document.getElementById('saved-address-cards').hidden=true;document.getElementById('new-address').hidden=true;expandAddress(true);clearTimeout(timer);panel.hidden=true;panel.querySelector('form')?.remove();again.hidden=false;form.classList.toggle('hidden',!bag.length);empty.classList.toggle('hidden',!!bag.length);addressLookup.reset();form.reset();availablePoints=null;renderRewards();quote();saved.hidden=true;saved.replaceChildren();result.textContent='';pinStatus.textContent='Enter a PIN code.'});
+form.addEventListener('invalid',event=>{if(editor.contains(event.target))expandAddress(true)},true);
 form.onsubmit=async event=>{
  event.preventDefault();
  if(!bag.length||submit.disabled)return;
  if(!quotedPin&&/^[1-9]\d{5}$/.test(pinInput.value)){await quote();result.textContent='Review the delivery charges and choose how to pay.';return}
  if(!form.reportValidity())return;
  if(!payment()){result.textContent='Choose a payment method or check your delivery PIN.';return}
- const user=KPMAuth.getUser();if(!user)return;
+ const user=KPMAuth.getUser();if(!user||user.role!=='customer')return;
+ const selectedMethod=payment();
  const delivery=Object.fromEntries(new FormData(form));delete delivery.paymentMethod;
  for(const [key,field] of Object.entries(addressFields))delivery[key]=field.manual.hidden?field.select.value:field.manual.value;
  if(delivery.pin!==quotedPin){
@@ -303,7 +358,7 @@ form.onsubmit=async event=>{
   const key=requestKeyFor(user);
   const requestKey=sessionStorage.getItem(key)||crypto.randomUUID();
   sessionStorage.setItem(key,requestKey);
-  const response=await KPMAuth.request('/api/commerce/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({checkoutVersion:2,requestKey,items,delivery,fee,paymentMethod:payment(),...(redeem.checked?{redeemRewards:true}:{})}),signal:AbortSignal.timeout(20000)});
+  const response=await KPMAuth.request('/api/commerce/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({checkoutVersion:2,requestKey,items,delivery,fee,paymentMethod:selectedMethod,...(redeem.checked?{redeemRewards:true}:{})}),signal:AbortSignal.timeout(20000)});
   const data=await response.json();if(user!==KPMAuth.getUser())return;
   if(!response.ok||!data.id){
    if(data.error==='METHOD_UNAVAILABLE'){await quote();throw Error('Choose an available payment method.')}
@@ -314,7 +369,7 @@ form.onsubmit=async event=>{
    throw Error(({400:'Check the address and quantities.',409:'Stock or pricing changed. Return to the store and review your bag.',429:'Please wait a moment and try again.'})[response.status]||'Could not submit. Check My orders before retrying.');
   }
   if(data.state){
-   sessionStorage.setItem(pendingKey(user),JSON.stringify({id:data.id,orderNumber:data.orderNumber,bag:sessionStorage.getItem('kpm-bag')}));
+   sessionStorage.setItem(pendingKey(user),JSON.stringify({id:data.id,orderNumber:data.orderNumber,bag:sessionStorage.getItem('kpm-bag'),method:data.state==='upi'?'upi':selectedMethod,totalMinor:Number.isSafeInteger(data.total)?data.total:undefined}));
    if(data.state==='upi')return manual(user,data);
    if(data.state!=='pending')return finish(user,data.id,data.state,data.orderNumber);
    form.classList.add('hidden');
@@ -322,8 +377,8 @@ form.onsubmit=async event=>{
    if(user===KPMAuth.getUser())return verify(user,data.id);
    return;
   }
-  sessionStorage.removeItem(key);sessionStorage.removeItem('kpm-bag');
-  bag=[];form.reset();location.replace('../#orders');
+  sessionStorage.removeItem(key);sessionStorage.removeItem('kpm-bag');sessionStorage.removeItem('kpm-bag-photos');
+  bag=[];form.reset();showResult(user,data.id,'placed',data.orderNumber,{method:selectedMethod,totalMinor:data.totalMinor});
  }catch(e){if(user===KPMAuth.getUser())result.textContent=e.message}
  finally{submit.disabled=false}
 };

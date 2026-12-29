@@ -51,14 +51,40 @@ try{
  async function tab(key,selector){await page.locator('button[data-tab="'+key+'"]').click();await page.locator(selector).first().waitFor({state:'visible'});}
  async function capture(key){if(review){await page.waitForTimeout(1600);await page.screenshot({path:join(review,key+'.png'),animations:'disabled'});}}
  async function mobile(key){await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),key+' mobile overflow');await capture(key+'-mobile');await page.setViewportSize({width:1365,height:900});}
+ await tab('overview','#tab-overview .kv3-mini-timeline');
+ const overview=page.locator('#tab-overview .kv3-mini-timeline');
+ assert.deepEqual(await overview.locator('li b').allTextContents(),['Placed','Accepted','Packed','Shipped','Delivered']);
+ assert.equal(await overview.locator('[data-stage="packed"]').getAttribute('class'),'reached');
+ assert.equal(await overview.locator('[data-stage="shipped"]').getAttribute('aria-current'),'step');
+ const progressCases=await page.evaluate(()=>{
+  const fixtures=[
+   ['requested',{},['reached','pending','pending','pending','pending'],'requested'],
+   ['accepted',{},['reached','reached','pending','pending','pending'],'accepted'],
+   ['packed',{},['reached','reached','reached','pending','pending'],'packed'],
+   ['shipped',{statusHistory:[{status:'packed'}]},['reached','reached','reached','reached','pending'],'shipped'],
+   ['shipped',{},['reached','reached','unrecorded','reached','pending'],'shipped'],
+   ['delivered',{timeline:'accepted · 2026-12-01 / packed · 2026-12-02'},['reached','reached','reached','reached','reached'],'delivered'],
+   ['delivered',{statusHistory:[]},['reached','reached','unrecorded','reached','reached'],'delivered'],
+   ['return_requested',{},['reached','reached','unrecorded','reached','reached'],null],
+   ['returned',{statusHistory:[{status:'packed'}]},['reached','reached','reached','reached','reached'],null],
+   ['refunded',{},['reached','reached','unrecorded','reached','reached'],null],
+   ['cancelled',{},['reached','pending','pending','pending','pending'],null],
+   ['rejected',{statusHistory:[{status:'accepted'}]},['reached','reached','pending','pending','pending'],null]
+  ];
+  return fixtures.map(([status,detail,expected,current])=>{const n=KPMOrderProgress.renderMini({status,...detail});return {status,actual:[...n.children].map(x=>x.className),expected,actualCurrent:n.querySelector('[aria-current]')?.dataset.stage||null,current,unrecorded:n.querySelector('.unrecorded small')?.textContent||null}})
+ });
+ for(const row of progressCases){assert.deepEqual(row.actual,row.expected,row.status);assert.equal(row.actualCurrent,row.current,row.status);if(row.actual.includes('unrecorded'))assert.equal(row.unrecorded,'Not recorded');}
+ await capture('overview-v4-five-stage-desktop');await mobile('overview-v4-five-stage');
  await tab('tracking','#tab-tracking .kci-track-card');
  const tracking=page.locator('#tab-tracking'),picker=tracking.getByRole('combobox',{name:'Select an order to track'});
  assert.equal(await picker.locator('option').count(),2);assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden)').count(),1);
  await picker.selectOption('1');await tracking.locator('.kci-track-card:not(.kci-track-hidden)').getByText('Delivered',{exact:true}).first().waitFor();
  assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kpm-progress').count(),1);
+ assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kv3-mini-timeline [data-stage=packed]').getAttribute('class'),'unrecorded');
+ await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kv3-mini-timeline').getByText('Not recorded').waitFor();
  assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden)').getByRole('button',{name:'View payment receipt'}).count(),1);
  await picker.selectOption('0');await tracking.getByText('Shipment · TRACK-TEST').waitFor();
- assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kci-track-details').count(),1);assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kv3-mini-timeline li').count(),4);assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kci-delivery-updates .kpm-progress').count(),1);
+ assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kci-track-details').count(),1);assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kv3-mini-timeline li').count(),5);assert.equal(await tracking.locator('.kci-track-card:not(.kci-track-hidden) .kci-delivery-updates .kpm-progress').count(),1);
  await capture('tracking-desktop');await mobile('tracking');
  const addr=page.locator('#tab-addresses');
  await tab('addresses','#tab-addresses .kci-address-card');

@@ -495,11 +495,8 @@
    hero.append(status,el('h2',first?.name||'Current order'),el('p',[first?.name&&first.quantity?first.name+' × '+first.quantity:null,'#'+(order.orderNumber||order.id)].filter(Boolean).join(' · ')));
    const thumb=orderProductThumb(order);if(thumb.childElementCount)hero.append(thumb);
    hero.append(button('Track order',()=>{window.KPMCustomerTracking?.choose('#'+(order.orderNumber||order.id));document.querySelector('button[data-tab="tracking"]')?.click()}));
-   // Overview gives the compact four-stage delivery summary; full timestamp and
-   // return/refund detail remains available in Track order and My orders.
-   const mini=el('ol',null,'kv3-mini-timeline'),terminal=['return_requested','returned','refunded'].includes(order.status),step=({requested:0,accepted:1,packed:1,shipped:2,delivered:3,return_requested:3,returned:3,refunded:3})[order.status]??0;
-   const packingRecorded=order.status==='packed'||(Array.isArray(order.statusHistory)&&order.statusHistory.some(e=>e.status==='packed'))||String(order.timeline||'').includes('packed ·');const stages=[['Placed','ShoppingBag'],[packingRecorded?'Packed':'Confirmed','Package'],['Dispatched','Truck'],['Delivered','CircleCheck']];
-   stages.forEach(([label,iconName],i)=>{const li=el('li',null,i<=step?'reached':'pending');if(i===step&&!terminal)li.setAttribute('aria-current','step');const marker=el('span',null,'kv3-mini-dot'),ic=window.KPMAccountFidelity?.icon(i<step?'CircleCheck':iconName);if(ic)marker.append(ic);li.append(marker,el('b',label));mini.append(li)});active.append(hero,mini);
+   const terminal=['return_requested','returned','refunded'].includes(order.status);
+   active.append(hero,KPMOrderProgress.renderMini(order));
    if(terminal)active.append(el('p','Current status: '+KPMOrderProgress.label(order.status),'kv3-active-note'));
   }else{hero.append(el('span','Order activity','kv3-hero-status'),el('h2','No active orders'),line('Track your next order here.'),button('Shop marketplace',()=>location.assign('../')));active.append(hero)}
   const balance=points[0]?.available_points??Math.max(0,points[0]?.points_balance??0),frond=window.KPMAccountFidelity?.frond();if(frond)reward.append(frond);const rt=el('h2','KPM Rewards'),ri=window.KPMAccountFidelity?.icon('Award');if(ri)rt.prepend(ri);const pointsValue=el('strong',balance+' ','kv3-points');pointsValue.append(el('small','points'));
@@ -540,6 +537,8 @@
    controls.append(attention);
   }
   const adminQueue=attention?(window.KPMOperationalV3?.queueControls(controls,state,attention,mode,filter,from,to)??window.KPMAdminRest?.queueControls(controls,state,attention,mode)):null;
+  let focusOrder=null;
+  if(buyer&&mode==='orders'){const focusKey='kpm-result-order-'+user().id;focusOrder=sessionStorage.getItem(focusKey);sessionStorage.removeItem(focusKey);if(focusOrder&&!rows.some(o=>o.id===focusOrder))focusOrder=null;if(focusOrder)filter.value=focusOrder;}
   let shown=[];
   if(mode==='reports'&&can('reports'))controls.append(button('Export CSV',()=>download(shown)));
   if(admin&&mode==='reports')window.KPMAdminFinal?.reportControls(controls,from,to);
@@ -569,6 +568,7 @@
    }
    for(const o of shown){
     const n=el('details'),id=o.id,orderNumber=o.orderNumber||id;
+    if(buyer&&mode==='orders'&&focusOrder===id)n.open=true;
     if(admin){
      const summary=el('summary',null,'ka-order');
      const badge=el('span',KPMOrderProgress.label(o.status),'pill');
@@ -693,6 +693,44 @@
   const save=async(k,data,method)=>{await api('portal/'+k,data,method);await refresh()};
   const act=(row,k,id,status)=>row.append(button('Mark '+status,()=>save(k,{id,status})));
   try{
+   if(key==='documents'){
+    if(identity.role!=='customer'||customer)throw Error('Billing documents are unavailable for this account.');
+    // Native orders endpoint enforces the signed-in customer scope. Fetch one
+    // bounded page on demand, never prefetch other accounts or all orders.
+    const list=el('section',null,'kvc-doc-panel'),bar=el('div',null,'kvc-doc-head'),search=el('input'),rows=el('div',null,'kvc-doc-list'),paging=el('div',null,'kvc-doc-paging');
+    search.type='search';search.placeholder='Search order or invoice';search.setAttribute('aria-label','Search order or invoice on this page');
+    bar.append(el('h3','Billing documents'),refreshButton,search);list.append(bar,rows,paging);area.append(list,el('p','Invoices are issued at delivery and retained after a return. Receipts require verified payment.','kvc-doc-note'));
+    const validInvoice=o=>!!(o.invoiceNumber&&o.invoiceDate&&['delivered','return_requested','returned','refunded'].includes(o.status));
+    const validReceipt=o=>o.payment==='verified';
+    let offset=0,pageRows=[],readVersion=0;
+    const pageSize=25;
+    const render=()=>{
+     rows.replaceChildren();
+     const q=search.value.trim().toLowerCase(),available=pageRows.filter(o=>(validInvoice(o)||validReceipt(o))&&[o.orderNumber,o.id,o.invoiceNumber].some(v=>String(v||'').toLowerCase().includes(q)));
+     if(!available.length){rows.append(el('p',q?'No matching billing documents on this page.':'No issued billing documents on this page.','kvc-doc-empty'));return}
+     for(const o of available){
+      const row=el('div',null,'kvc-doc-row'),ref=el('div',null,'kvc-doc-reference'),title=el('div',null,'kvc-doc-refcopy'),details=el('div',null,'kvc-doc-pair'),actions=el('div',null,'kvc-doc-actions');
+      title.append(el('b',o.items?.[0]?.name||'Product information unavailable'),el('small',o.orderNumber||o.id));ref.append(orderProductThumb(o),title);
+      details.append(el('b',validInvoice(o)?o.invoiceNumber:'Awaiting invoice'),el('span',money(o.totalMinor)));
+      if(validInvoice(o))actions.append(button('Invoice',()=>viewReceipt(o,'invoice')));
+      if(validReceipt(o))actions.append(button('Payment receipt',()=>viewReceipt(o)));
+      row.append(ref,details,actions);rows.append(row);
+     }
+    };
+    search.oninput=render;
+    async function page(next){
+     const generation=++readVersion;rows.replaceChildren(line('Loading billing documents…'));paging.replaceChildren();
+     try{
+      const data=await api('orders?limit='+pageSize+'&offset='+next);
+      if(user()!==identity||versions.get(host)!==rev||generation!==readVersion)return;
+      if(!Array.isArray(data))throw Error('Unable to load billing documents.');
+      offset=next;pageRows=data;render();
+      if(offset>0)paging.append(button('Previous orders',()=>page(Math.max(0,offset-pageSize))));
+      if(data.length===pageSize)paging.append(button('Next orders',()=>page(offset+pageSize)));
+     }catch(e){if(user()===identity&&versions.get(host)===rev&&generation===readVersion){rows.replaceChildren(line(e.message));paging.replaceChildren(button('Retry',()=>page(next)))}}
+    }
+    await page(0);
+   }
    if(['overview','dashboard','orders','payments','reports','delivery','tracking','analytics','customer'].includes(key)){
     const section=admin&&['payments','delivery','reports'].includes(key)?key:'orders';
     const canList=identity.access?.[section]!=='none';

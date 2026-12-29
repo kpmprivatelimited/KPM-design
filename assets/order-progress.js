@@ -98,5 +98,31 @@
     }
     return root;
   }
-  window.KPMOrderProgress = {label, render};
+  // The reference V4 compact journey shows five distinct stages. A legacy
+  // order may skip packing; never infer that intermediate event from dispatch.
+  function renderMini(order) {
+    const stages = [['requested','Placed','ShoppingBag'],['accepted','Accepted','CircleCheck'],['packed','Packed','Package'],['shipped','Shipped','Truck'],['delivered','Delivered','CircleCheck']];
+    const events = new Set(history(order).map(event=>event.status));
+    const status=order.status, terminal=['return_requested','returned','refunded','cancelled','rejected','return_declined'].includes(status);
+    const index=stages.findIndex(([key])=>key===status);
+    const highest=returns.includes(status)||status==='return_declined'?4:Math.max(0,index,...stages.map(([key],i)=>events.has(key)?i:-1));
+    const packed=status==='packed'||events.has('packed');
+    const mini=element('ol','kv3-mini-timeline');
+    mini.setAttribute('aria-label','Order delivery progress');
+    stages.forEach(([key,title,iconName],i)=>{
+      const unrecorded=key==='packed'&&!packed&&highest>i;
+      const reached=i<=highest&&!unrecorded;
+      const li=element('li',unrecorded?'unrecorded':reached?'reached':'pending');
+      li.dataset.stage=key;
+      if(!terminal&&i===index)li.setAttribute('aria-current','step');
+      const dot=element('span','kv3-mini-dot'), icon=window.KPMAccountFidelity?.icon(unrecorded?'Package':reached&&i<highest?'CircleCheck':iconName);
+      if(icon)dot.append(icon);
+      dot.setAttribute('aria-hidden','true');
+      li.append(dot,element('b','',title));
+      if(unrecorded)li.append(element('small','kv3-mini-unrecorded','Not recorded'));
+      mini.append(li);
+    });
+    return mini;
+  }
+  window.KPMOrderProgress = {label, render, renderMini};
 })();

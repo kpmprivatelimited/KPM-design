@@ -17,7 +17,7 @@ function label(value){
 }
 const stages=["Placed","Confirmed","Processing","Dispatched","Delivered","Return requested","Returned","Refund pending","Refunded","Cancelled","Rejected"];
 for(const stage of stages)status.add(new Option(stage,stage));
-let data=[],filtered=[],last="",range="",timer,controller,version=0,applied=null,measure="orders";
+let data=[],filtered=[],last="",range="",timer,controller,version=0,applied=null,measure="orders",prior=null,priorRange="",priorChecked=0,accountId=null;
 const visible=()=>!document.hidden&&panel.classList.contains("active")&&window.KPMAuth?.getUser()?.role==="admin";
 function dates(){
  if(period.value==="custom")return applied;
@@ -31,24 +31,39 @@ function dates(){
  return {from,to};
 }
 // Bucket long periods without drawing a bar for every day in a year.
+function kpiCaptions(){
+ const values=[["kpi-gmv","Order totals, including cancellations"],["kpi-orders","In selected period"]];
+ for(const [id,base] of values){const el=$(id)?.parentElement.querySelector("em");if(el){el.textContent=base;el.title=base;}}
+ const delivered=$("kpi-delivered")?.parentElement.querySelector("em");if(delivered)delivered.textContent=data.length?Math.round(data.filter(o=>o.stage==="Delivered").length/data.length*100)+"% of selected orders":"Completed delivery";
+ if(!prior)return;
+ const currencies=[...new Set([...data,...prior].map(o=>o.currency))];
+ for(const [id,current,previous] of [["kpi-orders",data.length,prior.length],["kpi-gmv",data.reduce((n,o)=>n+o.amount,0),prior.reduce((n,o)=>n+o.amount,0)]]){
+  if(id==="kpi-gmv"&&currencies.length!==1)continue;
+  const el=$(id)?.parentElement.querySelector("em");if(!el)continue;
+  if(previous>0){const delta=(current/previous-1)*100;el.textContent=(delta>=0?"+":"")+delta.toFixed(1)+"% vs prior period";}
+  else el.textContent="No previous value";
+ }
+}
 function drawTrend(){
  const host=$("ka-chart"),note=$("kai-chart-note"),buttons=[...panel.querySelectorAll("[data-kai-chart]")];
- host.replaceChildren();
+ host.replaceChildren();kpiCaptions();
  if(note)note.textContent="";
  if(!last){for(const button of buttons)button.disabled=true;return;}
- const currencies=[...new Set(data.map(o=>o.currency))],mixed=currencies.length>1;
+ const currencies=[...new Set([...data,...(prior||[])].map(o=>o.currency))],mixed=currencies.length>1;
  if(mixed&&measure==="value")measure="orders";
  for(const button of buttons){button.disabled=button.dataset.kaiChart==="value"&&mixed;button.setAttribute("aria-pressed",String(button.dataset.kaiChart===measure));}
  if(mixed&&note)note.textContent="Order value chart unavailable for mixed currencies.";
+ const label=$("kax-prior-label");if(label)label.textContent=prior===null?"Previous period unavailable":"Previous period";
  const [from,to]=range.split(" → ");
  const start=Date.parse(from),days=1+Math.round((Date.parse(to)-start)/86400000);
- const width=Math.ceil(days/7),bins=Array.from({length:Math.ceil(days/width)},()=>0);
+ const width=Math.ceil(days/7),bins=Array.from({length:Math.ceil(days/width)},()=>0),priorBins=prior===null?null:Array.from({length:bins.length},()=>0);
  const currency=currencies[0]||"INR",valueMode=measure==="value";
  for(const row of data){
   const index=Math.floor((Date.parse(row.day)-start)/86400000/width);
   if(index>=0&&index<bins.length)bins[index]+=valueMode?row.amount:1;
  }
- const max=Math.max(1,...bins),step=Math.max(1,Math.ceil(max/4)),ceiling=step*4;
+ if(priorBins){const prevStart=start-days*86400000;for(const row of prior){const i=Math.floor((Date.parse(row.day)-prevStart)/86400000/width);if(i>=0&&i<priorBins.length)priorBins[i]+=valueMode?row.amount:1;}}
+ const max=Math.max(1,...bins,...(priorBins||[])),step=Math.max(1,Math.ceil(max/4)),ceiling=step*4;
  const format=(day,weekday=false)=>new Date(start+day*86400000).toLocaleDateString("en-IN",
   {timeZone:"UTC",...(weekday?{weekday:"short"}:{day:"numeric",month:"short"})});
  const fmt=n=>valueMode?money(n,currency):String(n);
@@ -65,8 +80,9 @@ function drawTrend(){
   bar.style.height=(Math.max(0,count)/ceiling*100)+"%";
   bar.classList.toggle("kai-zero",count===0);
   const value=document.createElement("b");value.textContent=fmt(count);bar.append(value);
-  caption.textContent=width===1?format(offset,true):format(offset);
-  column.append(bar,caption);plot.append(column);
+  if(priorBins){const previous=document.createElement("span");previous.className="kai-bar kax-prior-bar";previous.style.height=(Math.max(0,priorBins[i])/ceiling*100)+"%";previous.classList.toggle("kai-zero",priorBins[i]===0);previous.title="Previous period · "+fmt(priorBins[i]);previous.setAttribute("aria-label",previous.title);column.style.setProperty("--kax-prior","1");column.append(bar,previous);column.setAttribute("aria-label",title+"; "+previous.title);}
+  caption.textContent=format(offset);
+  if(!priorBins)column.append(bar);column.append(caption);plot.append(column);
  }
  const heading=$("kai-chart-title");if(heading)heading.textContent="Order performance";
 }
@@ -89,7 +105,17 @@ function fill(id,rows){
 function renderOrders(){
  const q=$("dashboard-order-search").value.trim().toLowerCase();
  filtered=data.filter(o=>(!status.value||o.stage===status.value)&&("#"+(o.orderNumber||o.id)+" "+o.id+" "+o.customer).toLowerCase().includes(q));
- fill("dashboard-order-rows",filtered.map(o=>["#"+(o.orderNumber||o.id),o.day,o.customer,money(o.amount,o.currency),o.stage,o.tracking]));
+ const host=$("dashboard-order-rows");host.replaceChildren();
+ for(const o of filtered){
+  const tr=host.insertRow();const id=tr.insertCell(),ref=document.createElement("strong"),day=document.createElement("small");ref.textContent="#"+(o.orderNumber||o.id);day.textContent=o.day;day.className="kax-v3-cell";id.append(ref,day);const classicDay=tr.insertCell();classicDay.className="kax-classic-only";classicDay.textContent=o.day;
+  const product=tr.insertCell();product.className="kax-v3-cell";product.textContent=o.productName||"—";if(!o.productName)product.title="Product details are not included in the dashboard feed. Open Orders for authorized details.";
+  tr.insertCell().textContent=o.customer;tr.insertCell().textContent=money(o.amount,o.currency);
+  const pay=tr.insertCell();pay.className="kax-v3-cell";pay.textContent=o.paymentMethod||"—";if(!o.paymentMethod)pay.title="Payment method is not included in the dashboard feed.";
+  const badge=document.createElement("span");badge.className="pill";badge.dataset.stage=o.stage;
+  if(["Cancelled","Rejected"].includes(o.stage))badge.classList.add("ka-negative");else if(!["Delivered","Refunded"].includes(o.stage))badge.classList.add("pending");badge.textContent=o.stage;
+  tr.insertCell().append(badge);tr.insertCell().textContent=o.tracking;
+ }
+
  $("dashboard-order-empty").hidden=!!filtered.length||!last;
  $("export-order-report").disabled=!filtered.length;
 }
@@ -141,12 +167,34 @@ function render(items,counts){
  renderOrders();
 }
 function clear(){
- last="";data=[];filtered=[];text("ka-returns","");drawTrend();panel.querySelectorAll("#order-kpis strong,#ka-secondary strong,#return-summary,#refund-summary,#monitor-categories,#monitor-live,#monitor-drafts").forEach(e=>e.textContent="—");
+ last="";data=[];filtered=[];prior=null;priorRange="";priorChecked=0;const prevLabel=$("kax-prior-label");if(prevLabel)prevLabel.textContent="Previous period unavailable";text("ka-returns","");drawTrend();panel.querySelectorAll("#order-kpis strong,#ka-secondary strong,#return-summary,#refund-summary,#monitor-categories,#monitor-live,#monitor-drafts").forEach(e=>e.textContent="—");
  $("order-stage-list").replaceChildren();fill("dashboard-return-rows",[]);$("dashboard-return-empty").hidden=true;renderOrders();
 }
 function stop(){clearTimeout(timer);version++;controller?.abort();}
+async function comparePeriod(d,n,signal){
+ const from=Date.parse(d.from),to=Date.parse(d.to),days=1+Math.round((to-from)/86400000);
+ if(!Number.isFinite(days)||days<1||days>31)return;
+ if(priorRange===range&&priorChecked&&Date.now()-priorChecked<600000)return;
+ const key=range,identity=window.KPMAuth.getUser()?.id,rows=[],seen=new Set();
+ prior=null;
+ try{
+  const dates={from:date(new Date(from-days*86400000)),to:date(new Date(from-86400000))};let after="";
+  // A response is comparable only if the entire previous period was loaded.
+  for(let page=0;page<4;page++){
+   const response=await window.KPMAuth.request("/api/commerce/monitor?"+new URLSearchParams({...dates,after}),{signal,cache:"no-store"});
+   if(!response.ok)throw Error("Comparison unavailable");
+   const result=await response.json();
+   if(!Array.isArray(result.items)||n!==version||!visible()||identity!==window.KPMAuth.getUser()?.id||range!==key)return;
+   for(const row of result.items){if(typeof row.id!=="string"||seen.has(row.id)||typeof row.day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row.day)||row.day<dates.from||row.day>dates.to||!Number.isSafeInteger(row.amount)||row.amount<0||typeof row.currency!=="string"||!/^[A-Z]{3}$/.test(row.currency))throw Error("Invalid comparison data");seen.add(row.id);rows.push(row);}
+   after=result.next;
+   if(!after){prior=rows;priorRange=key;priorChecked=Date.now();drawTrend();return;}
+  }
+ }catch{}
+ if(n===version&&visible()&&identity===window.KPMAuth.getUser()?.id&&range===key){prior=null;priorRange=key;priorChecked=Date.now();drawTrend();}
+}
 async function refresh(){
  stop();if(!visible())return;
+ const id=window.KPMAuth.getUser()?.id;if(id!==accountId){accountId=id;range="";clear();}
  const n=version,d=dates();if(!d)return;
  const key=d.from+" → "+d.to;
  if(key!==range){range=key;clear();}
@@ -167,6 +215,7 @@ async function refresh(){
   }while(after);
   if(!visible()||n!==version)return;
   last=time();render(rows,counts);text("monitor-state","Updated "+last);
+  await comparePeriod(d,n,signal);
  }catch(e){
   if(n===version)text("monitor-state",e.message==="Sign in again"?e.message:last?"Update failed · Last updated "+last:"Data unavailable · Retrying");
  }finally{
@@ -196,7 +245,7 @@ $("export-order-report").onclick=()=>{
 let active=panel.classList.contains("active");
 new MutationObserver(()=>{const next=panel.classList.contains("active");if(next!==active){active=next;refresh();}}).observe(panel,{attributes:true,attributeFilter:["class"]});
 window.addEventListener("kpm-signed-in",refresh);
-window.addEventListener("kpm-signed-out",()=>{stop();$("dashboard-order-search").value="";status.value="";clear();text("monitor-state","Waiting for data");});
+window.addEventListener("kpm-signed-out",()=>{stop();accountId=null;$("dashboard-order-search").value="";status.value="";clear();text("monitor-state","Waiting for data");});
 document.addEventListener("visibilitychange",refresh);
 window.addEventListener("online",refresh);
 window.addEventListener("pageshow",e=>{if(e.persisted)refresh();});

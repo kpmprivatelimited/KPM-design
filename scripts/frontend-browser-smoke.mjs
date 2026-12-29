@@ -251,6 +251,7 @@ await page.route(/\/api\/commerce\/(inventory|orders|portal|public)\b/,route=>{
  if(r.url().endsWith('/commerce/public?variant=variant'))return route.fulfill({headers,json:{data:customerReview?.moderation_status==='approved'?[customerReview]:[]}});
  if(r.url().endsWith('/commerce/public'))return route.fulfill({headers,json:{data:[{title:'Weekend harvest',description:'Fresh today',theme:'rose',kind:'offer',variantId:'variant'}]}});
  if(r.url().includes('/portal/campaign-products?'))return route.fulfill({headers,json:{data:[{id:'variant',name:'Fresh Coconut',price_minor:3000}]}});
+ if(r.url().includes('/portal/campaigns?')&&r.method()==='GET'&&sessions.get((r.headers().authorization||'').slice(7))?.role==='admin')return route.fulfill({headers,json:{data:[{id:'synthetic-promo',kind:'offer',title:'Synthetic offer',description:'Review fixture only',status:'published',theme:'grove',revision:'fixture',variantId:'variant'}]}});
  if(r.url().endsWith('/portal/campaigns')&&r.method()==='POST'){
   postedPromotion=r.postDataJSON();
   return route.fulfill({headers,json:{data:{id:'new-offer'}}});
@@ -613,6 +614,29 @@ try {
   await page.locator('#ka-sections').waitFor({state:'hidden'});
   await page.locator('#tab-dashboard.active').waitFor();
   await page.setViewportSize({width:1365,height:900});
+  orderFixtures=[billingFixture,{...billingFixture,id:'return-fixture',orderNumber:'26121200002',status:'return_requested',invoiceNumber:null,invoiceDate:null,returnReason:'Synthetic return'},{...billingFixture,id:'pending-fixture',orderNumber:'26121200003',status:'requested',payment:'pending',invoiceNumber:null,invoiceDate:null}];
+  await page.locator('button[data-tab="delivery"]').click();
+  await page.locator('#tab-delivery .kai-order-row').first().waitFor({timeout:5000});
+  await page.locator('#tab-delivery .kai-rest-segment button[data-value=returns]').click();
+  if(await page.locator('#tab-delivery .kai-order-row').count()!==1||!(await page.locator('#tab-delivery .kai-order-row').textContent()).includes('26121200002'))throw Error('Return queue group did not preserve actual filtered data');
+  await page.locator('#tab-delivery .kai-rest-segment button[data-value=shipments]').click();
+  if(await page.locator('#tab-delivery .kai-order-row').count()!==1||!(await page.locator('#tab-delivery .kai-order-row').textContent()).includes('26121200001'))throw Error('Shipment queue group did not preserve actual filtered data');
+  await page.locator('#tab-delivery .kai-rest-segment button[data-value=""]').click();
+  await capture('superadmin-desktop-delivery');
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Delivery interior mobile overflow');
+  await capture('superadmin-mobile-delivery');await page.setViewportSize({width:1365,height:900});
+  await page.locator('button[data-tab="payments"]').click();
+  await page.locator('#tab-payments .kai-order-row').first().waitFor({timeout:5000});
+  await page.locator('#tab-payments .kai-rest-segment button[data-value=review]').click();
+  if(await page.locator('#tab-payments .kai-order-row').count()!==1||!(await page.locator('#tab-payments .kai-order-row').textContent()).includes('26121200003'))throw Error('Payment verification quick group failed');
+  if(await page.locator('#tab-payments select[aria-label="Payment review"]').inputValue()!=='review')throw Error('Pending verification selection lost original filter');
+  await page.locator('#tab-payments .kai-rest-segment button[data-value=""]').click();
+  await capture('superadmin-desktop-payments');
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Payments interior mobile overflow');
+  await capture('superadmin-mobile-payments');await page.setViewportSize({width:1365,height:900});
+  orderFixtures=[];
   await page.locator('button[data-tab="users"]').click();
   await page.locator('#identity-admin-rows').getByText('You',{exact:true}).waitFor({timeout:5000});
   await capture("superadmin-desktop-users");
@@ -656,6 +680,15 @@ try {
   await page.locator('button[data-tab="customers"]').click();
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
   if((await page.locator('#customer-admin-rows').innerText()).includes('Priya S.'))throw Error('Sample customer remains');
+  await page.locator('#tab-customers .kai-rest-segment button[data-value=active]').click();
+  await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
+  await capture('superadmin-desktop-customers');
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Customer directory mobile overflow');
+  await capture('superadmin-mobile-customers');await page.setViewportSize({width:1365,height:900});
+  await page.locator('#tab-customers .kai-rest-segment button[data-value=""]').click();
+  await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
+
   await page.locator('#customer-admin-rows').getByText('View details',{exact:true}).click();
   await page.locator('#customer-tfa').getByText('TFA reset').click({timeout:5000});
   await page.locator('#kpm-security-dialog').getByText(/real-test-user/).waitFor({timeout:5000});
@@ -678,6 +711,14 @@ try {
   if(await page.locator(".kpm-account-controls").count())throw Error("Floating account bar remains");
   await page.locator("header").getByRole("button",{name:"Logout",exact:true}).waitFor();
   await page.locator('button[data-tab="partners"]').click();
+  await page.locator("#partner-list-rows .partner-open").waitFor({timeout:5000});
+  await page.locator('#tab-partners .kai-rest-segment button[data-value="Pending KYC"]').click();
+  await page.locator("#partner-list-rows .partner-open").waitFor({timeout:5000});
+  await capture('superadmin-desktop-partners');
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Partner directory mobile overflow');
+  await capture('superadmin-mobile-partners');await page.setViewportSize({width:1365,height:900});
+  await page.locator('#tab-partners .kai-rest-segment button[data-value=""]').click();
   await page.locator("#partner-list-rows .partner-open").click({timeout:5000});
   await page.locator("#partner-kyc-decision").selectOption("Verified");
   await page.locator("#partner-kyc-notes").fill("Checked test profile");
@@ -689,12 +730,37 @@ try {
   if(await page.locator("#partner-save-kyc").isEnabled()||await page.locator("#partner-kyc-notes").inputValue()!=="Checked test profile")throw Error("Partner decision did not persist");
   await page.locator('button[data-tab="reviews"]').click();
   await page.locator('#tab-reviews').getByText('Very fresh coconut').waitFor({timeout:5000});
+  await page.locator('#tab-reviews .kai-rest-segment button[data-value=rejected]').click();
+  if(await page.locator('#tab-reviews .kai-review-card').isVisible())throw Error('Review rejected filter failed');
+  await page.locator('#tab-reviews .kai-rest-segment button[data-value=pending]').click();
+  await page.locator('#tab-reviews .kai-review-card').waitFor({timeout:5000});
+  await capture('superadmin-desktop-reviews');
+  await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Review interior mobile overflow');
+  await capture('superadmin-mobile-reviews');await page.setViewportSize({width:1365,height:900});
+
   await page.locator('#tab-reviews').getByRole('button',{name:'View photos (1)'}).click({timeout:5000});
   await page.locator('#tab-reviews .review-strip img').waitFor({timeout:5000});
   await page.locator('#tab-reviews').getByRole('button',{name:'Approve',exact:true}).click();
   await page.locator('#tab-reviews').getByText(/5 \/ 5 · approved/).waitFor({timeout:5000});
+  await page.locator('button[data-tab="loyalty"]').click();
+  await page.locator('#tab-loyalty .kai-reward-card').getByText('20 points',{exact:true}).waitFor({timeout:5000});
+  await page.locator('#tab-loyalty .kai-rest-filter input').fill('nonexistent');
+  if(await page.locator('#tab-loyalty .kai-reward-card').isVisible())throw Error('Loyalty search failed');
+  await page.locator('#tab-loyalty .kai-rest-filter input').fill('customer');
+  await page.locator('#tab-loyalty .kai-reward-card').waitFor({timeout:5000});
+  await capture('superadmin-desktop-loyalty');
+  await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Loyalty interior mobile overflow');
+  await capture('superadmin-mobile-loyalty');await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="campaigns"]').click();
   const promo=page.locator('#tab-campaigns .promo-form');
+  await page.locator('#tab-campaigns .kai-campaign-card').getByText('Synthetic offer',{exact:true}).waitFor({timeout:5000});
+  await page.locator('#tab-campaigns .kai-rest-segment button[data-value=banner]').click();
+  if(await page.locator('#tab-campaigns .kai-campaign-card').isVisible())throw Error('Promotion type filter failed');
+  await page.locator('#tab-campaigns .kai-rest-segment button[data-value=offer]').click();
+  await capture('superadmin-desktop-campaigns');
+  await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Promotions mobile overflow');
+  await capture('superadmin-mobile-campaigns');await page.setViewportSize({width:1365,height:900});
+
   await promo.locator('select').first().selectOption('announcement',{timeout:5000});
   await promo.getByLabel('Title').fill('Weekend special');
   await promo.locator('textarea').fill('Fresh today');
@@ -709,6 +775,11 @@ try {
   await Promise.all([page.waitForResponse(r=>r.url().endsWith('/portal/campaigns')&&r.request().method()==='POST',{timeout:5000}),promo.locator('button[type=submit]').click()]);
   await page.locator('#tab-campaigns .promo-form textarea').waitFor({timeout:5000});
   if(postedPromotion?.startDate!=='2027-01-10'||postedPromotion?.endDate!=='2027-01-12'||postedPromotion?.variantId!=='variant'||postedPromotion?.theme!=='ocean'||postedPromotion.kind!=='announcement'||!postedPromotion.image?.startsWith('/9j/'))throw Error('Campaign publish data missing');
+  await page.locator('button[data-tab="whatsapp"]').click();
+  if(await page.locator('#wa-send-message').isEnabled())throw Error('WhatsApp sending must remain disabled');
+  await capture('superadmin-desktop-whatsapp');
+  await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('WhatsApp mobile overflow');
+  await capture('superadmin-mobile-whatsapp');await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="products"]').click();
   await page.locator("#tab-products.active").waitFor({ state: "attached" });
   if (!(await page.locator("#tab-products").innerText()).toLowerCase().includes("categor")) {

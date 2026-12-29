@@ -1,0 +1,57 @@
+/* Adapt the actual standalone workspaces; never restyle the invoice paper. */
+@media screen {
+.ka-tool.kpm-standalone-v3{--stand-primary:#106749;--stand-heading:#104b36;--stand-ink:#172d26;--stand-muted:#60716a;--stand-bg:#f5f7f5;--stand-card:#fff;--stand-edge:#e0e6e1;--stand-wash:#e6f3ec;background:var(--stand-bg);color:var(--stand-ink);font:15px/1.5 'DM Sans',system-ui,sans-serif}
+.ka-tool.kpm-standalone-v3[data-kpm-stand-role=superadmin]{--stand-primary:#135e59;--stand-heading:#133e42;--stand-wash:#e4f2ee}
+.ka-tool.kpm-standalone-v3[data-kpm-stand-theme=blue]{--stand-primary:#285d95;--stand-heading:#183d68;--stand-wash:#e5eef8;--stand-bg:#f2f5fa}
+.ka-tool.kpm-standalone-v3[data-kpm-stand-theme=premium]{--stand-primary:#245c3b;--stand-heading:#245c3b;--stand-wash:#f8f0dc;--stand-bg:#faf8f0}
+.ka-tool.kpm-standalone-v3[data-kpm-stand-theme=custom]{--stand-primary:var(--stand-custom,#285d95);--stand-heading:var(--stand-custom,#285d95)}
+.ka-tool.kpm-standalone-v3[data-kpm-stand-theme=midnight]{--stand-primary:#285f50;--stand-heading:#dbeae2;--stand-ink:#e1e9e5;--stand-muted:#bbc9c1;--stand-bg:#152a23;--stand-card:#203c31;--stand-edge:#456258;--stand-wash:#2f4d40}
+.ka-tool.kpm-standalone-v3 > header.top{background:var(--stand-card);min-height:76px;height:auto;color:var(--stand-ink);border-bottom:1px solid var(--stand-edge);gap:16px;padding:10px clamp(16px,3vw,38px)}
+.ka-tool.kpm-standalone-v3 > header.top :is(a,.kpm-brand-caption,.kpm-header-logout){color:var(--stand-ink)}
+.ka-tool.kpm-standalone-v3 > header.top .kpm-brand-lockup img{width:185px;height:auto}
+.ka-tool.kpm-standalone-v3 :is(.head,.pagehead):not(#invoice *) :is(h1,h2){font:700 clamp(26px,3vw,34px)/1.2 'Playfair Display',Georgia,serif;color:var(--stand-heading);margin:6px 0}
+.ka-tool.kpm-standalone-v3 :is(.panel,.card,.stat,.module-card):not(#invoice *){border-color:var(--stand-edge);border-radius:17px;box-shadow:0 2px 7px #0d382308;padding:22px}
+.ka-tool.kpm-standalone-v3 :is(.panel,.card,.stat,.module-card):not(#invoice *){background:#fff;color:#172d26}
+.ka-tool.kpm-standalone-v3 :is(.panel,.card,.stat,.module-card) :is(h2,h3){color:#104b36}
+.ka-tool.kpm-standalone-v3 :is(.panel,.card) :is(.muted,small){color:#60716a}
+.ka-tool.kpm-standalone-v3 :is(.panel,.card,#content,#provider-integrations) .btn{background:var(--stand-primary);border-radius:10px;min-height:40px;font:700 13px/1.3 'DM Sans',system-ui,sans-serif;color:#fff}
+.ka-tool.kpm-standalone-v3 :is(.panel,.card,#content,#provider-integrations) .btn:is(.light,.alt,.outline){background:#e8f1ec;color:#104b36;border:1px solid #d3e3d9}
+.ka-tool.kpm-standalone-v3 :is(.panel,.card,#content) .btn.danger{background:#f8eae8;color:#994b42}
+.ka-tool.kpm-standalone-v3 :is(.panel,.card,#content) :is(input,select,textarea):not([type=checkbox],[type=radio],[type=color]){border:1px solid #d7e0da;border-radius:9px;min-height:40px;font:14px/1.4 'DM Sans',system-ui,sans-serif;max-width:100%;color:#172d26;background:#fff}
+.ka-tool.kpm-standalone-v3 :is(.field,.formgrid,.panel,.card) label{font-size:13px;line-height:1.4}
+.ka-tool.kpm-standalone-v3 .panel :is(button,a,input,select,textarea):focus-visible{outline:3px solid #bb832c;outline-offset:2px}
+.ka-crm.kpm-standalone-v3 .shell{grid-template-columns:244px minmax(0,1fr);min-height:calc(100vh - 76px)}
+.ka-crm.kpm-standalone-v3 .shell>aside{background:var(--stand-card);color:var(--stand-ink);border-color:var(--stand-edge);top:76px;height:calc(100vh - 76px)}
+.ka-crm.kpm-standalone-v3 .shell>aside nav button{color:var(--stand-ink);min-height:42px;border-radius:10px;font-size:14px}
+.ka-crm.kpm-standalone-v3 .shell>aside nav button:is(.active,:hover){background:var(--stand-wash);color:var(--stand-ink)}
+.ka-crm.kpm-standalone-v3 .shell>aside .side-label{color:var(--stand-muted)}
+.ka-crm.kpm-standalone-v3 #content .stats{gap:18px}
+.ka-crm.kpm-standalone-v3 #content .stat strong{font-size:30px;color:#104b36}
+.ka-crm.kpm-standalone-v3 #content .table-wrap{border:1px solid #e0e6e1;border-radius:12px}
+.ka-crm.kpm-standalone-v3 #content :is(th,td){padding:13px 10px}
+.ka-integrations.kpm-standalone-v3 #apps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ka-integrations.kpm-standalone-v3 #apps .card{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ka-integrations.kpm-standalone-v3 #apps .card p{font:14px/1.5 'DM Sans',system-ui,sans-serif;min-height:0;margin:0;flex:1;color:#60716a}
+.ka-integrations.kpm-standalone-v3 #apps .card h3{font-size:16px}
+.ka-integrations.kpm-standalone-v3 #apps .status{font-size:11px;white-space:normal;max-width:50%;text-align:center;background:#f5eedc;color:#70591e}
+.ka-integrations.kpm-standalone-v3 #apps .configuration-actions{align-items:center;margin-top:8px}
+.ka-integrations.kpm-standalone-v3 :is(.head,.notice) .muted,.ka-invoices.kpm-standalone-v3 .head .muted{color:var(--stand-muted)}
+.ka-invoices #invoice-register{margin-top:18px;padding:20px;background:#fff;color:#172d26;border:1px solid #e0e6e1;border-radius:17px}.ka-invoices #invoice-register input{font:14px system-ui,sans-serif;padding:10px;border:1px solid #d3e3d9;border-radius:9px;min-height:40px;max-width:100%}.ka-invoices #invoice-register .btn{min-height:40px}.ka-invoices.kpm-standalone-v3 #invoice-register .btn:not(.alt){background:var(--stand-primary)}
+.ka-invoices.kpm-standalone-v3 .wrap{max-width:1440px}
+.ka-invoices.kpm-standalone-v3 .layout{grid-template-columns:minmax(290px,360px) minmax(0,1fr);gap:22px}
+.ka-invoices #invoice-register :is(.register-controls,.register-header,.register-actions){display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ka-invoices #invoice-register .register-header{justify-content:space-between}
+.ka-invoices #invoice-register .register-controls>label{display:grid;gap:4px;min-width:min(230px,100%);flex:1}
+.ka-invoices #invoice-register .register-list{min-width:0;overflow:auto;margin-top:14px;border:1px solid #e0e6e1;border-radius:12px}
+.ka-invoices #invoice-register table{width:100%;border-collapse:collapse;min-width:600px;text-align:left}
+.ka-invoices #invoice-register :is(th,td){padding:12px 10px;border-bottom:1px solid #e0e6e1;overflow-wrap:anywhere}
+.ka-invoices #invoice-register th{color:#60716a;background:#f5f7f5}
+.ka-invoices #invoice-register .register-actions button{font-size:12px}
+.ka-invoices #invoice-register [hidden]{display:none!important}
+.ka-invoices .invoice-register-dialog{width:min(850px,94vw);max-height:92vh;box-sizing:border-box;overflow:auto;padding:16px;border:1px solid #c8d6ca;border-radius:12px;background:#fff;color:#172d26}
+.ka-invoices .invoice-register-dialog .register-dialog-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;position:sticky;top:0;background:#fff;padding:8px 0;z-index:1}
+.ka-invoices .invoice-register-dialog img{display:block;width:100%;height:auto;border:1px solid #d6e1da;margin:10px 0}
+@media(max-width:930px){.ka-crm.kpm-standalone-v3 .shell,.ka-invoices.kpm-standalone-v3 .layout{grid-template-columns:minmax(0,1fr)}.ka-crm.kpm-standalone-v3 .shell>aside{position:static;height:auto;min-width:0;max-width:100%}}
+@media(max-width:620px){.ka-integrations.kpm-standalone-v3 #apps{grid-template-columns:minmax(0,1fr)}.ka-tool.kpm-standalone-v3 > header.top{position:static;flex-wrap:wrap}.ka-tool.kpm-standalone-v3 :is(.panel,.card,.stat,.module-card):not(#invoice *){padding:15px}.ka-invoices #invoice-register .register-header .btn{width:100%}}
+}
+@media print{#invoice-register,.invoice-register-dialog{display:none!important}}

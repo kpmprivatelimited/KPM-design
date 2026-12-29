@@ -1,0 +1,55 @@
+/* Optional staff themes. Existing V3 and classic styles are preserved unchanged;
+   business record editors and invoice/print layouts retain original surfaces. */
+@media screen {
+.ka-admin[data-kpm-visual-role][data-kpm-staff-theme] .kpm-theme-custom{border-top:1px solid #d9e1db;margin-top:18px;padding-top:12px}
+.ka-admin[data-kpm-visual-role][data-kpm-staff-theme] .kpm-theme-custom input[type=color]{width:60px;padding:4px;cursor:pointer}
+.ka-admin[data-kpm-visual-role][data-kpm-staff-theme] .kpm-theme-custom input[type=text]{width:min(100%,220px)}
+.ka-admin[data-kpm-visual-role][data-kpm-staff-theme] .kpm-theme-swatch{margin:12px 0;padding:12px;color:white;border-radius:9px;background:#285d95;max-width:340px;font-weight:700}
+.ka-admin[data-kpm-visual-role][data-kpm-staff-theme] .kpm-theme-custom button{margin:10px 8px 0 0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="custom"]{
+ --g:var(--kpm-custom-primary,#285d95);--g2:var(--g);--forest:color-mix(in srgb,var(--g) 75%,black);--v3-wash:color-mix(in srgb,var(--g) 10%,white);--v3-hero-from:var(--forest);--v3-hero-to:var(--g);--v3-chart:var(--g);
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="custom"] .nav button.active{background:var(--v3-wash);color:var(--forest)}
+
+.ka-admin[data-kpm-visual-role][data-kpm-staff-theme] .kpm-theme-panel label{display:block;font-weight:700;margin:15px 0 7px;color:#40574f}
+.ka-admin[data-kpm-visual-role][data-kpm-staff-theme] .kpm-theme-panel select{width:min(100%,340px)}
+.ka-admin[data-kpm-visual-role][data-kpm-staff-theme] .kpm-theme-panel p{font-size:13px;color:#50655e;margin:10px 0 0;line-height:1.5}
+.ka-admin[data-kpm-visual-role][data-kpm-staff-theme] .kpm-theme-status{font-weight:700}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="blue"]{
+ --g:#285d95;--g2:#285d95;--forest:#163b66;--ink:#203449;--muted:#526477;--base:#edf2f8;--line:#d9e2ef;--mint:#e8f1fb;
+ --v3-edge:#d9e2ef;--v3-wash:#e6eefb;--v3-heading:#183a61;--v3-chart:#2869a3;--v3-chart-gold:#e8b45e;--v3-hero-from:#173b65;--v3-hero-to:#2b659f;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="premium"]{
+ --g:#246447;--g2:#246447;--forest:#153e2e;--ink:#27372d;--muted:#626958;--base:#f7f5ed;--line:#e6ddc6;--mint:#e8eee3;
+ --v3-edge:#e6ddc6;--v3-wash:#f6eed8;--v3-heading:#234735;--v3-chart:#2c7860;--v3-chart-gold:#b4822f;--v3-hero-from:#173d2d;--v3-hero-to:#396b42;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="blue"] .nav button.active,
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="premium"] .nav button.active{background:var(--v3-wash);color:var(--forest)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="premium"] .shell>aside{border-right:2px solid #c9ad6a}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="premium"] #admin-header-brand{border-bottom:2px solid #c9ad6a}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"]{
+ --base:#101b29;color:#e3edf6;--v3-hero-from:#1c4b53;--v3-hero-to:#28736f;--v3-chart:#78ccbd;--v3-chart-gold:#f0bc65;
+ scrollbar-color:#7993a6 #162638;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] :is(.shell>aside,.top){background:#172638;color:#f1f5fa;border-color:#35495b}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #admin-header-brand{border-color:#35495b}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #admin-header-brand .kpm-brand-lockup{background:#fff;border-radius:9px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] :is(.side-label,.nav :is(a,button),.nav :is(a,button) svg,.ka-account,.ka-account #active-admin-role,.ka-account .ka-signout,.top .ka-crumb,.top #ka-date,.top :is(.ka-menu,.ka-settings)){color:#d9e6f1}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] .ka-account{border-color:#35495b}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] .nav :is(a,button):hover{background:#253e53;color:#f1f5fa}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] .nav button.active{background:#294e65;color:#e1f6f4}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] .nav button.active svg{color:#a9ede2}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] .pagehead :is(h1,p,.eyebrow){color:#e3edf6}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #tab-dashboard :is(.stat:not(:first-child),.panel){background:#23354a;color:#f0f5fb;border-color:#41566b}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #tab-dashboard :is(.stat:not(:first-child) :is(small,strong,em),.panel :is(h2,h3,p),#ka-chart small,#ka-chart b,.ka-tasks button){color:#e0ebf6}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #tab-dashboard #ka-chart{background:repeating-linear-gradient(to top,#41566b 0 1px,transparent 1px 25%)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #tab-dashboard .ka-tasks button{border-color:#41566b}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #tab-dashboard .ka-tasks button:hover{background:#334d64}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #tab-dashboard :is(#period-label,#monitor-state,.ka-tasks svg:last-child){color:#d9e6f1}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] .notice{color:#234735}
+/* Keep dashboard operational table on a light surface so legacy text/status colors remain legible. */
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #tab-dashboard .panel.panel:has(table){background:#fff;color:#172d26;border-color:#dbe5ee}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #tab-dashboard .panel.panel:has(table) :is(h2,h3,p){color:#172d26}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] #tab-dashboard .panel.panel:has(table) .ka-tasks button{color:#172d26}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role][data-kpm-staff-theme="midnight"] :is(.nav button,.nav a,.top button):focus-visible{outline-color:#a9ede2}
+}

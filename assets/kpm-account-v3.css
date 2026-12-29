@@ -1,0 +1,77 @@
+/* Completed v3 account visual language on the existing customer and partner shells.
+   The existing login gate, DOM/actions, role isolation, live data, and print styles
+   remain authoritative. No preview scripts, assets or fonts are added. */
+@media screen {
+body.kpm-v3-account:not(:has(> #kpm-login-gate)) {
+ --ink:#172d26;--muted:#60716a;--green:#106749;--green2:#106749;--g:#106749;--g2:#106749;
+ --gold:#bb832c;--ivory:#f5f7f5;--line:#e0e6e1;--v3-wash:#e6f3ec;--v3-heading:#123b2d;
+ --v3-sidebar:244px;--v3-head:76px;--v3-space:22px;--v3-pad:25px;--v3-radius:17px;
+ --v3-shadow:0 2px 3px #0d382303;background:#f5f7f5;color:var(--ink);font:15px/1.45 'DM Sans',Arial,sans-serif;
+}
+body.kpm-v3-account:not(:has(> #kpm-login-gate)) > .top {
+ min-height:var(--v3-head);height:auto;padding:10px 3%;gap:14px;background:white;color:var(--ink);
+ border-bottom:1px solid var(--line);z-index:5;position:sticky;top:0;box-shadow:var(--v3-shadow);
+}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) > .top .brand {color:var(--v3-heading);gap:9px;min-width:0}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) > .top .brand .kpm-brand-lockup img{width:158px}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) > .top .brand .kpm-brand-caption{color:var(--muted);font-size:10px}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) > .top :is(a.back,.top-right a){color:var(--green);font-weight:700;font-size:13px;text-decoration:none}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) > .top .top-right{gap:12px;flex-wrap:wrap;color:var(--muted)}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) > .top .kpm-header-logout{border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--green);font-size:13px;min-height:40px;padding:8px 13px;cursor:pointer}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.side,.shell>aside){padding:21px 15px;background:#fff;border:1px solid var(--line);border-radius:0;box-shadow:none;align-self:start}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.user,.business-card){padding:0 6px 19px;margin:0 0 14px;border:0;border-bottom:1px solid var(--line);background:white;border-radius:0;text-align:left}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) .avatar{width:39px;height:39px;font-size:14px;display:inline-grid;place-items:center;background:var(--v3-wash);color:var(--green);border:1px solid #d7e4da;border-radius:50%;flex-shrink:0}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.user,.business-card) b{font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.user,.business-card) small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.menu,.nav) button{width:100%;min-height:42px;padding:10px 12px;margin:1px 0;border:0;background:transparent;border-radius:9px;color:#46594f;font-size:14px;text-align:left;font-weight:600;display:flex;align-items:center;gap:8px}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.menu,.nav) button span{width:22px;display:inline-block;color:#60766a;text-align:center;margin-right:0;flex-shrink:0}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.menu,.nav) button.active{background:var(--v3-wash);color:#086044;font-weight:700}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.menu,.nav) button:hover{background:#f0f5f1;color:var(--green)}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.menu,.nav) button.active span{color:var(--green)}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.menu,.nav) button:focus-visible{outline:3px solid #20a57280;outline-offset:-2px}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.panel,.stat){background:white;border:1px solid var(--line);border-radius:var(--v3-radius);box-shadow:var(--v3-shadow);padding:var(--v3-pad);min-width:0}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) .panel h2{font:700 1.35rem/1.32 'DM Sans',Arial,sans-serif;color:var(--v3-heading);letter-spacing:-.02em}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) .panel h3{color:var(--v3-heading)}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) .live{color:var(--ink);font-size:14px;margin:18px 0 0}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) .live .metrics{gap:var(--v3-space)}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) .live .metrics>div{background:#fff;box-shadow:var(--v3-shadow);border:1px solid var(--line);border-radius:var(--v3-radius);padding:20px 21px;color:#46594f;font-size:14px}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) .live .metrics>div:first-child{background:linear-gradient(113deg,#0a4533,#176849);border-color:#135339;color:#fff}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) .live .metrics strong{font-size:clamp(1.4rem,2.2vw,2.15rem);letter-spacing:-.04em;line-height:1.2;margin:7px 0}
+.kpm-v3-account:not(:has(> #kpm-login-gate)) .live input:focus-visible,.kpm-v3-account:not(:has(> #kpm-login-gate)) .live select:focus-visible{outline:2px solid #106749;outline-offset:2px}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .wrap{max-width:1540px;margin:0 auto;padding:0 3% 35px 0;display:grid;grid-template-columns:var(--v3-sidebar) minmax(0,1fr);grid-template-rows:auto 1fr auto;column-gap:3%}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .intro{grid-column:2;grid-row:1;margin:0;padding:30px 0 22px;color:var(--ink);align-items:start}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .intro h1{font:700 clamp(1.85rem,2.55vw,2.32rem)/1.19 'Playfair Display',Georgia,serif;color:var(--v3-heading);letter-spacing:-.035em}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .intro p{font-size:14px;color:var(--muted);line-height:1.5}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .intro .eyebrow{font-size:11px;color:#986921;font-weight:700;letter-spacing:.08em}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .layout{display:contents}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .layout>.side{grid-column:1;grid-row:1/4;position:sticky;top:var(--v3-head);min-height:calc(100dvh - var(--v3-head));border-width:0 1px 0 0}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .layout>.main{grid-column:2;grid-row:2}
+.kpm-v3-customer:not(:has(> #kpm-login-gate)) .foot{grid-column:2;grid-row:3}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .shell{grid-template-columns:var(--v3-sidebar) minmax(0,1fr);max-width:1540px;margin:auto}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .shell>aside{position:sticky;top:var(--v3-head);height:calc(100dvh - var(--v3-head));overflow-y:auto;border-width:0 1px 0 0}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .shell>main{padding:30px 3.55% 24px;margin:0;align-self:start}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .business-card{display:block}
+@media(max-width:850px){
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)) .wrap{display:block;padding:0 14px 30px}
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)) .layout{display:block}
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)) .intro{padding:22px 0 14px}
+ .kpm-v3-customer:not(:has(> #kpm-login-gate)) .layout>.side,.kpm-v3-partner:not(:has(> #kpm-login-gate)) .shell>aside{position:relative;top:0;min-height:0;height:auto;border:1px solid var(--line);border-radius:var(--v3-radius);padding:10px;margin-bottom:14px}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.menu,.nav){display:flex;overflow:auto;scrollbar-width:thin;gap:2px;max-width:100%;padding:0}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.menu,.nav) button{flex:0 0 auto;width:auto;padding:9px 11px;white-space:nowrap}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.user,.business-card){padding:4px 6px 10px;margin-bottom:7px}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) :is(.panel,.stat){padding:16px}
+ .kpm-v3-partner:not(:has(> #kpm-login-gate)) .shell{display:block;padding:14px}
+ .kpm-v3-partner:not(:has(> #kpm-login-gate)) .shell>main{padding:0}
+ .kpm-v3-partner:not(:has(> #kpm-login-gate)) .business-card{display:none}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) .live .metrics{gap:10px}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) .live .metrics>div{padding:15px}
+}
+@media(max-width:520px){
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) > .top{min-height:66px;padding:8px 12px;gap:8px;flex-wrap:wrap}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) > .top .brand .kpm-brand-lockup img{width:112px}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) > .top>div{gap:8px!important;flex-wrap:wrap}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) > .top :is(a.back,.top-right a){font-size:12px}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) > .top .top-right span{display:none}
+ .kpm-v3-account:not(:has(> #kpm-login-gate)) > .top .kpm-header-logout{padding:8px 10px;font-size:12px}
+}
+}

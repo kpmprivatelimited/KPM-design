@@ -70,6 +70,20 @@ if($("tab-products")){
     const row=table.insertRow(),live=cat?!!item.active:item.status==="published";
     const fields=cat?[item.name,item.used,live?"Active":"Removed"]:[item.name,names.get(item.category)||"—",item.sku||"—",item.price==null?"—":"₹"+(item.price/100).toFixed(2),item.stock,live?"Live":item.status==="archived"?"Removed":item.status];
     for(const value of fields)row.insertCell().textContent=value;
+    if(!cat){
+     // Product thumbnail comes only from this actual product's public photo.
+     // Draft/removed products and missing photographs use a neutral icon.
+     const name=document.createElement("span"),tile=document.createElement("span"),fallback=document.createElement("span");
+     name.textContent=item.name;name.className="kai-product-name";tile.className="kai-v3-product-photo";fallback.className="kai-product-fallback";
+     fallback.setAttribute("aria-label","Product photo unavailable");fallback.setAttribute("role","img");const icon=document.createElementNS("http://www.w3.org/2000/svg","svg"),symbol=document.createElementNS(icon.namespaceURI,"use");icon.setAttribute("aria-hidden","true");symbol.setAttribute("href","../assets/admin-icons.svg?v=49#Package");icon.append(symbol);fallback.append(icon);tile.append(fallback);
+     if(live&&item.id){
+      const img=document.createElement("img");img.alt=item.name;img.loading="lazy";img.decoding="async";
+      img.src="https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/commerce/photos/"+encodeURIComponent(item.id)+"/0";
+      img.onload=()=>{fallback.hidden=true;img.classList.add("kai-product-photo-ready")};img.onerror=()=>img.remove();tile.append(img);
+     }
+     row.cells[0].replaceChildren(tile,name);
+     const status=document.createElement("span");status.className="kai-product-status";status.dataset.state=item.status;status.textContent=fields[5];row.cells[5].replaceChildren(status);
+    }
     const art=cat && (item.imageRevision?(live?{small:categoryImageURL(item)}:null):window.KPMCategoryArt?.(item.id));
     if(art){
      const img=document.createElement("img");

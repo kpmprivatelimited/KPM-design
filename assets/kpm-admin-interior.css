@@ -1,0 +1,132 @@
+/* Real Admin interiors: visual reference v3, no demo data/remote assets.
+   Classic keeps its existing shell, all catalogue panels and original order columns. */
+@media screen {
+.ka-admin .kai-v3-only,.ka-admin .kai-admin-title,.ka-admin .kai-super-title,.ka-admin .kai-subtitle,.ka-admin .kai-catalogue-switch{display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kai-classic-title{display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role="admin"] .kai-admin-title,.ka-admin.kpm-v3-staff[data-kpm-visual-role="superadmin"] .kai-super-title,.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kai-subtitle{display:inline}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kai-subtitle{display:block;margin:5px 0 0;font-size:13px;color:var(--muted)}
+.ka-admin :is(.kai-super-action,.kai-admin-action){display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role=superadmin] .kai-super-action:not([data-denied]),.ka-admin.kpm-v3-staff[data-kpm-visual-role=admin] .kai-admin-action:not([data-denied]){display:inline-flex}
+@media(max-width:850px){.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(.kai-super-action,.kai-admin-action){display:none}}
+.ka-admin .kai-segment{display:inline-flex;align-items:center;padding:3px;gap:2px;border-radius:10px;background:var(--base,#f4f6f4);border:1px solid var(--line,#dfe6df);min-width:0;max-width:100%;flex-wrap:wrap}
+.ka-admin .kai-segment button{min-height:35px;padding:6px 12px;border:0;border-radius:7px;color:var(--muted,#536052);font:600 13px/1.2 var(--ui,system-ui);background:transparent;cursor:pointer}
+.ka-admin .kai-segment button[aria-pressed=true]{background:var(--g,#106749);color:white;box-shadow:0 1px 3px #173c3018}
+.ka-admin .kai-segment button:disabled{opacity:.55;cursor:not-allowed}
+.ka-admin .kai-segment button:focus-visible{outline:2px solid var(--gold,#bd9650);outline-offset:2px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kai-catalogue-switch{display:inline-flex;margin:0 0 18px}
+.ka-admin .kai-catalogue-pane[hidden]{display:none!important}
+.ka-admin:not(.kpm-v3-staff) :is(.kai-catalogue-switch,.kai-v3-only){display:none!important}
+.ka-admin .kai-chart-panel{min-width:0}
+.ka-admin .kai-chart-panel #period-label{font:500 11px/1.5 var(--ui,system-ui);color:var(--muted)}
+.ka-admin .kai-chart-legend{display:flex;gap:7px;flex-wrap:wrap;align-items:center;font:500 12px/1.4 var(--ui,system-ui);color:var(--muted);margin:5px 0 12px}
+.ka-admin .kai-chart-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--v3-chart,var(--g))}
+.ka-admin #kai-chart-note{font-size:11px;flex-basis:100%}
+.ka-admin #ka-chart{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:stretch;justify-content:normal;gap:10px;background:none;height:174px;margin:22px 0 29px;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #ka-chart{background:none;height:179px}
+.ka-admin #ka-chart>.kai-axis{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;max-width:none;color:var(--muted);font-size:10px}
+.ka-admin #ka-chart .kai-axis small{position:static;transform:none;font-size:10px;white-space:nowrap}
+.ka-admin #ka-chart>.kai-plot{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;max-width:none;min-width:0;justify-content:stretch;background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 25%);gap:3px}
+.ka-admin #ka-chart .kai-column{display:flex;align-items:end;justify-content:center;position:relative;min-width:0}
+.ka-admin #ka-chart .kai-column .kai-bar,.ka-admin.kpm-v3-staff[data-kpm-visual-role] #ka-chart .kai-column .kai-bar{display:block;position:relative;width:38%;max-width:27px;min-height:0;background:var(--v3-chart,var(--g,#258365));border-radius:5px 5px 0 0}
+.ka-admin #ka-chart .kai-column .kai-bar.kai-zero{height:0!important;min-height:0}
+.ka-admin #ka-chart .kai-column b{font-size:10px;bottom:calc(100% + 3px);white-space:nowrap;max-width:none}
+.ka-admin #ka-chart .kai-tick{font-size:10px;top:calc(100% + 7px);white-space:nowrap}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard .kai-dashboard-head{margin-bottom:24px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard #order-kpis .stat{min-height:132px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard #ka-secondary .stat{min-height:106px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard .kai-attention .panel-head{margin-bottom:8px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard .kai-attention button{gap:10px;padding-inline:0}
+.ka-admin .kai-queue{display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kai-queue{display:inline;margin-left:auto;color:var(--muted);font-size:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kai-attention button[data-go=reviews] svg:first-child{background:#f3eeff;color:#7552ad}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard .ka-refresh{margin:12px 0 15px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard .table-wrap th{background:var(--base,#f5f7f5)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard .table-wrap td{padding-block:16px;vertical-align:middle;font-size:13px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #dashboard-order-rows td:first-child{font-weight:700;color:var(--g)}
+.ka-admin .kai-v3-product-photo{display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-catalogue-board{background:#fff;border:1px solid var(--v3-edge,var(--line));border-radius:var(--v3-radius,15px);padding:22px;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-catalogue-board .panel{border:0;box-shadow:none;border-radius:0;padding:0;background:transparent}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-list .kai-product-name{display:inline-block;max-width:calc(100% - 48px);vertical-align:middle;overflow-wrap:anywhere}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-v3-product-photo{position:relative;display:inline-grid;place-items:center;width:37px;height:37px;background:#edf4ef;border:1px solid #dfe9e2;border-radius:8px;vertical-align:middle;overflow:hidden;margin-right:8px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-v3-product-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-v3-product-photo img.kai-product-photo-ready{opacity:1}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-fallback{color:#527461;font-size:20px;font-weight:400;display:grid;place-items:center}.ka-admin .kai-product-fallback svg{width:19px;height:19px}.ka-admin .kai-product-fallback[hidden]{display:none!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-status{display:inline-block;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:700;background:#eef2ef;color:#50655e;white-space:normal}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-status[data-state=published]{background:#e1f3e9;color:#106749}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-status[data-state=draft]{background:#fff1d8;color:#805a19}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-status[data-state=archived]{background:#f8e4e2;color:#913c34}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats{gap:0;background:#fff;border:1px solid var(--v3-edge,var(--line));border-radius:var(--v3-radius,15px);padding:13px 4px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 10px;padding:11px 16px;min-height:50px;border:0;border-radius:0;box-shadow:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat:not(:last-child){border-right:1px solid var(--line)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat:first-child{background:#fff;color:var(--ink)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat:first-child :is(small,strong){color:var(--ink)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat svg{float:none;width:30px;height:30px;padding:6px;border-radius:9px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat:first-child svg{background:var(--v3-wash,var(--mint));color:var(--g)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats strong{margin:0;font-size:23px;grid-column:2}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-tools{padding:0;margin:0;background:transparent;border:0;border-radius:0;gap:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-tools input{flex:1;min-width:140px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-list{padding:0;overflow:auto}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-list :is(th,td){padding:14px 12px;vertical-align:middle}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-list td:first-child{font-weight:700;color:var(--ink)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-category-list{margin:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-desk{min-width:0;padding:16px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .filters{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--base,#f4f7f4);margin:12px 0 16px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .filters input[type=search]{flex:1;min-width:145px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-shortcuts{display:inline-flex;flex:1 0 100%;width:max-content;max-width:100%}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-desk .metrics>div{padding:12px 14px;display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:54px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-desk .metrics>div strong{margin:0;font-size:21px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-desk .metrics{margin-bottom:16px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .live .kai-order-columns,.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .live .kai-order-row{
+ display:grid;grid-template-columns:minmax(105px,1.15fr) minmax(110px,1.15fr) minmax(74px,.85fr) minmax(62px,.65fr) minmax(75px,.8fr) minmax(77px,.8fr) 15px;
+ grid-template-areas:"ref product customer amount payment state arrow";align-items:center;gap:10px;padding:13px 9px;min-width:0;
+}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-columns{border-radius:8px;font-size:11px;background:var(--base,#f5f7f5)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-v3-only{display:block;overflow-wrap:anywhere;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-date-cell{display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-ref-cell{grid-area:ref;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 7px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-columns .kai-order-ref-cell{display:block}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-ref-cell .kp-order-products{grid-row:1/3}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-ref-cell strong{grid-column:2;overflow-wrap:anywhere;font-size:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-date-inline{grid-column:2;font-size:10px;white-space:normal}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-product{grid-area:product}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-customer{grid-area:customer}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-amount{grid-area:amount;overflow-wrap:anywhere}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-payment{grid-area:payment}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-status{grid-area:state;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders summary.kai-order-row::after{grid-area:arrow}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-row :is(.kai-order-product,.kai-order-payment,.kai-order-customer){font-size:12px;line-height:1.35}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-row .kai-v3-only small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-row .kp-order-thumb{width:35px;height:35px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-row:hover{background:var(--v3-wash,var(--mint))}
+/* Midnight keeps dark dashboard cards and light editing tables legible. */
+.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] .kai-segment{background:#eff3f6;border-color:#d9e4ed}
+.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] .kai-chart-legend,.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] .kai-queue{color:#e0ebf6}
+.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] #tab-dashboard #ka-chart{background:none}
+.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] #tab-dashboard #ka-chart>.kai-plot{background:repeating-linear-gradient(to top,#41566b 0 1px,transparent 1px 25%)}
+.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] #tab-dashboard .table-wrap th,.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] #tab-orders .kai-order-columns,.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] #tab-orders .filters{background:#f0f4f7;color:#172d26}
+@media(max-width:1180px){
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .live .kai-order-columns,.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .live .kai-order-row{grid-template-columns:minmax(96px,1fr) minmax(90px,1fr) minmax(56px,.7fr) minmax(57px,.7fr) minmax(68px,.8fr) 13px;grid-template-areas:"ref product customer amount state arrow" "ref product customer payment state arrow";gap:6px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-columns .kai-order-payment{display:none}
+}
+@media(max-width:850px){
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .live .kai-order-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"ref state" "product amount" "customer payment";gap:7px 12px;padding:15px 4px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .live .kai-order-columns,.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders summary.kai-order-row::after{display:none}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-row :is(.kai-order-amount,.kai-order-payment){justify-self:end;text-align:right}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-row .kai-order-customer:before{content:'Customer · ';color:var(--muted);font-size:10px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-row .kai-order-status{justify-self:end}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat{min-height:58px;padding:10px;gap:6px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat:nth-child(2){border-right:0}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products #ka-products-stats .stat svg{width:25px;height:25px;padding:4px}
+}
+@media(max-width:480px){
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-dashboard #order-kpis .stat{min-height:96px}
+ .ka-admin #ka-chart{gap:6px}.ka-admin #ka-chart .kai-axis small,.ka-admin #ka-chart .kai-column b,.ka-admin #ka-chart .kai-tick{font-size:9px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-catalogue-board{padding:12px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-products .kai-product-tools input{min-width:100%;width:100%}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kai-catalogue-switch{display:flex;width:100%;justify-content:space-between}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kai-catalogue-switch button{flex:1;padding-inline:5px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .filters input[type=search]{min-width:100%;width:100%}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-orders .kai-order-desk{padding:11px}
+}
+}

@@ -1,0 +1,38 @@
+/* Existing Partner workspace: actual dashboard charts and order rows. */
+@media screen {
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) :is(#tab-dashboard,#tab-orders)>.panel{background:transparent;border:0;box-shadow:none;padding:0;margin:0;min-width:0}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) :is(#tab-dashboard,#tab-orders)>.panel>h2{font:700 clamp(26px,2.5vw,37px)/1.22 'Playfair Display',Georgia,serif;letter-spacing:-.035em;color:#123b2d;margin:0 0 19px}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) :is(#tab-dashboard,#tab-orders) .live{margin:0;min-width:0}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) :is(#tab-dashboard,#tab-orders) .live>button:first-child{float:right;margin:-54px 0 0;background:#fff;color:#106749;border:1px solid #d9e1db;font-weight:700;min-height:42px}
+.kpv3-dashboard-tools{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 16px;flex-wrap:wrap}
+.kpv3-dashboard-tools select{min-height:42px;font-weight:600}.kpv3-dashboard-tools button{min-height:42px;margin:0!important;font-weight:700}
+.kpv3-dashboard-content{display:grid;gap:22px;min-width:0}
+.kpv3-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kpv3-metrics .kpv3-metric{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0;padding:20px;background:white;color:#172d26;border:1px solid #e0e6e1;border-radius:17px;text-align:left;box-shadow:0 2px 3px #0d382303;min-width:0;min-height:145px;overflow-wrap:anywhere}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kpv3-metric.kpv3-forest{background:linear-gradient(113deg,#0a4533,#176849);border-color:#135339;color:white}
+.kpv3-metric span{font-size:13px;font-weight:700}.kpv3-metric-top{display:flex;align-items:center;gap:8px}.kpv3-metric-top svg{width:32px;height:32px;padding:7px;box-sizing:border-box;border-radius:10px;background:#e6f3ec;color:#106749;flex:none;stroke:currentColor;fill:none;stroke-width:2}.kpv3-forest .kpv3-metric-top svg{background:#ffffff23;color:white}.kpv3-metric:nth-child(2) .kpv3-metric-top svg{background:#eef1fb;color:#4b61a4}.kpv3-metric:nth-child(3) .kpv3-metric-top svg{background:#fcf1da;color:#946526}.kpv3-metric:nth-child(4) .kpv3-metric-top svg{background:#e1f4f0;color:#15766d}.kpv3-metric strong{font-size:clamp(22px,2vw,32px);line-height:1.15;letter-spacing:-.025em}.kpv3-metric small{color:#60716a;font-size:12px;line-height:1.5}.kpv3-forest small{color:#d9eee2}
+.kpv3-split{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:22px;min-width:0}
+.kpv3-box{background:white;border:1px solid #e0e6e1;border-radius:17px;box-shadow:0 2px 3px #0d382303;padding:22px;min-width:0}
+.kpv3-cardhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:13px}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kpv3-cardhead h2{font-size:18px;color:#172d26;margin:0}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kpv3-cardhead button{margin:0;border:1px solid #d9e1db;color:#106749;background:#fff;font-weight:700;min-height:38px}
+.kpv3-segments{display:flex;gap:2px;padding:3px;background:#f1f4f1;border-radius:10px;flex-wrap:wrap}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kpv3-segments button{border:0;background:transparent;padding:7px;font-size:12px;color:#60716a;min-height:34px}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kpv3-segments button[aria-pressed=true]{color:#106749;background:white;box-shadow:0 1px 4px #203e301a}
+.kpv3-legend{display:flex;gap:18px;flex-wrap:wrap;color:#60716a;font-size:12px}.kpv3-legend span:before{content:'';display:inline-block;width:15px;height:4px;background:#18845e;border-radius:2px;margin-right:6px;vertical-align:middle}.kpv3-legend span+span:before{background:#d5a34f}
+.kpv3-graph{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;margin:20px 0 10px;min-width:0}.kpv3-ylabels{display:flex;flex-direction:column;justify-content:space-between;text-align:right;height:158px;font-size:10px;color:#60716a}.kpv3-plot-area{min-width:0}.kpv3-plot-area svg{display:block;width:100%;height:158px;background:repeating-linear-gradient(to top,#e5ece7 0 1px,transparent 1px 25%);overflow:visible}.kpv3-point:focus{outline:none;stroke:#123b2d;stroke-width:3}.kpv3-xlabels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;text-align:center;margin-top:6px}.kpv3-xlabels small{font-size:10px;color:#60716a;line-height:1.3;overflow-wrap:anywhere}.kpv3-chart-wrap>p{color:#60716a;font-size:12px}
+@media(min-width:1101px){.kpv3-dashboard-tools{margin:-47px 0 19px 0}}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kpv3-dashboard-tools .kpv3-refresh{background:white;color:#106749;border:1px solid #d9e1db}
+.kpv3-distribution{display:grid;grid-template-columns:minmax(96px,1fr) minmax(100px,1fr);align-items:center;gap:14px;min-height:220px}
+.kpv3-donut{width:min(100%,165px);aspect-ratio:1;border-radius:50%;background:#e6eeea;display:grid;place-items:center;margin:auto}.kpv3-donut>div{width:69%;height:69%;border-radius:50%;background:white;display:grid;place-content:center;text-align:center}.kpv3-donut strong{font-size:28px;color:#172d26;line-height:1.2}.kpv3-donut small{color:#60716a;font-size:12px}
+.kpv3-status-keys{min-width:0;display:grid;gap:9px}.kpv3-status-keys>div{display:grid;grid-template-columns:9px minmax(0,1fr) auto;gap:6px;align-items:center;font-size:12px;color:#46594f}.kpv3-status-keys i{width:8px;height:8px;border-radius:50%}.kpv3-status-keys b{color:#172d26}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) #tab-orders .live>div{background:white;border:1px solid #e0e6e1;border-radius:17px;padding:22px;box-shadow:0 2px 3px #0d382303}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .live details.kv3-order-card{padding:0;margin:0;border:0;border-bottom:1px solid #e0e6e1}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .live details.kv3-order-card[open]{padding:0 12px 12px;background:#f5f9f5;border-radius:9px}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kv3-order-row{padding:14px 0;list-style:none;color:#172d26;font-size:13px;font-weight:500;cursor:pointer}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kv3-order-row .kp-order-ref{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:7px;row-gap:4px;align-items:center;font-size:12px;min-width:0}
+.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kv3-order-row .kp-order-ref .kp-order-products{grid-row:1/3}.kpv3-recent .kv3-order-row .kp-order-ref strong{overflow-wrap:anywhere}
+@media(min-width:851px){body.kpm-v3-partner:not(:has(> #kpm-login-gate)):has(#tab-dashboard.active,#tab-orders.active){height:100dvh;overflow:hidden}.kpm-v3-partner:not(:has(> #kpm-login-gate)):has(#tab-dashboard.active,#tab-orders.active) .shell{height:calc(100dvh - 76px);min-height:0;overflow:hidden}.kpm-v3-partner:not(:has(> #kpm-login-gate)):has(#tab-dashboard.active,#tab-orders.active) .shell>main{height:100%;min-height:0;overflow-y:auto;padding-bottom:28px}}
+@media(max-width:1100px){.kpv3-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.kpv3-split{grid-template-columns:minmax(0,1fr)}.kpv3-distribution{min-height:160px}}
+@media(max-width:700px){.kpm-v3-partner:not(:has(> #kpm-login-gate)) :is(#tab-dashboard,#tab-orders) .live>button:first-child{float:none;margin:0 0 10px}.kpv3-dashboard-tools{justify-content:flex-start}.kpv3-metrics{gap:10px}.kpm-v3-partner:not(:has(> #kpm-login-gate)) .kpv3-metrics .kpv3-metric{padding:13px;min-height:130px}.kpv3-box,.kpm-v3-partner:not(:has(> #kpm-login-gate)) #tab-orders .live>div{padding:15px}.kpv3-distribution{min-height:130px}.kpv3-xlabels small,.kpv3-ylabels{font-size:9px}.kpv3-chart-wrap>p{font-size:11px}}
+}

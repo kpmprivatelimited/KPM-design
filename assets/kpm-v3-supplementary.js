@@ -18,6 +18,10 @@
  window.KPMV3Supplementary=Object.freeze({
   campaignEditor(area,editor,edit,editable){
    editor.classList.add('kxp-promotion-editor');
+   // Restore the original direct campaign toolbar. Move the existing refresh
+   // control rather than creating another action or another request.
+   const bar=area.querySelector('.kai-rest-filter'),live=$('tab-campaigns')?.querySelector('[data-live="campaigns"]'),refresh=[...(live?.children||[])].find(n=>n.tagName==='BUTTON'&&n.textContent.trim()==='Refresh');
+   if(v3()&&bar&&refresh){refresh.classList.add('kxp-campaign-refresh');bar.append(refresh);}
    if(!top)return;
    top.hidden=!(editable&&write('offers'));
    top.onclick=()=>{if(!area.isConnected||!write('offers'))return;edit();expandEditor(editor);};
@@ -33,7 +37,7 @@
    if(!title||!body)return;
    const hero=node('div',null,'kxp-promo-hero'),copy=node('div',null,'kxp-promo-copy'),label=node('span',({offer:'Offer',banner:'Banner',announcement:'Announcement'})[row.kind]||'Promotion','kxp-promo-kind');
    label.prepend(svg('Tags'));copy.append(label,title,body);hero.append(copy);card.prepend(hero);card.classList.add('kxp-promo-card');
-   if(tag)tag.classList.add('kxp-promo-status');
+   if(tag){tag.classList.add('kxp-promo-status');tag.textContent=row.status==='published'?(row.scheduleStatus||row.status):(row.status||'Status unavailable');}
    if(row.hasImage&&typeof readImage==='function'){
     // Request only actual attached artwork, once the card is visible; never use
     // mock or unrelated product imagery.
@@ -48,13 +52,13 @@
    const metadata=[...card.children].find(n=>n.tagName==='P'),edit=[...card.children].find(n=>n.tagName==='BUTTON'&&n.textContent==='Edit');
    const footer=node('div',null,'kxp-promo-footer'),info=node('div',null,'kxp-promo-info'),actions=node('div',null,'kxp-promo-actions'),extra=node('div',null,'kxp-promo-extra');
    const status=card.querySelector('.kxp-promo-status');if(status)info.append(status);
-   const dates=[row.startDate&&'From '+row.startDate,row.endDate&&'Through '+row.endDate].filter(Boolean).join(' · ');
+   const dates=row.startDate&&row.endDate?row.startDate+' – '+row.endDate:[row.startDate&&'From '+row.startDate,row.endDate&&'Through '+row.endDate].filter(Boolean).join(' · ');
    if(dates)info.append(node('small',dates+' IST','kxp-only kxp-date'));
    if(edit)actions.append(edit);
    if(metadata)extra.append(metadata);
    for(const b of [...card.children].filter(n=>n.tagName==='BUTTON'))extra.append(b);
    footer.append(info,actions);card.append(footer);
-   if(extra.childElementCount)disclosure(card,'More',extra,'kxp-promo-more');
+   if(extra.childElementCount){const more=disclosure(card,'More',extra,'kxp-promo-more');actions.append(more);}
   },
   campaignDiscounts(area){
    const heading=[...area.children].find(n=>n.tagName==='H3'&&n.textContent==='KPM product discounts');

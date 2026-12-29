@@ -39,6 +39,11 @@ try{for(const width of [1365,390]){
  await page.locator('[data-conversation-id="no-ticket"]').waitFor();await page.locator('[data-conversation-id="active-ticket"]').waitFor();
  assert.equal(await page.locator('.kc-tabs').getByRole('button',{name:'Tickets',exact:true}).isVisible(),true);
  assert.equal(await page.locator('.kc-tabs').getByRole('button',{name:'Chats',exact:true}).getAttribute('aria-pressed'),'true');
+ if(width<761){
+  await page.locator('#kqm-staff-quicknav').waitFor();
+  const bounds=await page.evaluate(()=>{const b=document.getElementById('kqm-staff-quicknav').getBoundingClientRect(),desk=document.querySelector('#tab-support.active .kc-layout').getBoundingClientRect();return {barTop:b.top,deskBottom:desk.bottom};});
+  assert.ok(bounds.deskBottom<=bounds.barTop+1,'Care mobile workspace overlaps quick navigation');
+ }
  if(width>=1280){
   assert.equal(await page.locator('header.top').isVisible(),true);assert.equal(await page.locator('.shell>aside').isVisible(),true);
   assert.equal(await page.locator('#tab-support>.pagehead').isVisible(),true);
@@ -68,6 +73,7 @@ try{for(const width of [1365,390]){
  assert.equal(requests.some(([p,m])=>m==='POST'&&/calls/.test(p)),false);
  await page.goto(base+'admin/#whatsapp');await page.locator('#tab-whatsapp.active').waitFor();
  assert.match(await page.locator('#tab-whatsapp .cols').first().innerText(),/Business account[\s\S]*Message templates/);
+ assert.equal(await page.locator('#tab-whatsapp>.pagehead+.wa-primary-cards').count(),1);assert.equal(await page.locator('#tab-whatsapp>.wa-primary-cards+.wa-secondary-metrics').count(),1);assert.equal(await page.locator('.wa-account-more').getAttribute('open'),null);await page.locator('.wa-account-more summary').click();assert.equal(await page.locator('.wa-account-more').getByText('Quality rating').isVisible(),true);await page.locator('.wa-account-more summary').click();
  assert.equal(await page.locator('#wa-send-message').isDisabled(),true);
  assert.equal(await page.locator('#wa-save-config').count(),1);
  assert.equal(await page.locator('#wa-preview-demo').count(),1);

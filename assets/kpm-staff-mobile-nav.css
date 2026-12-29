@@ -1,0 +1,24 @@
+/* Original saved V3 staff role-only mobile quick navigation. Existing desktop +
+   Classic shell, authenticated permission checks, Care/call overlays preserved. */
+#kqm-staff-quicknav{display:none!important}
+@media screen and (max-width:720px){
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role]{--kqm-nav-height:calc(62px + env(safe-area-inset-bottom,0px))}
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role]:not(:has(#kpm-login-gate)):not(:has(#tab-support.active .kc-layout.kc-expanded)) #kqm-staff-quicknav:not([hidden]){position:fixed;inset:auto 0 0 0;z-index:990;display:flex!important;align-items:stretch;background:white;border-top:1px solid #e0e6e1;height:var(--kqm-nav-height);box-sizing:border-box;padding:6px max(4px,env(safe-area-inset-right)) max(7px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));gap:2px}
+#kqm-staff-quicknav button{flex:1 1 0;display:grid;align-content:center;justify-items:center;gap:4px;min-width:0;min-height:44px;background:transparent;border:0;border-radius:8px;padding:3px 1px;color:#54655d;font:500 11.5px/1.1 var(--ui,'DM Sans',system-ui,sans-serif);cursor:pointer;white-space:normal}
+#kqm-staff-quicknav svg{fill:none;stroke:currentColor;stroke-width:1.7;width:21px;height:21px}
+#kqm-staff-quicknav button[aria-current=page]{color:var(--g,#106749);font-weight:700}
+#kqm-staff-quicknav button[aria-current=page] svg{stroke-width:2.3}
+#kqm-staff-quicknav button:focus-visible{outline:3px solid #20a572;outline-offset:-2px}
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role]:not(:has(#tab-support.active .kc-layout.kc-expanded)) .shell>main{padding-bottom:calc(var(--kqm-nav-height) + 36px)!important;scroll-padding-bottom:var(--kqm-nav-height)}
+/* The Care workspace uses a fixed mobile viewport; reserve the same quick bar
+   inside its real grid so the composer/history never slips under the bar. */
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role]:has(#tab-support.active .kc-layout:not(.kc-expanded)) .shell>main{padding-bottom:0!important}
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role] #tab-support.active .kc-layout:not(.kc-expanded){height:calc(100dvh - var(--kqm-nav-height))!important;min-height:0!important}
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role]:not(:has(#tab-support.active .kc-layout.kc-expanded)) :is(#kpm-support-launcher,#kpm-call-launcher){bottom:calc(var(--kqm-nav-height) + 12px)!important}
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role]:not(:has(#tab-support.active .kc-layout.kc-expanded)) #kpm-support-panel:not(.kc-desk){bottom:calc(var(--kqm-nav-height) + 78px)!important;max-height:calc(100dvh - var(--kqm-nav-height) - 96px)!important}
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role]:not(:has(#tab-support.active .kc-layout.kc-expanded)) #kpm-call-preview{bottom:calc(var(--kqm-nav-height) + 142px)!important}
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role]:not(:has(#tab-support.active .kc-layout.kc-expanded)) .kax-header-role{display:inline-flex!important;align-items:center;gap:5px;padding:8px 9px;border-radius:9px;background:var(--forest,#104b36);color:white;white-space:nowrap;font:700 12px/1.2 var(--ui,'DM Sans',system-ui,sans-serif);flex:0 0 auto}
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role] .kax-header-role svg{height:15px;width:15px}
+.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role] #ka-current{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap}
+@media(max-width:360px){#kqm-staff-quicknav button{font-size:10.5px}.ka-admin.kpm-v3-staff.kqm-staff-mobile[data-kpm-visual-role] .kax-header-role{padding:7px;font-size:11px}}
+}

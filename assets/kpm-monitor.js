@@ -17,7 +17,8 @@ function label(value){
 }
 const stages=["Placed","Confirmed","Processing","Dispatched","Delivered","Return requested","Returned","Refund pending","Refunded","Cancelled","Rejected"];
 for(const stage of stages)status.add(new Option(stage,stage));
-let data=[],filtered=[],last="",range="",timer,controller,version=0,applied=null,measure="orders",prior=null,priorRange="",priorChecked=0,accountId=null;
+let data=[],filtered=[],last="",range="",timer,controller,version=0,applied=null,measure="orders",ownerMeasure="value",prior=null,priorRange="",priorChecked=0,accountId=null;
+const ownerV3=()=>window.KPMAuth?.getUser()?.role==="admin"&&window.KPMAuth.getUser().superAdmin===true&&document.body.classList.contains("kpm-v3-staff")&&document.body.dataset.kpmVisualRole==="superadmin";
 const visible=()=>!document.hidden&&panel.classList.contains("active")&&window.KPMAuth?.getUser()?.role==="admin";
 function dates(){
  if(period.value==="custom")return applied;
@@ -44,20 +45,39 @@ function kpiCaptions(){
   else el.textContent="No previous value";
  }
 }
+// Super Admin's original Sales line view uses exactly the already-authorized
+// complete period buckets; no smoothing overshoot, missing-series interpolation,
+// estimated amounts, or invented comparison. Orders and ordinary Admin remain bars.
+function drawOwnerSales(host,axis,bins,priorBins,ceiling,rangeLabel,fmt){
+ const plot=document.createElement("div");plot.className="kaxo-line-plot";host.classList.add("kaxo-line-chart");host.append(axis,plot);
+ const svgNS="http://www.w3.org/2000/svg",svg=(tag,attrs={})=>{const n=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
+ const canvas=svg("svg",{viewBox:"0 0 600 160",preserveAspectRatio:"none",role:"img",
+  "aria-label":"Order value by period: "+bins.map((v,i)=>rangeLabel(i)+": "+fmt(v)+(priorBins?"; previous "+fmt(priorBins[i]):"")).join(", ")+(priorBins?"":"; previous period unavailable")});
+ const defs=svg("defs"),gradient=svg("linearGradient",{id:"kaxo-sales-area",x1:0,y1:0,x2:0,y2:1});gradient.append(svg("stop",{offset:"0%","stop-color":"#0d8665","stop-opacity":".25"}),svg("stop",{offset:"100%","stop-color":"#0d8665","stop-opacity":".035"}));defs.append(gradient);canvas.append(defs);
+ const coords=values=>values.map((v,i)=>({x:values.length===1?300:600*i/(values.length-1),y:160*(1-Math.max(0,Math.min(ceiling,v))/ceiling)}));
+ const path=points=>points.map((p,i)=>{if(!i)return "M "+p.x+" "+p.y;const prev=points[i-1],mid=(prev.x+p.x)/2;return "C "+mid+" "+prev.y+" "+mid+" "+p.y+" "+p.x+" "+p.y;}).join(" ");
+ const current=coords(bins);
+ if(current.length>1)canvas.append(svg("path",{d:path(current)+" L "+current.at(-1).x+" 160 L "+current[0].x+" 160 Z",fill:"url(#kaxo-sales-area)"}));
+ if(priorBins){const previous=coords(priorBins);if(previous.length>1)canvas.append(svg("path",{d:path(previous),fill:"none",stroke:"#d69a38","stroke-width":2,"stroke-dasharray":"6 6","stroke-linecap":"round","vector-effect":"non-scaling-stroke"}));else canvas.append(svg("circle",{cx:previous[0].x,cy:previous[0].y,r:3,fill:"#d69a38","vector-effect":"non-scaling-stroke"}));}
+ if(current.length>1)canvas.append(svg("path",{d:path(current),fill:"none",stroke:"#0d8665","stroke-width":2.5,"stroke-linecap":"round","vector-effect":"non-scaling-stroke"}));
+ current.forEach((p,i)=>{const marker=svg("circle",{cx:p.x,cy:p.y,r:3.5,fill:"white",stroke:"#0d8665","stroke-width":1.7,"vector-effect":"non-scaling-stroke"}),title=svg("title");title.textContent=rangeLabel(i)+" · "+fmt(bins[i])+(priorBins?" · previous "+fmt(priorBins[i]):"");marker.append(title);canvas.append(marker);const label=document.createElement("small");label.className="kaxo-trend-label";label.textContent=rangeLabel(i).split(" – ")[0];label.title=rangeLabel(i);label.style.left=p.x/6+"%";plot.append(label);});plot.prepend(canvas);
+}
 function drawTrend(){
  const host=$("ka-chart"),note=$("kai-chart-note"),buttons=[...panel.querySelectorAll("[data-kai-chart]")];
- host.replaceChildren();kpiCaptions();
+ host.replaceChildren();host.classList.remove("kaxo-line-chart");kpiCaptions();
+ const lead=ownerV3();for(const b of buttons)if(b.dataset.kaiChart==="value")b.textContent=lead?"Sales":"Order value";
  if(note)note.textContent="";
  if(!last){for(const button of buttons)button.disabled=true;return;}
  const currencies=[...new Set([...data,...(prior||[])].map(o=>o.currency))],mixed=currencies.length>1;
- if(mixed&&measure==="value")measure="orders";
- for(const button of buttons){button.disabled=button.dataset.kaiChart==="value"&&mixed;button.setAttribute("aria-pressed",String(button.dataset.kaiChart===measure));}
+ if(mixed){if(lead&&ownerMeasure==="value")ownerMeasure="orders";else if(!lead&&measure==="value")measure="orders";}
+ const selectedMeasure=lead?ownerMeasure:measure;
+ for(const button of buttons){button.disabled=button.dataset.kaiChart==="value"&&mixed;button.setAttribute("aria-pressed",String(button.dataset.kaiChart===selectedMeasure));}
  if(mixed&&note)note.textContent="Order value chart unavailable for mixed currencies.";
  const label=$("kax-prior-label");if(label)label.textContent=prior===null?"Previous period unavailable":"Previous period";
  const [from,to]=range.split(" → ");
  const start=Date.parse(from),days=1+Math.round((Date.parse(to)-start)/86400000);
  const width=Math.ceil(days/7),bins=Array.from({length:Math.ceil(days/width)},()=>0),priorBins=prior===null?null:Array.from({length:bins.length},()=>0);
- const currency=currencies[0]||"INR",valueMode=measure==="value";
+ const currency=currencies[0]||"INR",valueMode=selectedMeasure==="value";
  for(const row of data){
   const index=Math.floor((Date.parse(row.day)-start)/86400000/width);
   if(index>=0&&index<bins.length)bins[index]+=valueMode?row.amount:1;
@@ -70,6 +90,7 @@ function drawTrend(){
  const axis=document.createElement("div"),plot=document.createElement("div");axis.className="kai-axis";plot.className="kai-plot";
  axis.setAttribute("aria-hidden","true");
  for(let i=4;i>=0;i--){const tick=document.createElement("small");tick.textContent=fmt(i*step);axis.append(tick);}
+ if(lead&&valueMode){const rangeLabel=i=>{const offset=i*width,end=Math.min(days-1,offset+width-1);return format(offset)+(end===offset?"":" – "+format(end));};drawOwnerSales(host,axis,bins,priorBins,ceiling,rangeLabel,fmt);return;}
  host.append(axis,plot);
  for(const [i,count] of bins.entries()){
   const offset=i*width,end=Math.min(days-1,offset+width-1);
@@ -86,7 +107,7 @@ function drawTrend(){
  }
  const heading=$("kai-chart-title");if(heading)heading.textContent="Order performance";
 }
-for(const button of panel.querySelectorAll("[data-kai-chart]"))button.addEventListener("click",()=>{measure=button.dataset.kaiChart;drawTrend()});
+for(const button of panel.querySelectorAll("[data-kai-chart]"))button.addEventListener("click",()=>{if(ownerV3())ownerMeasure=button.dataset.kaiChart;else measure=button.dataset.kaiChart;drawTrend()});
 function fill(id,rows){
  const body=$(id);body.replaceChildren();
  for(const row of rows){
@@ -167,7 +188,7 @@ function render(items,counts){
  renderOrders();
 }
 function clear(){
- last="";data=[];filtered=[];prior=null;priorRange="";priorChecked=0;const prevLabel=$("kax-prior-label");if(prevLabel)prevLabel.textContent="Previous period unavailable";text("ka-returns","");drawTrend();panel.querySelectorAll("#order-kpis strong,#ka-secondary strong,#return-summary,#refund-summary,#monitor-categories,#monitor-live,#monitor-drafts").forEach(e=>e.textContent="—");
+ last="";data=[];filtered=[];prior=null;priorRange="";priorChecked=0;const prevLabel=$("kax-prior-label");if(prevLabel)prevLabel.textContent="Previous period unavailable";text("ka-returns","");drawTrend();panel.querySelectorAll("#order-kpis .stat:not(.kaxo-only) strong,#ka-secondary strong,#return-summary,#refund-summary,#monitor-categories,#monitor-live,#monitor-drafts").forEach(e=>e.textContent="—");
  $("order-stage-list").replaceChildren();fill("dashboard-return-rows",[]);$("dashboard-return-empty").hidden=true;renderOrders();
 }
 function stop(){clearTimeout(timer);version++;controller?.abort();}
@@ -244,8 +265,9 @@ $("export-order-report").onclick=()=>{
 };
 let active=panel.classList.contains("active");
 new MutationObserver(()=>{const next=panel.classList.contains("active");if(next!==active){active=next;refresh();}}).observe(panel,{attributes:true,attributeFilter:["class"]});
+let ownerMode=ownerV3();new MutationObserver(()=>{const next=ownerV3();if(next!==ownerMode){ownerMode=next;drawTrend();}}).observe(document.body,{attributes:true,attributeFilter:["class","data-kpm-visual-role"]});
 window.addEventListener("kpm-signed-in",refresh);
-window.addEventListener("kpm-signed-out",()=>{stop();accountId=null;$("dashboard-order-search").value="";status.value="";clear();text("monitor-state","Waiting for data");});
+window.addEventListener("kpm-signed-out",()=>{stop();accountId=null;ownerMeasure="value";$("dashboard-order-search").value="";status.value="";clear();text("monitor-state","Waiting for data");});
 document.addEventListener("visibilitychange",refresh);
 window.addEventListener("online",refresh);
 window.addEventListener("pageshow",e=>{if(e.persisted)refresh();});

@@ -34,3 +34,11 @@
 .ka-admin #tab-whatsapp .wa-template-row>div{min-width:0;display:grid;gap:4px}
 .ka-admin #tab-whatsapp .wa-template-row small{font-size:12px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
 .ka-admin #tab-whatsapp .wa-template-row .pill{flex:none}
+
+/* Original V3 two cards lead the page; secondary health, safety and setup remain below. */
+.ka-admin.kpm-v3-staff #tab-whatsapp .wa-primary-cards{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:18px;align-items:stretch}
+.ka-admin.kpm-v3-staff #tab-whatsapp .wa-primary-cards .panel{margin:0}
+.ka-admin.kpm-v3-staff #tab-whatsapp .wa-account-more{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.ka-admin.kpm-v3-staff #tab-whatsapp .wa-account-more summary{font-weight:600;font-size:13px;color:var(--g);cursor:pointer;line-height:1.5;padding:4px 0}
+.ka-admin.kpm-v3-staff #tab-whatsapp .wa-secondary-metrics{margin-top:20px}
+@media(max-width:900px){.ka-admin.kpm-v3-staff #tab-whatsapp .wa-primary-cards{grid-template-columns:minmax(0,1fr)}}

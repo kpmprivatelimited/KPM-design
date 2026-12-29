@@ -33,6 +33,34 @@ async function accountVisual(role){
  }),role);
  if(theme.background!=='rgb(245, 247, 245)'||theme.sidebar!=='rgb(255, 255, 255)'||theme.header!=='rgb(255, 255, 255)'||theme.green!=='#106749'||!theme.brand.includes('kpm-brand-animated.svg')||theme.navigation!==(role==='customer'?7:13)||theme.overflow) throw Error('Incorrect account v3 theme '+JSON.stringify(theme));
 }
+async function mobileAccountNav(role){
+ const defaultTab=role==='customer'?'overview':'dashboard',other=role==='customer'?'addresses':'inventory';
+ const menu=page.locator('.kvm-mobile-menu'),drawer=page.locator('#kvm-account-menu'),quick=page.locator('.kv3-quicknav');
+ if(!await menu.isVisible()||await page.locator('.kpm-header-logout').isVisible()||await page.locator(role==='customer'?'.layout>.side':'.shell>aside').isVisible())throw Error('Old inline mobile account shell remains');
+ await menu.click();await drawer.waitFor({state:'visible'});
+ if(await drawer.locator('button[data-tab]').count()!==(role==='customer'?7:13))throw Error('Complete real navigation missing from drawer');
+ await drawer.getByRole('button',{name:'Sign out',exact:true}).waitFor();await drawer.getByRole('link',{name:'Marketplace',exact:true}).waitFor();
+ await drawer.locator('button[data-tab="'+other+'"]').click();await drawer.waitFor({state:'hidden'});
+ await page.waitForFunction(tab=>location.hash==='#'+tab,other);if(!await page.locator('button[data-tab="'+other+'"]').evaluate(n=>n.classList.contains('active')))throw Error('Mobile drawer navigation lost real route');
+ await page.locator('.kvm-role-pill').click();await drawer.waitFor({state:'visible'});await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});
+ await menu.click();await drawer.waitFor({state:'visible'});await page.setViewportSize({width:1365,height:900});await drawer.waitFor({state:'hidden'});
+ if(!await page.locator(role==='customer'?'.layout>.side':'.shell>aside').isVisible())throw Error('Desktop sidebar not restored after resize');
+ await page.setViewportSize({width:390,height:844});
+ if(await quick.locator('button').count()!==5||!await quick.getByRole('button',{name:'KPM Care',exact:true}).isVisible()||await quick.getByText('More',{exact:true}).count())throw Error('Original mobile bottom navigation missing');
+ await quick.getByRole('button',{name:'KPM Care',exact:true}).click();await page.waitForFunction(()=>location.hash==='#support');
+ await page.locator('#kpm-support-panel.open').waitFor({timeout:5000});
+ if(await page.locator('.kpm-chat-close').isVisible())await page.locator('.kpm-chat-close').click();
+ await quick.locator('[data-go="'+defaultTab+'"]').click();await page.waitForFunction(tab=>location.hash==='#'+tab,defaultTab);
+ await page.locator('.kvm-support-update').click();await page.waitForFunction(()=>location.hash==='#support');await page.locator('#kpm-support-panel.open').waitFor({timeout:5000});
+ if(await page.locator('.kpm-chat-close').isVisible())await page.locator('.kpm-chat-close').click();
+ await quick.locator('[data-go="'+defaultTab+'"]').click();await page.waitForFunction(tab=>location.hash==='#'+tab,defaultTab);
+ if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Mobile shell overflow');
+ await page.setViewportSize({width:320,height:720});
+ if(await page.evaluate(()=>{const h=document.querySelector('header.top'),n=document.querySelector('.kv3-quicknav'),c=document.querySelector('#kpm-support-launcher');const nr=n.getBoundingClientRect(),cr=c?.getBoundingClientRect();return h.scrollWidth>h.clientWidth+1||n.scrollWidth>n.clientWidth+1||nr.bottom>innerHeight+1||(cr&&cr.height>0&&cr.bottom>nr.top+1)}))throw Error('Compact mobile header/nav overlap or overflow');
+ await menu.click();await drawer.waitFor({state:'visible'});
+ if(await drawer.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error('Compact mobile menu overflow');
+ await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});await page.setViewportSize({width:390,height:844});
+}
 async function reloadSection(role,tab,other){
  const selector='button[data-tab="'+tab+'"]';
  await page.locator(selector).click();
@@ -69,6 +97,14 @@ async function visualTheme(role){
 const accountPrefix = "https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/auth/account/";
 const sessions = new Map();
 const apiBase=accountPrefix.split('/auth/')[0];
+// Support is intercepted for synthetic mobile navigation; no live support records.
+await page.route('https://kpm-support-api.kpmprivatelimited.workers.dev/**',route=>{
+ const req=route.request(),path=new URL(req.url()).pathname,headers={'access-control-allow-origin':new URL(base).origin,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,content-type'};
+ if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+ if(path.endsWith('/conversations'))return route.fulfill({headers,json:{conversations:[]}});
+ return route.fulfill({headers,json:{messages:[],calls:[],conversations:[]}});
+});
+
 let groups=[],listings=[],monitorHits=0,priorMonitorHits=0;
 await page.route(apiBase+'/commerce/monitor**',route=>{
  const req=route.request(),headers={'access-control-allow-origin':base,'access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'authorization'};
@@ -103,7 +139,7 @@ await page.route(apiBase+'/commerce/catalogue**',route=>{
  return route.fulfill({headers,json:{products:listings,categories:groups}});
 });
 let allowOrdinaryMonitor=false;
-const admins=[{id:"root",username:"kpm",name:"KPM",email:"owner@example.test",status:"active",self:true,superAdmin:true}];
+const admins=[{id:"root",username:"kpm",name:"KPM",email:"owner@example.test",status:"active",self:true,superAdmin:true},{id:"dashboard-fixture-admin",username:"dashboard-fixture",name:"Synthetic dashboard admin",email:"dashboard-fixture@example.test",status:"active",superAdmin:false,access:{dashboard:"view",chat:"none"}}];
 let pendingRole = null,pendingUsername=null;
 const mockCustomer={id:'22222222-2222-4222-8222-222222222222',name:'Registered Test Customer',username:'real-test-user',email:'customer@example.test',phone:null,status:'active',created_at:'2026-12-01 12:00:00',orders:2,cancelled:1,last_login:1797336000};
 let customers=[mockCustomer];
@@ -368,6 +404,7 @@ try {
   await capture("customer-desktop-dashboard");
   await page.setViewportSize({width:390,height:844});
   await accountVisual("customer");
+  await mobileAccountNav("customer");
   await capture("customer-mobile-dashboard");
   await page.setViewportSize({width:1365,height:900});
   const stages=['accepted','packed','shipped','delivered','return_requested','returned','refunded'];
@@ -507,6 +544,7 @@ try {
   await capture("partner-desktop-dashboard");
   await page.setViewportSize({width:390,height:844});
   await accountVisual("partner");
+  await mobileAccountNav("partner");
   await capture("partner-mobile-dashboard");
   await page.setViewportSize({width:1365,height:900});
   await page.locator('button[data-tab="orders"]').click();
@@ -562,17 +600,39 @@ try {
   await adminPreview.waitFor({state:'detached'});
   orderFixtures=[];
   await page.locator('button[data-tab="dashboard"]').click();
+  await page.locator('#kaxo-online').getByText('1',{exact:true}).waitFor({timeout:5000});
+  await page.locator('#kaxo-administrators').getByText('2',{exact:true}).waitFor({timeout:5000});
+  if(await page.locator('#kpi-delivered').isVisible()||await page.locator('#kpi-dispatched').isVisible())throw Error('Owner dashboard showing ordinary Admin KPIs');
+  await page.locator('#kaxo-activity-list').getByText('fixture.updated',{exact:true}).waitFor({timeout:5000});
+  await page.locator('#kaxo-team-list').getByRole('button',{name:/Synthetic dashboard admin/}).click();
+  await page.locator('#admin-operation').getByText('Save access',{exact:true}).waitFor({timeout:5000});
+  if(!(await page.locator('#admin-target').textContent()).includes('dashboard-fixture'))throw Error('Actual team role selection not wired');
+  await page.locator('#admin-cancel').click();admins.pop();
+  const ownerCacheRequests=[];const countOwnerReads=req=>{const u=req.url();if(req.method()==='GET'&&(u.includes('/api/auth/account/admins')||u.includes('login-monitor?section=live&role=admin')||u.includes('/portal/audit?limit=3')))ownerCacheRequests.push(u)};page.on('request',countOwnerReads);
+  await page.locator('button[data-tab="dashboard"]').click();
+  await page.locator('#kaxo-administrators').getByText('2',{exact:true}).waitFor({timeout:5000});
+  await page.waitForTimeout(80);if(ownerCacheRequests.length)throw Error('Returning to same owner Dashboard refetched still-valid metrics');
+  await page.locator('#kaxo-more').click();await page.locator('#tab-dashboard .kax-recent-advanced summary').click();
+  await page.locator('#monitor-refresh').click();await page.locator('#kaxo-administrators').getByText('1',{exact:true}).waitFor({timeout:5000});
+  await page.locator('#tab-dashboard .kax-recent-advanced summary').click();await page.locator('#kaxo-more').click();
+  if(ownerCacheRequests.length!==3)throw Error('Explicit owner refresh did not refresh exactly three bounded metrics');page.off('request',countOwnerReads);
+  await page.locator('#kaxo-more').click();
   await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
   if(await page.locator('#kpi-confirmed').textContent()!=='1'||await page.locator('#kpi-refund-pending').textContent()!=='1')throw Error('Incorrect dashboard data');
   await page.waitForFunction(()=>document.getElementById('monitor-state').textContent.startsWith('Updated '),null,{timeout:5000});
-  await page.locator('#ka-chart .kax-prior-bar').first().waitFor({state:'attached',timeout:5000});
-  if(await page.locator('#ka-chart .kax-prior-bar').count()!==7||await page.locator('#kax-prior-label').textContent()!=='Previous period')throw Error('Previous period data not drawn');
+  await page.locator('#ka-chart.kaxo-line-chart svg[role=img]').waitFor({timeout:5000});
+  if(await page.locator('[data-kai-chart=value]').getAttribute('aria-pressed')!=='true')throw Error('Owner Sales should be default');
+  await page.locator('#ka-chart svg path[stroke-dasharray]').waitFor({state:'attached',timeout:5000});
+  const sales=await page.locator('#ka-chart svg circle title').allTextContents();
+  if(sales.length!==7||!sales.at(-1).includes('50')||!sales.at(-1).includes('25'))throw Error('True current/prior Sales points incorrect');
+  if(!await page.locator('#ka-chart .kaxo-line-plot').evaluate(n=>n.getBoundingClientRect().width>n.parentElement.clientWidth*.7))throw Error('Owner Sales graph squeezed into legacy bar width');
+  if(!await page.locator('.kaxo-summary-grid').evaluate(n=>getComputedStyle(n).display==='grid'&&n.children[0].getBoundingClientRect().width>n.children[1].getBoundingClientRect().width))throw Error('Owner activity/team grid mismatch');
+  await page.locator('[data-kai-chart=orders]').click();
+  if(await page.locator('#ka-chart .kax-prior-bar').count()!==7||await page.locator('#kax-prior-label').textContent()!=='Previous period')throw Error('Existing order comparison bars lost');
   const bars=await page.locator('#ka-chart b').allTextContents();
-  if(bars.length!==7||bars.join('')!=='0000001')throw Error('Order chart lost the current IST day or an empty day');
+  if(bars.length!==7||bars.join('')!=='0000001')throw Error('Order chart lost current IST day or empty day');
   await page.locator('[data-kai-chart=value]').click();
-  const amounts=await page.locator('#ka-chart b').allTextContents();
-  if(amounts.length!==7||!amounts.at(-1).includes('50'))throw Error('Actual order-value chart inaccurate');
-  if(!(await page.locator('#ka-chart .kax-prior-bar').last().getAttribute('title')).includes('25'))throw Error('Previous data was not used for comparison');
+  if(!await page.locator('#ka-chart.kaxo-line-chart svg').isVisible())throw Error('Owner Sales cannot be selected');
   if(await page.locator('#ka-returns').textContent()!=='0')throw Error('Chart measure reset return request data');
   await page.locator('[data-kai-chart=orders]').click();
   const beforeTick=monitorHits,beforePriorTick=priorMonitorHits;
@@ -588,7 +648,24 @@ try {
   await page.locator('#dashboard-order-search').fill('');
   await page.locator('#tab-dashboard .kax-recent-advanced summary').click();
   await page.locator('#dashboard-order-rows').getByText(/monitor-/).waitFor({timeout:5000});
+  await page.locator('#kaxo-more').click();
+  await page.locator('[data-kai-chart=value]').click();
   await visualTheme("superadmin");
+  if(await page.locator('#kqm-staff-quicknav').isVisible())throw Error('Desktop mobile navigation leaked');
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>[...document.querySelectorAll('#kqm-staff-quicknav button')].map(b=>b.textContent.trim()).join('|')==='Home|Access|Monitor|Orders|KPM Care');
+  const quick=page.locator('#kqm-staff-quicknav');await quick.waitFor();
+  if(await quick.getByRole('button',{name:'Home'}).getAttribute('aria-current')!=='page')throw Error('Owner Home not active');
+  if(await page.locator('.kax-header-role').innerText()!=='Super Admin')throw Error('Mobile identity is not actual owner');
+  if(!await page.locator('.kax-header-role').isVisible()||!await page.locator('.ka-settings').isVisible()||!await page.locator('header').getByRole('button',{name:'Logout'}).isVisible())throw Error('Mobile auth/header controls lost');
+  const gap=await page.evaluate(()=>{const bar=document.getElementById('kqm-staff-quicknav').getBoundingClientRect(),bubble=document.getElementById('kpm-support-launcher');return !bubble||bubble.hidden||getComputedStyle(bubble).display==='none'||bubble.getBoundingClientRect().bottom<=bar.top-5;});
+  if(!gap)throw Error('Care launcher overlaps quick navigation');
+  await capture('superadmin-mobile-quicknav');
+  await quick.getByRole('button',{name:'Orders',exact:true}).click();await page.locator('#tab-orders.active').waitFor();
+  if(await quick.getByRole('button',{name:'Orders'}).getAttribute('aria-current')!=='page')throw Error('Quick Orders did not activate the actual tab');
+  await quick.getByRole('button',{name:'Home',exact:true}).click();await page.locator('#tab-dashboard.active').waitFor();
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Owner mobile quick bar overflow');
+  await page.setViewportSize({width:1365,height:900});
   // Native selector, isolated browser-local cosmetic state, both original themes retained.
   async function checkStaffTheme(theme,sidebar,background){
     await page.locator('.ka-settings').click();
@@ -790,6 +867,13 @@ try {
   await page.locator('#tab-campaigns .kai-rest-segment button[data-value=banner]').click();
   if(await page.locator('#tab-campaigns .kai-campaign-card').isVisible())throw Error('Promotion type filter failed');
   await page.locator('#tab-campaigns .kai-rest-segment button[data-value=offer]').click();
+  const separateCard=page.locator('#tab-campaigns .kxp-promo-card');
+  if(await separateCard.locator('.kxp-promo-extra').isVisible())throw Error('Campaign actions must be collapsed by default');
+  await separateCard.locator('.kxp-promo-actions').getByRole('button',{name:'More',exact:true}).click();
+  await separateCard.locator('.kxp-promo-extra').getByRole('button',{name:'Mark archived',exact:true}).waitFor({timeout:5000});
+  await separateCard.locator('.kxp-promo-actions').getByRole('button',{name:'More',exact:true}).click();
+  if(!await page.locator('#tab-campaigns .kai-rest-filter .kxp-campaign-refresh').isVisible())throw Error('Campaign refresh lost when moving toolbar');
+
   if(await promo.isVisible()||!await page.locator('#kxp-promotion-create').isVisible())throw Error('Promotion editor should open on demand');
   await capture('superadmin-desktop-campaigns');
   await page.setViewportSize({width:390,height:844});if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Promotions mobile overflow');
@@ -969,6 +1053,13 @@ try {
   await page.locator('button[data-tab="dashboard"]').click();
   await page.locator('#monitor-categories').getByText('1',{exact:true}).waitFor({timeout:5000});
   await visualTheme("admin");
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>[...document.querySelectorAll('#kqm-staff-quicknav button')].map(b=>b.textContent.trim()).join('|')==='Home|Orders|Products|Delivery|KPM Care');
+  if(await page.locator('#kqm-staff-quicknav [data-kqm-dest=users],#kqm-staff-quicknav [data-kqm-dest=login-monitor]').count())throw Error('Regular Admin got owner quick links');
+  if(await page.locator('.kax-header-role').innerText()!=='Admin'||!await page.locator('.kax-header-role').isVisible())throw Error('Admin mobile identity not actual role');
+  await capture('admin-mobile-quicknav');
+  await page.setViewportSize({width:1365,height:900});
+  if(await page.locator("#kaxo-online").isVisible()||await page.locator("#kaxo-team-list").isVisible()||await page.locator("#ka-chart.kaxo-line-chart").count())throw Error("Ordinary Admin dashboard altered");
   if(await page.evaluate(()=>document.body.dataset.kpmStaffTheme)!=='v3')throw Error('Super Admin preference leaked into Admin');
   await page.locator('.ka-settings').click();
   const adminTheme=page.getByLabel('Workspace theme');
@@ -1019,11 +1110,16 @@ try {
   await page.locator('button[data-tab="users"]').click();
   if(await page.locator('#create-identity-panel').isVisible()||await page.locator('#kaf-create-open').isVisible())throw Error('Ordinary admin can create administrators');
   // Simulate permissions narrowed by server, then direct URL of now-denied tab.
-  sessions.get('a'.repeat(64)).access={dashboard:'full',settings:'full',users:'none',audit:'none'};
+  sessions.get('a'.repeat(64)).access={dashboard:'full',settings:'full',users:'none',audit:'none',orders:'none',delivery:'none',products:'none',chat:'none',payments:'none',offers:'none',customers:'none',partners:'none',whatsapp:'none',reviews:'none',loyalty:'none',reports:'none',crm:'none',integrations:'none',invoices:'none'};
   await page.goto(base+'/admin/#users');await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#kpm-login-gate').waitFor({state:'detached',timeout:5000});
   await page.locator('button[data-tab="dashboard"].active').waitFor({timeout:5000});
   if(await page.locator('button[data-tab="users"]').isVisible()||await page.evaluate(()=>location.hash==='#users'))throw Error('Denied active tab was restored');
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>[...document.querySelectorAll('#kqm-staff-quicknav button')].map(b=>b.textContent.trim()).join('|')==='Home|Settings');
+  if(await page.locator('#kqm-staff-quicknav [data-kqm-dest=users],#kqm-staff-quicknav [data-kqm-dest=login-monitor],#kqm-staff-quicknav [data-kqm-dest=support]').count())throw Error('Denied quick routes not removed');
+  await capture('restricted-admin-mobile-quicknav');
+  await page.setViewportSize({width:1365,height:900});
   await page.getByRole("button",{name:"Logout",exact:true}).click();
   if(await page.evaluate(()=>location.hash))throw Error('Logout retained old active section');
   await page.locator("#kpm-login-gate").waitFor({state:"visible"});

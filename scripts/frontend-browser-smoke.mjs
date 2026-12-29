@@ -365,6 +365,7 @@ try {
     delivery:{name:'Test customer தமிழ்',address:'Test billing address',mobile:'0000000000'},items:[{itemId:'item-1',name:'Fresh Coconut',productId:'test-product',category:'Naturals',sku:'TEST-SKU',quantity:1,unitPriceMinor:4000}]});
   orderFixtures[1].items=[{itemId:'unpictured-1',name:'Coconut Oil',quantity:1,unitPriceMinor:2000},{itemId:'unpictured-2',name:'Copra',quantity:1,unitPriceMinor:2000}];
   const billingFixture=structuredClone(orderFixtures[0]);
+  await page.route(apiBase+'/commerce/photos/test-product/0',route=>route.fulfill({headers:storeHeaders,contentType:'image/jpeg',body:customImage}));
   await page.locator('button[data-tab="overview"]').click();
   await page.locator('#tab-overview .kv3-overview-top').waitFor({timeout:5000});
   await page.locator('#tab-overview .kv3-card.kv3-recent').waitFor();
@@ -375,7 +376,6 @@ try {
   await capture('customer-v3-interior-overview-mobile');
   await page.setViewportSize({width:1365,height:900});
 
-  await page.route(apiBase+'/commerce/photos/test-product/0',route=>route.fulfill({headers:storeHeaders,contentType:'image/jpeg',body:customImage}));
   await page.locator('button[data-tab="orders"]').click();
   const cards=page.locator('#tab-orders details');
   await cards.first().locator('summary').waitFor({timeout:5000});

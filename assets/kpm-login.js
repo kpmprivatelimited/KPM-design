@@ -4,6 +4,152 @@ const brandBase=new URL(".",document.currentScript.src);
 const role=/(^|\/)admin(\/|$)/.test(location.pathname)?"admin":/(^|\/)partner(\/|$)/.test(location.pathname)?"partner":"customer";
 const style=document.createElement("style");style.textContent="#kpm-login-gate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#102f22,#1c5238 58%,#d1b16e);display:grid;place-items:center;padding:20px;font-family:Arial,sans-serif;color:#243328}#kpm-login-gate *{box-sizing:border-box}.kpm-login-card{width:min(440px,100%);background:#fffdf8;border:1px solid #e8dfca;border-radius:22px;padding:30px;max-height:calc(100dvh - 40px);overflow:auto;box-shadow:0 24px 80px #061c1266}.kpm-login-brand{text-align:center;color:#123f2b;font:700 30px Georgia,serif;letter-spacing:1px}.kpm-login-brand small{display:block;font:700 9px Arial;letter-spacing:2.5px;margin-top:4px;color:#96783e}.kpm-login-card h1{text-align:center;font:600 25px Georgia,serif;color:#183d2b;margin:24px 0 7px}.kpm-login-sub{text-align:center;color:#788276;font-size:12px;line-height:1.5;margin:0 0 22px}.kpm-login-role{display:block;text-align:center;color:#8c713c;background:#f7f1e4;border:1px solid #eadfc7;border-radius:20px;padding:7px 12px;font-size:10px;font-weight:700;letter-spacing:1px;margin:0 auto 18px;width:max-content;max-width:100%}.kpm-login-field{display:block;font-size:11px;font-weight:700;color:#455448;margin:13px 0 7px}.kpm-login-input{width:100%;height:46px;border:1px solid #dce3d9;border-radius:10px;background:#fff;padding:0 13px;font:13px Arial;color:#26352b;outline:none}.kpm-login-input:focus{border-color:#9ab397;box-shadow:0 0 0 3px #174b3210}.kpm-login-help{font-size:10px;color:#8a9589;line-height:1.5;margin:8px 0 0}.kpm-login-submit{width:100%;border:0;border-radius:11px;background:#174b32;color:#fff;padding:14px;margin-top:20px;font-size:13px;font-weight:700;cursor:pointer}.kpm-login-secondary{width:100%;border:1px solid #d9dfd4;border-radius:11px;background:#fff;color:#23452f;padding:12px;margin-top:9px;font-size:12px;font-weight:700;cursor:pointer}.kpm-login-legal{text-align:center;font-size:9px;color:#929b90;line-height:1.6;margin:17px 0 0}.kpm-login-error{display:none;background:#fff0ed;color:#a13f35;padding:9px 11px;border-radius:8px;font-size:11px;margin-top:12px}.kpm-login-step{font-size:10px;color:#9b7a3d;font-weight:700;letter-spacing:1px;margin:0 0 5px}.kpm-login-choices{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}.kpm-login-choices button{border:1px solid #dce3d9;background:#fff;border-radius:10px;padding:12px 8px;color:#23452f;font-size:11px;font-weight:700;cursor:pointer}.kpm-login-choices button.active{background:#eaf1e9;border-color:#174b32}.kpm-login-preview-note{text-align:center;font-size:10px;color:#8b7851;margin:12px 0 0}@media(max-width:480px){.kpm-login-card{padding:24px 19px;border-radius:18px}.kpm-login-card h1{font-size:23px}}"+"#kpm-login-gate{overflow:auto}.kpm-login-card{margin:auto}#kpm-login-gate [hidden]{display:none!important}#kpm-login-gate button:disabled{opacity:.55;cursor:wait}.kpm-header-logout{background:transparent;color:inherit;border:1px solid currentColor;border-radius:7px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}";document.head.append(style);
 const gate=document.createElement("div");gate.id="kpm-login-gate";gate.setAttribute("aria-label","KPM account");document.body.append(gate);
+// Presentation only: these selectors never affect the underlying role or authentication checks.
+gate.dataset.loginRole=role;
+const loginView=role==='admin'&&new URL(location.href).searchParams.get('login-view')==='superadmin'?'superadmin':role; // presentation only
+gate.dataset.loginView=loginView;
+const loginSymbols={"UserRound":"<circle cx=\"12\" cy=\"8\" r=\"5\"/><path d=\"M20 21a8 8 0 0 0-16 0\"/>","Store":"<path d=\"M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5\"/><path d=\"M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244\"/><path d=\"M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05\"/>","ShieldCheck":"<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12 2 2 4-4\"/>","Mail":"<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\"/><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/>","LockKeyhole":"<circle cx=\"12\" cy=\"16\" r=\"1\"/><rect x=\"3\" y=\"10\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M7 10V7a5 5 0 0 1 10 0v3\"/>","Eye":"<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>","ArrowLeft":"<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>","Crown":"<path d=\"m2 8 5 5 5-8 5 8 5-5-2 13H4Z\"/><path d=\"M5 17h14\"/>"};
+function loginIcon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.innerHTML=loginSymbols[name];return svg;}
+
+style.textContent+=`
+#kpm-login-gate[data-login-role]{padding:clamp(12px,2.4vw,32px);display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,48%);place-items:stretch;background:#f8faf8;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;gap:0;overflow-y:auto;align-items:stretch;justify-content:normal}
+#kpm-login-gate[data-login-role]::before,#kpm-login-gate[data-login-role]::after{content:none}
+#kpm-login-gate[data-login-role] .kpm-login-brand .kpm-brand-lockup{background:transparent;border-radius:0}
+#kpm-login-gate[data-login-role] .kpm-login-art{display:flex;flex-direction:column;justify-content:flex-end;position:sticky;top:0;min-height:min(740px,calc(100dvh - 64px));border-radius:24px;overflow:hidden;background:linear-gradient(145deg,#0a3029,#10573e 64%,#398564);color:#fff;padding:clamp(26px,4vw,62px);isolation:isolate}
+#kpm-login-gate[data-login-role] .kpm-login-art::before,#kpm-login-gate[data-login-role] .kpm-login-art::after{content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:50%}
+#kpm-login-gate[data-login-role] .kpm-login-art::before{width:84%;aspect-ratio:1;right:-28%;top:-32%;border:2px solid #ffffff24;box-shadow:0 0 0 35px #ffffff0b,0 0 0 70px #ffffff09}
+#kpm-login-gate[data-login-role] .kpm-login-art::after{width:42%;aspect-ratio:1;left:-14%;bottom:10%;background:#d6bd7540;filter:blur(95px)}
+#kpm-login-gate[data-login-role] .kpm-login-art-artwork{position:absolute;inset:0;z-index:-2;object-fit:cover;width:100%;height:100%;object-position:61% 50%}
+#kpm-login-gate[data-login-role][data-login-role="customer"] .kpm-login-art{background:#153b2d}
+#kpm-login-gate[data-login-role][data-login-role="customer"] .kpm-login-art::before{inset:0;width:auto;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none;background:linear-gradient(180deg,transparent 43%,#0a241bbb 74%,#081f19 100%)}
+#kpm-login-gate[data-login-role][data-login-role="partner"] .kpm-login-art{background:linear-gradient(145deg,#122f25,#246847)}
+#kpm-login-gate[data-login-role][data-login-role="admin"] .kpm-login-art{background:linear-gradient(145deg,#10232a,#184a43 70%,#1e6650)}
+#kpm-login-gate[data-login-role] .kpm-login-art-label{text-transform:uppercase;letter-spacing:.14em;color:#e8ce89;font-size:12px;font-weight:700;margin:0 0 16px}
+#kpm-login-gate[data-login-role] .kpm-login-art-title{font:700 clamp(2rem,3.4vw,4rem)/1.1 Georgia,serif;letter-spacing:-.03em;margin:0;max-width:600px;color:white;position:relative}
+#kpm-login-gate[data-login-role] .kpm-login-art-copy{font-size:clamp(.95rem,1.25vw,1.1rem);line-height:1.65;color:#f1f5ee;max-width:420px;margin:20px 0 0}
+#kpm-login-gate[data-login-role] .kpm-login-card{width:min(455px,100%);background:transparent;border:0;border-radius:0;padding:36px clamp(20px,3vw,44px);max-height:none;overflow:visible;box-shadow:none;align-self:center;color:#203d32;grid-column:auto;order:0;flex:none}
+#kpm-login-gate[data-login-role] .kpm-login-brand{text-align:left;line-height:1;margin:0 0 24px;position:static;display:block}
+body #kpm-login-gate[data-login-role] .kpm-login-brand .kpm-brand-lockup img{width:185px;height:auto;max-width:100%;aspect-ratio:1050/370;object-fit:contain;display:block}
+#kpm-login-gate[data-login-role] .kpm-login-motto{display:block;color:#53675d;font:600 11px/1.4 system-ui,sans-serif;letter-spacing:.09em;margin:4px 0 0 5px}
+#kpm-login-gate[data-login-role] .kpm-login-card h1{text-align:left;color:#123d2d;font:700 clamp(2rem,3.15vw,3rem)/1.14 Georgia,serif;letter-spacing:-.035em;margin:0 0 10px}
+#kpm-login-gate[data-login-role] .kpm-login-sub{text-align:left;color:#53675d;font-size:14px;line-height:1.55;margin:0 0 20px}
+#kpm-login-gate[data-login-role] .kpm-login-role{margin:0 0 24px;background:#e6f2eb;color:#125b3d;border:1px solid #b7d4c2;border-radius:7px;font-size:12px;padding:9px 14px;letter-spacing:.06em}
+#kpm-login-gate[data-login-role] .kpm-login-field{font-size:14px;color:#244435;margin:17px 0 8px}
+#kpm-login-gate[data-login-role] .kpm-login-input{height:51px;border-color:#c7d5cd;border-radius:10px;padding:0 13px;font:400 16px system-ui,sans-serif;color:#18392a;outline:none}
+#kpm-login-gate[data-login-role] .kpm-login-input:focus{border-color:#16754e;box-shadow:0 0 0 3px #16754e24}
+#kpm-login-gate[data-login-role] .kpm-login-help{font-size:12px;color:#52685b}
+#kpm-login-gate[data-login-role] .kpm-login-submit{background:#10563d;min-height:51px;font-size:15px;border-radius:10px;margin-top:24px}
+#kpm-login-gate[data-login-role] .kpm-login-submit:hover:not(:disabled){background:#0b422e}
+#kpm-login-gate[data-login-role] .kpm-login-secondary{min-height:44px;font-size:13px;border-radius:9px;border-color:#cfddd4;color:#10563d}
+#kpm-login-gate[data-login-role] #kpm-switch{background:transparent;border:0;text-decoration:underline;margin-top:12px}
+#kpm-login-gate[data-login-role] button:focus-visible{outline:3px solid #16754e;outline-offset:3px}
+#kpm-login-gate[data-login-role] .kpm-login-legal{font-size:12px;color:#566b60;text-align:left;border-top:1px solid #dbe4dd;padding-top:16px;margin-top:24px}
+#kpm-login-gate[data-login-role] .kpm-login-privacy{font-size:11px!important;margin:9px 0 0;line-height:1.5;color:#566b60}
+#kpm-login-gate[data-login-role] .kpm-login-error{font-size:13px;line-height:1.5}
+#kpm-login-gate[data-login-role]:has(>.kpm-login-card:only-child){grid-template-columns:minmax(0,1fr);place-items:center}
+@media(max-width:900px){#kpm-login-gate[data-login-role]{grid-template-columns:minmax(0,1fr);padding:12px;gap:0;place-items:start center}#kpm-login-gate[data-login-role] .kpm-login-art{display:none}#kpm-login-gate[data-login-role] .kpm-login-card{padding:32px 22px;width:min(455px,100%);margin:auto}}
+@media(max-width:480px){#kpm-login-gate[data-login-role]{padding:0;background:#fff}#kpm-login-gate[data-login-role] .kpm-login-card{padding:24px 20px;margin:0 auto;align-self:start}#kpm-login-gate[data-login-role] .kpm-login-brand{margin-bottom:24px}body #kpm-login-gate[data-login-role] .kpm-login-brand .kpm-brand-lockup img{width:154px}#kpm-login-gate[data-login-role] .kpm-login-card h1{font-size:2.2rem}#kpm-login-gate[data-login-role] .kpm-login-role{margin-bottom:16px}}
+@media(prefers-reduced-motion:reduce){#kpm-login-gate[data-login-role] *,#kpm-login-gate[data-login-role] *::before,#kpm-login-gate[data-login-role] *::after{animation:none!important;transition:none!important}}
+/* Exact original v3 role/form hierarchy; native auth controls remain the source of truth. */
+#kpm-login-gate[data-login-role]{background:#fff;padding:18px;grid-template-columns:minmax(0,1fr) minmax(535px,49%);font-family:'DM Sans',system-ui,sans-serif}
+#kpm-login-gate[data-login-role] .kpm-login-art{min-height:calc(100dvh - 36px);padding:0;display:block;position:sticky;top:18px}
+#kpm-login-gate[data-login-role][data-login-view="superadmin"] .kpm-login-art{background:linear-gradient(145deg,#102e38,#164e50 76%,#3e7465)}
+#kpm-login-gate[data-login-role] .kpm-login-hero-brand{position:absolute;left:6%;top:5%;z-index:1;background:#fff;border-radius:10px;padding:8px 10px}
+#kpm-login-gate[data-login-role] .kpm-login-hero-brand img{width:178px;height:auto;aspect-ratio:1050/370;object-fit:contain}
+#kpm-login-gate[data-login-role] .kpm-login-art-title{position:absolute;bottom:9%;width:100%;max-width:none;text-align:center;font:700 clamp(1.9rem,3.15vw,3.85rem)/1.17 'Playfair Display',Georgia,serif;letter-spacing:-.032em}
+#kpm-login-gate[data-login-role] .kpm-login-art-title span{color:#f3c977}
+#kpm-login-gate[data-login-role] .kpm-login-card{width:min(455px,100%);padding:24px 0;align-self:center;color:#192e26}
+#kpm-login-gate[data-login-role] .kpm-login-card h1{font:700 clamp(2.25rem,3.25vw,3.3rem)/1.16 'Playfair Display',Georgia,serif;color:#113d2e}
+#kpm-login-gate[data-login-role] .kpm-login-sub{font-size:16px;margin-bottom:18px}
+#kpm-login-gate[data-login-role] .kpm-login-brand{display:none}
+#kpm-login-gate[data-login-role] .kpm-login-role{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;padding:0}
+#kpm-login-gate[data-login-role] .kpm-login-role-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:26px 0}
+#kpm-login-gate[data-login-role] .kpm-login-role-cards a{text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;white-space:nowrap;border:1px solid #dce3dd;border-radius:12px;color:#465c51;background:#fff;font-size:13px;font-weight:600;padding:14px 3px;min-height:72px}
+#kpm-login-gate[data-login-role] .kpm-login-role-cards a[aria-current=page]{background:#e9f5ee;color:#0e6444;border-color:#187555;box-shadow:inset 0 0 0 .5px #187555}
+#kpm-login-gate[data-login-role] .kpm-login-role-cards a:hover{border-color:#87ac98;background:#f6faf7}
+#kpm-login-gate[data-login-role] .kpm-login-role-cards a:focus-visible{outline:3px solid #16754e;outline-offset:3px}
+#kpm-login-gate[data-login-role] .kpm-login-role-cards svg{width:22px;height:22px}
+#kpm-login-gate[data-login-role] .kpm-login-fieldline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:17px 0 8px}
+#kpm-login-gate[data-login-role] .kpm-login-fieldline .kpm-login-field{margin:0}
+#kpm-login-gate[data-login-role] .kpm-login-input-frame{display:flex;align-items:center;gap:10px;padding:0 13px;border:1px solid #cfdad4;border-radius:11px;height:52px;color:#65796e;background:#fff}
+#kpm-login-gate[data-login-role] .kpm-login-input-frame:focus-within{border-color:#24835d;box-shadow:0 0 0 3px #368b5e16}
+#kpm-login-gate[data-login-role] .kpm-login-input-frame>svg{width:19px;height:19px;flex:none}
+#kpm-login-gate[data-login-role] .kpm-login-input-frame .kpm-login-input{flex:1;min-width:0;height:auto;border:0;background:transparent;padding:0;box-shadow:none;outline:none;font-size:16px}
+#kpm-login-gate[data-login-role] .kpm-login-reveal{border:0;background:transparent;color:#566c60;display:grid;place-items:center;width:36px;min-height:42px;border-radius:9px;padding:0;cursor:pointer}
+#kpm-login-gate[data-login-role] .kpm-login-reveal svg{width:19px;height:19px}
+#kpm-login-gate[data-login-role] .kpm-login-fieldline #kpm-switch{padding:0;border:0;background:none;margin:0;width:auto;min-height:30px;color:#106749;white-space:nowrap;font-weight:700;text-decoration:none}
+#kpm-login-gate[data-login-role] .kpm-login-fieldline #kpm-switch:hover{text-decoration:underline}
+#kpm-login-gate[data-login-role] .kpm-login-back{display:inline-flex;align-items:center;gap:7px;justify-content:flex-start;margin:0 0 18px!important;padding:0!important;width:auto!important;min-height:40px;border:0!important;background:none!important;color:#106749}
+#kpm-login-gate[data-login-role] .kpm-login-back svg{width:16px;height:16px}
+#kpm-login-gate[data-login-role] .kpm-login-extras{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:20px;color:#566861;font-size:14px}
+#kpm-login-gate[data-login-role] .kpm-login-extras button{margin:0;width:auto;padding:0;border:0;background:none;color:#106749;text-decoration:underline;min-height:36px}
+#kpm-login-gate[data-login-role] .kpm-login-legal{display:flex;align-items:center;gap:7px;justify-content:center;margin:24px 0 0;padding-top:17px;text-align:left}
+#kpm-login-gate[data-login-role] .kpm-login-legal svg{flex:none;width:17px;height:17px;color:#237356}
+#kpm-login-gate[data-login-role] .kpm-login-privacy{text-align:center;margin-top:10px}
+#kpm-login-gate[data-login-role] .kpm-login-bottom{text-align:center;margin:26px 0 0;font-size:12px;color:#65776e}
+#kpm-login-gate[data-login-role][data-login-step=verify] .kpm-login-role-cards,#kpm-login-gate[data-login-role][data-login-step=verify] .kpm-login-extras,#kpm-login-gate[data-login-role][data-login-step=verify] .kpm-login-staff-note{display:none}
+#kpm-login-gate[data-login-role] :is(#kpm-otp,#kpm-totp){font:700 21px/1 monospace;letter-spacing:.45em;text-align:center}
+@media(max-width:1160px){#kpm-login-gate[data-login-role]{grid-template-columns:minmax(0,1fr) minmax(470px,49%)}#kpm-login-gate[data-login-role] .kpm-login-card{padding-inline:24px}}
+@media(max-width:900px){#kpm-login-gate[data-login-role]{grid-template-columns:minmax(0,1fr);padding:0}#kpm-login-gate[data-login-role] .kpm-login-art{display:none}#kpm-login-gate[data-login-role] .kpm-login-brand{display:block;margin:0 0 26px}#kpm-login-gate[data-login-role] .kpm-login-card{padding:25px 22px 32px;width:min(470px,100%);margin:0 auto;align-self:start}}
+@media(max-width:430px){#kpm-login-gate[data-login-role] .kpm-login-card{padding:22px 20px 24px}#kpm-login-gate[data-login-role] .kpm-login-card h1{font-size:2.15rem}#kpm-login-gate[data-login-role] .kpm-login-role-cards{gap:5px;margin-block:22px}#kpm-login-gate[data-login-role] .kpm-login-role-cards a{font-size:12px;min-height:69px;gap:7px}#kpm-login-gate[data-login-role] .kpm-login-role-cards a:last-child{white-space:normal;text-align:center}#kpm-login-gate[data-login-role] .kpm-login-privacy{font-size:11px}}
+
+#kpm-login-gate[data-login-role] .kpm-code-digits{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+#kpm-login-gate[data-login-role] .kpm-code-digits .kpm-login-input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;padding:0;opacity:.01;cursor:text}
+#kpm-login-gate[data-login-role] .kpm-code-digits span{display:grid;place-items:center;height:55px;border:1px solid #cfdad4;border-radius:11px;color:#173d2d;font:700 24px/1 'DM Sans',system-ui,sans-serif;background:white}
+#kpm-login-gate[data-login-role] .kpm-code-digits span.filled{border-color:#76af91;background:#f3faf6}
+#kpm-login-gate[data-login-role] .kpm-code-digits:focus-within span.next{border-color:#16754e;box-shadow:0 0 0 3px #16754e24}
+@media(max-width:430px){#kpm-login-gate[data-login-role] .kpm-code-digits{gap:6px}#kpm-login-gate[data-login-role] .kpm-code-digits span{height:47px;border-radius:9px}}
+
+/* Exact supplied V4 role hero photos. They are illustrative, not catalogue items. */
+#kpm-login-gate[data-login-role][data-login-view] .kpm-login-art::before{inset:0;width:auto;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none;background:linear-gradient(180deg,transparent 52%,#082b180a 64%,#123928a6 88%,#12382cfa 100%)}
+#kpm-login-gate[data-login-role][data-login-view] .kpm-login-art::after{content:none}
+#kpm-login-gate[data-login-role] .kpm-login-art-artwork{object-position:center center}
+#kpm-login-gate[data-login-role] .kpm-login-art-title{bottom:6%;font-size:clamp(1.85rem,2.9vw,3.5rem)}
+`;
+function decorateLoginArt(logo){
+  const names={customer:'Customer',partner:'Partner',admin:'Admin',superadmin:'Super Admin'};
+  const art=document.createElement('aside');art.className='kpm-login-art';art.setAttribute('aria-label','KPM Private Limited '+names[loginView]);
+  const mark=document.createElement('div');mark.className='kpm-login-hero-brand';mark.append(logo.cloneNode(true));art.append(mark);
+  const photo=document.createElement('img');photo.className='kpm-login-art-artwork';photo.src=new URL('kpm-login-hero-'+loginView+'.webp?v=4',brandBase).href;photo.alt='';photo.width=1086;photo.height=1448;photo.decoding='async';photo.loading='lazy';art.append(photo);
+  const title=document.createElement('p');title.className='kpm-login-art-title';
+  for(const [i,word] of ['Quality','Trust','Growth'].entries()){if(i){const dot=document.createElement('span');dot.textContent=' • ';title.append(dot)}title.append(word)}
+  art.append(title);gate.prepend(art);
+}
+function decorateLoginFields(card){
+  const title=card.querySelector('h1'),roleBadge=card.querySelector('.kpm-login-role');
+  if(mode==='login'){
+    const nav=document.createElement('nav');nav.className='kpm-login-role-cards';nav.setAttribute('aria-label','Choose portal');
+    for(const [view,label,icon] of [['customer','Customer','UserRound'],['partner','Partner','Store'],['admin','Admin','ShieldCheck'],['superadmin','Super Admin','Crown']]){
+      const actual=view==='superadmin'?'admin':view; // both staff choices use existing Admin authentication
+      const dest=actual===role?new URL(location.href):new URL('../'+actual+'/',brandBase);dest.searchParams.delete('login-view');if(view==='superadmin')dest.searchParams.set('login-view','superadmin');
+      const link=document.createElement('a');link.href=dest.href;link.dataset.loginCard=view;link.append(loginIcon(icon),document.createTextNode(label));if(view===loginView)link.setAttribute('aria-current','page');nav.append(link);
+    }
+    roleBadge.after(nav);if(role==='admin'){const note=document.createElement('p');note.className='kpm-login-help kpm-login-staff-note';note.textContent='Staff access is determined by your verified KPM account, not this portal choice.';nav.after(note);}
+  }
+  const back=q('switch');
+  for(const [id,icon] of [['name','UserRound'],['email','Mail'],['username','UserRound'],['password','LockKeyhole'],['confirm','LockKeyhole']]){
+    const input=q(id);if(!input)continue;
+    const label=input.previousElementSibling,heading=document.createElement('div');heading.className='kpm-login-fieldline';label.before(heading);heading.append(label);
+    if(id==='password'&&mode==='login')heading.append(back);
+    const box=document.createElement('div');box.className='kpm-login-input-frame';input.before(box);box.append(loginIcon(icon),input);
+    if(input.type==='password'){
+      const reveal=document.createElement('button');reveal.type='button';reveal.className='kpm-login-reveal';reveal.setAttribute('aria-label','Show '+label.textContent.toLowerCase());reveal.setAttribute('aria-pressed','false');reveal.append(loginIcon('Eye'));
+      reveal.onclick=()=>{const shown=input.type==='password';input.type=shown?'text':'password';reveal.setAttribute('aria-pressed',String(shown));reveal.setAttribute('aria-label',(shown?'Hide ':'Show ')+label.textContent.toLowerCase());};box.append(reveal);
+    }
+  }
+  if(mode!=='login'){back.classList.add('kpm-login-back');back.prepend(loginIcon('ArrowLeft'));title.before(back);}
+  if(mode==='login'&&role!=='admin'){const extras=document.createElement('div');extras.className='kpm-login-extras';extras.append('New to KPM? ');const signup=q('signup');signup.before(extras);extras.append(signup);if(q('setup'))extras.append(q('setup'));}
+  card.querySelector('.kpm-login-legal').prepend(loginIcon('ShieldCheck'));
+  const foot=document.createElement('p');foot.className='kpm-login-bottom';foot.textContent='© '+new Date().getFullYear()+' KPM Private Limited';card.append(foot);
+}
+// One native input per code (keyboard, paste, autofill and validation remain native).
+function decorateCodeInput(input){
+  if(!input||input.parentElement.classList.contains('kpm-code-digits'))return;
+  const digits=document.createElement('div');digits.className='kpm-code-digits';input.before(digits);digits.append(input);
+  const cells=Array.from({length:6},()=>{const cell=document.createElement('span');cell.setAttribute('aria-hidden','true');digits.append(cell);return cell});
+  const show=()=>{const value=input.value;cells.forEach((cell,i)=>{cell.textContent=value[i]||'';cell.classList.toggle('filled',i<value.length);cell.classList.toggle('next',i===Math.min(value.length,5));});};
+  input.addEventListener('input',show);input.addEventListener('change',show);show();
+}
 const origin="https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev";
 const sessionKey="kpm-account-session-"+role;
 // Retire the legacy browser identifier; only request the device model hint when supported.
@@ -37,15 +183,17 @@ async function api(path,data,method="POST",token=null){
   return result;
 }
 function render(message="",success=false){
-  clearInterval(otpTimer);challenge=null;lock();
+  clearInterval(otpTimer);challenge=null;delete gate.dataset.loginStep;lock();
   const create=mode==="signup"||mode==="setup",nonlogin=mode!=="login",setup=mode==="setup";
-  gate.innerHTML='<main class="kpm-login-card"><div class="kpm-login-brand">KPM<small>PRIVATE LIMITED</small></div><h1>'+({login:"Welcome back",signup:"Create your account",reset:"Reset password",setup:"Set up your staff account"}[mode])+'</h1><p class="kpm-login-sub">'+(setup?"Use your authorized staff email.":mode==="reset"&&role==="admin"?"Use your existing authenticator. If you do not have one, contact the KPM Super Admin to set a new password.":"Continue to your KPM account.")+'</p><span class="kpm-login-role">'+role.toUpperCase()+' PORTAL</span><form><section id="kpm-credentials">'+(create?field("name","Full name",'autocomplete="name" maxlength="100" required'):"")+(nonlogin?field("email","Email address",'type="email" autocomplete="email" maxlength="254" required'):"")+field("username","Username",'autocomplete="username" minlength="3" maxlength="64" required')+field("password",mode==="reset"?"New password":"Password",'type="password" autocomplete="'+(nonlogin?"new-password":"current-password")+'" minlength="12" maxlength="128" required')+(nonlogin?field("confirm","Confirm password",'type="password" autocomplete="new-password" required maxlength="128"')+'<p class="kpm-login-help">Use at least 12 characters.</p>':"")+'</section><section id="kpm-otp-section" hidden>'+field("otp","Email verification OTP",'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled')+((setup||(mode==="reset"&&role==="admin"))?field("totp","Existing authenticator code",'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" disabled'):"")+'<p id="kpm-expiry" class="kpm-login-help"></p><button class="kpm-login-secondary" type="button" id="kpm-resend">Start again to request a new OTP</button></section><div id="kpm-status" class="kpm-login-error" role="status" aria-live="polite"></div><button class="kpm-login-submit" type="submit">'+(mode==="login"?"Log in":"Send OTP")+'</button></form><button class="kpm-login-secondary" id="kpm-switch" type="button">'+(mode==="login"?"Forgot password?":"Back to login")+'</button>'+(mode==="login"&&role!=="admin"?'<button class="kpm-login-secondary" id="kpm-signup" type="button">Create account</button>':"")+(mode==="login"&&role==="partner"?'<button class="kpm-login-secondary" id="kpm-setup" type="button">First-time staff setup</button>':"")+'<p class="kpm-login-legal">Never share your password or verification code.</p></main>';
+  gate.innerHTML='<main class="kpm-login-card"><div class="kpm-login-brand">KPM<small>PRIVATE LIMITED</small></div><h1>'+({login:"Welcome back",signup:"Create your account",reset:"Reset password",setup:"Set up your staff account"}[mode])+'</h1><p class="kpm-login-sub">'+(setup?"Use your authorized staff email.":mode==="reset"&&role==="admin"?"Use your existing authenticator. If you do not have one, contact the KPM Super Admin to set a new password.":"Continue to your KPM account.")+'</p><span class="kpm-login-role">'+role.toUpperCase()+' PORTAL</span><form><section id="kpm-credentials">'+(create?field("name","Full name",'autocomplete="name" maxlength="100" required'):"")+(nonlogin?field("email","Email address",'type="email" autocomplete="email" maxlength="254" required'):"")+field("username","Username",'autocomplete="username" minlength="3" maxlength="64" required')+field("password",mode==="reset"?"New password":"Password",'type="password" autocomplete="'+(nonlogin?"new-password":"current-password")+'" minlength="12" maxlength="128" required')+(nonlogin?field("confirm","Confirm password",'type="password" autocomplete="new-password" required maxlength="128"')+'<p class="kpm-login-help">Use at least 12 characters.</p>':"")+'</section><section id="kpm-otp-section" hidden>'+field("otp","Email verification OTP",'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled')+((setup||(mode==="reset"&&role==="admin"))?field("totp","Existing authenticator code",'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" disabled'):"")+'<p id="kpm-expiry" class="kpm-login-help"></p><button class="kpm-login-secondary" type="button" id="kpm-resend">Start again to request a new OTP</button></section><div id="kpm-status" class="kpm-login-error" role="status" aria-live="polite"></div><button class="kpm-login-submit" type="submit">'+(mode==="login"?"Sign in":"Send OTP")+'</button></form><button class="kpm-login-secondary" id="kpm-switch" type="button">'+(mode==="login"?"Forgot password?":"Back to login")+'</button>'+(mode==="login"&&role!=="admin"?'<button class="kpm-login-secondary" id="kpm-signup" type="button">Create account</button>':"")+(mode==="login"&&role==="partner"?'<button class="kpm-login-secondary" id="kpm-setup" type="button">First-time staff setup</button>':"")+'<p class="kpm-login-legal">Never share your password or verification code.</p></main>';
   const brand=gate.querySelector(".kpm-login-brand");
   const lockup=document.createElement("picture");lockup.className="kpm-brand-lockup";
   const reduced=document.createElement("source");reduced.media="(prefers-reduced-motion: reduce)";reduced.srcset=new URL("kpm-brand-static.svg?v=1",brandBase).href;
   const logo=document.createElement("img");logo.src=new URL("kpm-brand-animated.svg?v=1",brandBase).href;logo.alt="KPM Private Limited";logo.width=1050;logo.height=370;
   lockup.append(reduced,logo);brand.replaceChildren(lockup);
-  const privacyNotice=document.createElement('p');privacyNotice.className='kpm-login-sub';privacyNotice.style.fontSize='11px';privacyNotice.textContent='For account security, KPM records login attempts, IP-based approximate location, browser, reported device model and session activity. GPS, hardware serial numbers and unique browser IDs are not collected.';gate.querySelector('main').append(privacyNotice);
+  const motto=document.createElement("span");motto.className="kpm-login-motto";motto.textContent="Quality • Trust • Growth";brand.append(motto);
+  decorateLoginArt(lockup);decorateLoginFields(gate.querySelector(".kpm-login-card"));
+  const privacyNotice=document.createElement('p');privacyNotice.className='kpm-login-sub kpm-login-privacy';privacyNotice.style.fontSize='11px';privacyNotice.textContent='For account security, KPM records login attempts, IP-based approximate location, browser, reported device model and session activity. GPS, hardware serial numbers and unique browser IDs are not collected.';gate.querySelector('.kpm-login-bottom').before(privacyNotice);
   if(message)say(message,success);
   const form=gate.querySelector("form"),submit=form.querySelector("[type=submit]");
   for(const [id,next] of [["switch",mode==="login"?"reset":"login"],["signup","signup"],["setup","setup"],["resend",mode]])if(q(id))q(id).onclick=()=>{if(!busy){mode=next;render();}};
@@ -60,8 +208,8 @@ function render(message="",success=false){
       if(!verifying&&!(mode==="login"&&data.token)){
         if(typeof data.challengeId!=="string"||!Number.isFinite(data.expiresInSeconds)||data.expiresInSeconds<=0)throw new Error("Invalid server response.");
         if(data.appRequired&&!q("totp"))q("expiry").insertAdjacentHTML("beforebegin",field("totp","Authenticator code",'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"'));
-        challenge=data.challengeId;q("credentials").hidden=true;q("credentials").querySelectorAll("input").forEach(x=>{x.disabled=true;x.value=""});q("otp-section").hidden=false;q("otp-section").querySelectorAll("input").forEach(x=>{x.disabled=false;x.required=true;});
-        if(data.emailRequired===false){q("otp").disabled=true;q("otp").hidden=true;q("otp").required=false;q("otp").previousElementSibling.hidden=true;}
+        decorateCodeInput(q('otp'));decorateCodeInput(q('totp'));challenge=data.challengeId;gate.dataset.loginStep='verify';if(mode==='login'){const back=document.createElement('button');back.type='button';back.className='kpm-login-back kpm-login-secondary';back.append(loginIcon('ArrowLeft'),'Back to sign in');back.onclick=()=>{if(!busy){mode='login';render();}};gate.querySelector('.kpm-login-card h1').before(back);}gate.querySelector('.kpm-login-card h1').textContent=data.emailRequired===false?'Authenticator check':data.appRequired?'Verify your identity':'Verify your email';gate.querySelector('.kpm-login-card .kpm-login-sub').textContent=data.emailRequired===false?'Enter your authenticator code.':data.appRequired?'Enter the email and authenticator codes to continue.':'Enter the verification code sent to your email.';q("credentials").hidden=true;q("credentials").querySelectorAll("input").forEach(x=>{x.disabled=true;x.value=""});q("otp-section").hidden=false;q("otp-section").querySelectorAll("input").forEach(x=>{x.disabled=false;x.required=true;});
+        if(data.emailRequired===false){q("otp").disabled=true;q("otp").hidden=true;q("otp").required=false;q("otp").parentElement.hidden=true;gate.querySelector('label[for="kpm-otp"]').hidden=true;}
         submit.textContent=({login:"Verify",signup:"Verify & Sign up",reset:"Reset password",setup:"Complete setup"})[mode];say(data.emailRequired===false?"Enter your authenticator code.":data.appRequired?"Enter both email and authenticator codes.":"Your verification email was accepted for delivery.",true);
         const end=Date.now()+data.expiresInSeconds*1000;
         const tick=()=>{const remaining=Math.max(0,Math.ceil((end-Date.now())/1000));if(q("expiry"))q("expiry").textContent=remaining?"Code expires in "+Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0"):"OTP expired. Start again.";if(!remaining){clearInterval(otpTimer);challenge=null;q("otp").disabled=true;submit.disabled=true;}};

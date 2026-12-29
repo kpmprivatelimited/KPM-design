@@ -22,8 +22,9 @@ try{
       const loaded=await regular.evaluate(img=>({src:img.currentSrc,width:img.naturalWidth}));
       assert.ok(loaded.width>0&&loaded.src.includes(src),route+' '+reducedMotion+' header brand: '+JSON.stringify(loaded));
       if(protectedRoutes.includes(route)){
-        const login=page.locator('#kpm-login-gate .kpm-brand-lockup img');
+        const login=page.locator('#kpm-login-gate .kpm-brand-lockup img:visible');
         await login.waitFor({state:'visible'});
+        assert.equal(await login.count(),1,route+' exactly one visible login logo');
         await login.evaluate(img=>img.decode());
         assert.match(await login.evaluate(img=>img.currentSrc),new RegExp(src.replace('.','\\.')),route+' login brand');
       }
@@ -54,7 +55,8 @@ try{
     // Inspect header geometry independent of auth by removing the local gate in this test only.
     // The full frontend regression separately exercises authenticated admin/customer/partner routes.
     if(protectedRoutes.includes(route)){
-      await page.locator('#kpm-login-gate .kpm-brand-lockup img').waitFor({state:'visible'});
+      const mobileLogin=page.locator('#kpm-login-gate .kpm-brand-lockup img:visible');
+      await mobileLogin.waitFor({state:'visible'});assert.equal(await mobileLogin.count(),1,route+' exactly one visible mobile login logo');
       await page.evaluate(()=>document.querySelector('#kpm-login-gate')?.remove());
     }
     const image=route==='/admin/'?page.locator('header .kpm-brand-mobile-icon'):page.locator('.kpm-brand-lockup img').first();

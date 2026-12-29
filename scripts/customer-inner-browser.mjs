@@ -47,7 +47,7 @@ try{
  });
  await page.goto(base+'/customer/');
  await page.locator('#kpm-username').fill('test-only-user');await page.locator('#kpm-password').fill('Test-only-password-123');
- await page.getByRole('button',{name:'Log in',exact:true}).click();await page.locator('#kpm-login-gate').waitFor({state:'detached'});
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.locator('#kpm-login-gate').waitFor({state:'detached'});
  async function tab(key,selector){await page.locator('button[data-tab="'+key+'"]').click();await page.locator(selector).first().waitFor({state:'visible'});}
  async function capture(key){if(review){await page.waitForTimeout(1600);await page.screenshot({path:join(review,key+'.png'),animations:'disabled'});}}
  async function mobile(key){await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),key+' mobile overflow');await capture(key+'-mobile');await page.setViewportSize({width:1365,height:900});}

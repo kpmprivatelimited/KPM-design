@@ -1,0 +1,62 @@
+/* Remaining staff workspaces: preserve the original forms, permissions, exports and security controls. */
+@media screen {
+.ka-admin:not(.kpm-v3-staff) :is(.kaf-monitor-tabs,.kaf-audit-search,.kaf-audit-empty,.kaf-report-split){display:none!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-reports,#tab-users,#tab-audit,#tab-login-monitor,#tab-settings) .pagehead p{font-size:13px;margin-top:6px;line-height:1.5;color:var(--muted)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-reports,#tab-users,#tab-audit,#tab-login-monitor,#tab-settings) .panel{min-width:0;border-radius:var(--v3-radius,15px);padding:18px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-reports .metrics{margin:12px 0;gap:9px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-reports .metrics>div{border-radius:12px;padding:14px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-reports .metrics strong{font-size:23px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-reports .record{background:#fff;border:1px solid var(--line);border-radius:12px;margin-block:7px;padding:14px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-users .panel-head,.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-settings .panel-head{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:17px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-users #admin-search-toolbar{padding:12px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-users #identity-search{flex:1;min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-users th,.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor th{background:#f2f6f4;color:#40564b;font-size:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-users td,.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor td{padding:14px 10px;line-height:1.45;vertical-align:middle}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #identity-admin-rows td[data-kaf-initial]{position:relative;padding-left:48px;font-weight:700}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #identity-admin-rows td[data-kaf-initial]::after{content:attr(data-kaf-initial);position:absolute;left:8px;top:50%;transform:translateY(-50%);width:31px;height:31px;border-radius:50%;display:grid;place-items:center;background:var(--v3-wash,#e4f2ee);color:var(--g);font-size:11px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-users .field label,.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-settings .field label{font-weight:650;font-size:13px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-users #admin-confirm{box-shadow:0 20px 80px #142f3030}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-users #admin-access{border:1px solid var(--line);border-radius:10px;padding:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor .kaf-monitor-tabs{display:inline-flex;margin:0 0 12px;max-width:100%;flex-wrap:wrap}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor .kaf-monitor-tabs[hidden]{display:none}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #lm-counts{gap:10px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #lm-counts .stat{background:#fff;color:#172d26;border:1px solid var(--line);border-radius:13px;box-shadow:none;min-height:93px;font-size:13px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #lm-counts .stat strong{font-size:26px;display:block;margin-top:8px;color:var(--g)}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor .toolbar{gap:8px!important}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor .toolbar label{display:flex;flex-direction:column;gap:5px;font-size:12px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #lm-note{padding:11px 12px!important;background:#eff5f1;border-radius:9px;font-size:12px;line-height:1.45;margin:12px 0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor .lm-online{color:#126a48;background:#e7f4eb;border-radius:18px;padding:4px 8px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor .lm-offline{color:#6c5840;background:#f3eee3;border-radius:18px;padding:4px 8px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-audit-search{margin-bottom:13px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-audit-search label{font-size:12px;font-weight:650;display:grid;gap:6px;max-width:440px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-audit-record{border:1px solid var(--line);border-radius:11px;padding:15px;margin-bottom:9px;background:white;overflow-wrap:anywhere}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-audit-record strong{font-size:16px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-settings #billing-profile .field{min-width:0}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-settings #billing-profile :is(input,textarea){max-width:100%}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-settings-links{background:#fff;border:1px solid var(--line);border-radius:13px;padding:13px;gap:9px}
+.ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-settings-links a{border:1px solid var(--line);border-radius:9px;padding:10px 18px;color:var(--g);font-weight:700;text-decoration:none}
+.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] :is(#tab-reports,#tab-users,#tab-audit,#tab-login-monitor,#tab-settings) .pagehead p{color:#e0ebf6}
+.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] :is(#tab-reports,#tab-users,#tab-audit,#tab-login-monitor,#tab-settings) :is(.panel,.record,.kaf-audit-search,.kaf-settings-links,#admin-search-toolbar){color:#172d26}
+.ka-admin.kpm-v3-staff[data-kpm-staff-theme=midnight] #lm-note{color:#40564b!important}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-split{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;margin:14px 0}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-box{border:1px solid var(--line);border-radius:12px;background:white;padding:15px;min-width:0;color:#172d26}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-box h3{margin:0 0 6px;font-size:16px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-box p{font-size:12px;color:#52665b}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-chart{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;height:130px;margin:16px 0 30px;background:repeating-linear-gradient(to top,#e1e9e3 0 1px,transparent 1px 25%)}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-column{display:flex;align-items:end;justify-content:center;min-width:0;position:relative}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-fill{width:38%;max-width:35px;display:block;background:var(--g);border-radius:5px 5px 0 0;min-height:0}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-column small{position:absolute;top:100%;color:#52665b;font-size:10px;white-space:nowrap;transform:rotate(-33deg);transform-origin:center}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-status{display:grid;grid-template-columns:1fr auto;gap:5px;margin:12px 0;font-size:12px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-meter{grid-column:1/-1;height:5px;background:#e7eee9;border-radius:8px;overflow:hidden}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-meter i{display:block;height:100%;background:var(--g);border-radius:8px}
+@media(max-width:720px){
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] .kaf-report-split{grid-template-columns:minmax(0,1fr)}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] :is(#tab-reports,#tab-users,#tab-audit,#tab-login-monitor,#tab-settings) .panel{padding:13px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-users #create-identity-panel>.cols{grid-template-columns:minmax(0,1fr)!important}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor .toolbar label{min-width:min(100%,128px);flex:1}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor .toolbar :is(input,select){max-width:100%;min-width:0}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #tab-login-monitor .panel>div:has(.lm-table){max-width:100%;overflow:auto}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #identity-admin-rows td[data-kaf-initial]{padding-left:10px}
+ .ka-admin.kpm-v3-staff[data-kpm-visual-role] #identity-admin-rows td[data-kaf-initial]::after{display:none}
+}
+}

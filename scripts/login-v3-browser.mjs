@@ -51,17 +51,18 @@ try{
   const mobileArt=gate.locator('.kpm-login-mobile-art');
   assert.equal(await mobileArt.isVisible(),true);
   await mobileArt.locator('img').evaluate(img=>img.decode());
-  assert.deepEqual(await mobileArt.locator('img').evaluate(img=>[img.naturalWidth,img.naturalHeight,getComputedStyle(img).objectFit]),[1086,1448,'contain']);
-  assert.equal(Math.round((await mobileArt.boundingBox()).height),168);
+  assert.deepEqual(await mobileArt.locator('img').evaluate(img=>[img.naturalWidth,img.naturalHeight,getComputedStyle(img).objectFit]),[1086,1448,'cover']);
+  assert.ok((await mobileArt.boundingBox()).height>=200&& (await mobileArt.boundingBox()).height<=260);
   assert.match(await mobileArt.locator('img').evaluate(el=>el.currentSrc),new RegExp('kpm-login-hero-'+view+'\\.webp'));
   assert.equal(await gate.locator('.kpm-login-brand').isVisible(),true);
   assert.equal(await gate.locator('.kpm-login-hero-brand').isVisible(),false);
   for(const [width,height] of [[320,568],[360,640],[390,844],[430,932],[540,844],[768,844],[905,844]]){
     await page.setViewportSize({width,height});await page.waitForTimeout(50);
     const artBox=await mobileArt.boundingBox(),photoBox=await mobileArt.locator('img').boundingBox(),copyBox=await mobileArt.locator('.kpm-login-mobile-copy').boundingBox();
-    assert.ok(Math.abs(artBox.height-Math.max(155,Math.min(170,width*.43)))<2);
-    assert.ok(Math.abs(photoBox.width/photoBox.height-.75)<.01,'Complete portrait image has its exact native aspect ratio');
-    assert.ok(Math.abs(photoBox.height-artBox.height)<2&&photoBox.x>=artBox.x&&copyBox.x>=photoBox.x+photoBox.width-1,'Motto in separate pane; no image overlay');
+    assert.ok(Math.abs(photoBox.width-artBox.width)<2,'Photo spans banner width');
+    assert.ok(Math.abs(photoBox.height-Math.min(photoBox.width/1.68,224))<2,'Bounded landscape composition');
+    assert.ok(Math.abs(copyBox.y-(photoBox.y+photoBox.height))<2&&Math.abs(copyBox.width-artBox.width)<2,'Motto has separate strip below photo');
+    assert.equal(await mobileArt.locator('img').evaluate(img=>getComputedStyle(img).objectPosition),`50% ${{customer:'63%',partner:'31%',admin:'55%',superadmin:'51%'}[view]}`);
     assert.equal(await mobileArt.locator('strong').getAttribute('aria-label'),'Quality • Trust • Growth');
     assert.equal(await gate.locator('.kpm-login-brand').isVisible(),true);
     assert.equal(await gate.locator('.kpm-login-hero-brand').isVisible(),false);

@@ -116,8 +116,8 @@ html:has(body>#kpm-login-gate),body:has(>#kpm-login-gate){overflow:hidden;oversc
   #kpm-login-gate[data-login-role] .kpm-login-art{min-height:0;height:100%;max-height:calc(100dvh - 36px);position:relative;top:auto;align-self:stretch}
   #kpm-login-gate[data-login-role] .kpm-login-card{min-height:0;max-height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;align-self:center;margin:auto}
 }
-/* Original V4 mobile uses a compact, cropped role-photo banner, not the
-   tall desktop artwork. Both use the same approved image without stretching. */
+/* Mobile preserves the complete approved portrait, rather than cropping
+   faces and products into a short landscape strip. The motto has its own pane. */
 @media(max-width:905px){
   #kpm-login-gate[data-login-role]{display:block;grid-template-columns:minmax(0,1fr);padding:0;overflow:auto;overscroll-behavior:contain}
   #kpm-login-gate[data-login-role] .kpm-login-art{display:none}
@@ -125,13 +125,22 @@ html:has(body>#kpm-login-gate),body:has(>#kpm-login-gate){overflow:hidden;oversc
   #kpm-login-gate[data-login-role] .kpm-login-brand{display:block;margin:0 0 18px}
   body #kpm-login-gate[data-login-role] .kpm-login-brand .kpm-brand-lockup img{width:145px}
   #kpm-login-gate[data-login-role] .kpm-login-motto{display:none}
-  #kpm-login-gate[data-login-role] .kpm-login-mobile-art{display:block;height:155px;position:relative;overflow:hidden;border-radius:14px;margin:0 0 25px;background:#10392d}
-  #kpm-login-gate[data-login-role] .kpm-login-mobile-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 60%}
-  #kpm-login-gate[data-login-role] .kpm-login-mobile-art::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#112c22b5,transparent 66%);pointer-events:none}
-  #kpm-login-gate[data-login-role] .kpm-login-mobile-art strong{position:absolute;bottom:12px;left:15px;color:#fff;font-size:.97rem;z-index:1}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-art{--mobile-hero-height:clamp(155px,43vw,170px);display:grid;grid-template-columns:calc(var(--mobile-hero-height)*.75) minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:var(--mobile-hero-height);overflow:hidden;border-radius:14px;margin:0 0 22px;background:#10392d}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-art img{display:block;width:100%;height:100%;min-height:0;object-fit:contain;object-position:center}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-copy{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:12px clamp(14px,4vw,25px);background:linear-gradient(145deg,#123b2e,#0b4b39 80%,#16533e);color:white}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-copy small{font:700 .63rem/1.35 'DM Sans',system-ui,sans-serif;text-transform:uppercase;letter-spacing:.09em;color:#f1cf8a;margin-bottom:8px;overflow-wrap:normal}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-copy strong{display:grid;gap:4px;font:700 clamp(1.05rem,5.4vw,1.4rem)/1.1 'Playfair Display',Georgia,serif;color:white}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-copy strong span{display:flex;align-items:center;gap:8px}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-copy strong span::before{content:'';width:5px;height:5px;flex:none;border-radius:50%;background:#f1cf8a}
 }
 @media(max-width:540px){
-  #kpm-login-gate[data-login-role] .kpm-login-mobile-art{height:122px}
+  #kpm-login-gate[data-login-role] .kpm-login-card{padding-top:16px}
+  #kpm-login-gate[data-login-role] .kpm-login-brand{margin-bottom:12px}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-art{margin-bottom:18px}
+  #kpm-login-gate[data-login-role] .kpm-login-role-cards{margin-block:16px}
+  #kpm-login-gate[data-login-role] .kpm-login-role-cards a{min-height:64px}
+  #kpm-login-gate[data-login-role] .kpm-login-fieldline{margin-top:13px}
+  #kpm-login-gate[data-login-role] .kpm-login-submit{margin-top:18px}
   body #kpm-login-gate[data-login-role] .kpm-login-brand .kpm-brand-lockup img{width:122px}
 }
 `;
@@ -145,7 +154,11 @@ function decorateLoginArt(logo){
   art.append(title);gate.prepend(art);
   const banner=document.createElement('div');banner.className='kpm-login-mobile-art';
   const bannerPhoto=document.createElement('img');bannerPhoto.src=photo.src;bannerPhoto.alt='';bannerPhoto.width=1086;bannerPhoto.height=1448;bannerPhoto.decoding='async';
-  const bannerMotto=document.createElement('strong');bannerMotto.textContent='Quality • Trust • Growth';banner.append(bannerPhoto,bannerMotto);
+  const copy=document.createElement('div');copy.className='kpm-login-mobile-copy';
+  const roleLabel=document.createElement('small');roleLabel.textContent=names[loginView]+' portal';
+  const bannerMotto=document.createElement('strong');bannerMotto.setAttribute('aria-label','Quality • Trust • Growth');
+  for(const word of ['Quality','Trust','Growth']){const line=document.createElement('span');line.textContent=word;bannerMotto.append(line,document.createTextNode(' '));}
+  copy.append(roleLabel,bannerMotto);banner.append(bannerPhoto,copy);
   gate.querySelector('.kpm-login-brand').after(banner);
 }
 function decorateLoginFields(card){

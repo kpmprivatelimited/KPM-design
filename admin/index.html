@@ -417,7 +417,7 @@ document.querySelector('button[data-tab="partners"]').addEventListener('click',l
 window.addEventListener('kpm-signed-in',()=>{if(document.getElementById('tab-partners').classList.contains('active'))load();});
 window.addEventListener('kpm-signed-out',()=>{revision++;items=[];close();el('list-rows').replaceChildren();el('kyc-notes').value='';});
 })();
-</script><script src="../assets/kpm-support.js?v=57" defer></script><script src="../assets/kpm-login.js?v=63" defer></script><script src="../assets/kpm-provider-setup.js?v=1" defer></script><script>
+</script><script src="../assets/kpm-support.js?v=57" defer></script><script src="../assets/kpm-login.js?v=64" defer></script><script src="../assets/kpm-provider-setup.js?v=1" defer></script><script>
 (()=>{
  const search=document.getElementById('identity-search');
  const filter=()=>{const q=search.value.trim().toLowerCase();document.querySelectorAll('#identity-admin-rows tr').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));};

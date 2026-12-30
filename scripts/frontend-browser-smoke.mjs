@@ -950,6 +950,28 @@ try {
   }
 
   await page.locator('#cat-items').getByText(/No KPM products/).waitFor({timeout:5000});
+  // Public planned discovery records stay separate from actual inventory and have no mutation controls.
+  let plannedPublicHits=0;
+  await page.route(apiBase+'/planned-products?**',route=>{
+    plannedPublicHits++;
+    if(route.request().headers().authorization)throw Error('Public planned fetch sent credentials');
+    return route.fulfill({headers:storeHeaders,json:{data:[{id:'planned-12345678-1234-1234-1234-123456789abc',name:'Public planned fixture',categoryName:'Naturals',availability:'not_yet_available',priceMinor:null,stockQuantity:null},{id:'planned-12345678-1234-1234-1234-123456789abd',name:'Invalid priced fixture',categoryName:'Naturals',availability:'not_yet_available',priceMinor:100,stockQuantity:null}]}});
+  });
+  if(!await page.locator('#cat-refresh').isVisible())await page.locator('.kxo-catalogue-advanced .kxo-extra-toggle').click();
+  await page.locator('#cat-refresh').click();
+  await page.locator('#cat-planned-items').getByText('Public planned fixture',{exact:true}).waitFor({timeout:5000});
+  if(await page.locator('#cat-planned-items tr').count()!==1||await page.locator('#cat-planned-items button').count()||!(await page.locator('#cat-planned-items').innerText()).includes('Not yet available'))throw Error('Planned inventory separation failed');
+  await page.locator('#cat-filter').selectOption('planned');
+  if(await page.locator('#cat-items').isVisible())throw Error('Planned-only filter showed inventory');
+  await page.locator('#cat-search').fill('absent');if(await page.locator('#cat-planned-items tr').count())throw Error('Planned search not applied');
+  await page.locator('#cat-search').fill('');
+  await page.setViewportSize({width:390,height:844});
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+1))throw Error('Planned catalogue mobile overflow');
+  await page.locator('#cat-planned-items').getByText('Public planned fixture',{exact:true}).waitFor();
+  await page.setViewportSize({width:1365,height:900});
+  await page.locator('#cat-filter').selectOption('published');if(await page.locator('#cat-planned-panel').isVisible())throw Error('Live inventory filter showed planned');
+  await page.locator('#cat-filter').selectOption('');
+
   await page.locator('[data-kai-catalogue=categories]').click();
   await page.locator('.kxo-category-add').click();await page.locator('#cat-name').fill('Test group');
   const sample=await page.locator('#cat-name').screenshot();
@@ -978,7 +1000,7 @@ try {
   await page.locator('#tab-products.active').waitFor({state:'attached',timeout:5000});
   // The editor redirects back to the catalogue; explicitly refresh after the
   // auth session has been restored so the assertion checks the persisted API record.
-  await page.locator('.kxo-catalogue-advanced button').first().click();await page.locator('#cat-refresh').click();
+  await page.locator('.kxo-catalogue-advanced .kxo-extra-toggle').first().click();await page.locator('#cat-refresh').click();
   await page.locator('#cat-items').getByText('New listing',{exact:true}).waitFor({timeout:10000});
   await page.locator('#cat-items .kai-product-status:visible').filter({hasText:'Live'}).waitFor({timeout:10000});
   await page.locator('#cat-items .kai-product-fallback').waitFor({timeout:5000});
@@ -1101,7 +1123,7 @@ try {
   await page.locator('[data-kai-catalogue=categories]').click();
   await page.locator('#cat-groups').getByText('Renamed group').waitFor({timeout:5000});
   await page.locator('[data-kai-catalogue=products]').click();
-  await page.locator('#tab-products a[href="products/planned/"]').waitFor({state:"attached"});
+  await page.locator('#tab-products a[href="products/planned/"]:not(#cat-planned-manage)').waitFor({state:"attached"});
   await capture("admin-desktop-products");
   await page.locator('button[data-tab="customers"]').click();
   await page.locator('#customer-admin-rows').getByText(mockCustomer.name,{exact:true}).waitFor();
@@ -1130,6 +1152,12 @@ try {
   await capture('admin-mobile-login-monitor');await page.setViewportSize({width:1365,height:900});allowOrdinaryMonitor=false;
   await page.locator('button[data-tab="users"]').click();
   if(await page.locator('#create-identity-panel').isVisible()||await page.locator('#kaf-create-open').isVisible())throw Error('Ordinary admin can create administrators');
+
+  sessions.get('a'.repeat(64)).access={dashboard:'full',settings:'full',products:'view'};
+  await page.goto(base+'/admin/#products');await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#cat-planned-items').getByText('Public planned fixture',{exact:true}).waitFor({timeout:5000});
+  if(await page.locator('#cat-planned-manage').isVisible()||await page.locator('#cat-planned-panel button').count())throw Error('View-only Admin gained planned editing');
+  const beforeDeniedPlanned=plannedPublicHits;
   // Simulate permissions narrowed by server, then direct URL of now-denied tab.
   sessions.get('a'.repeat(64)).access={dashboard:'full',settings:'full',users:'none',audit:'none',orders:'none',delivery:'none',products:'none',chat:'none',payments:'none',offers:'none',customers:'none',partners:'none',whatsapp:'none',reviews:'none',loyalty:'none',reports:'none',crm:'none',integrations:'none',invoices:'none'};
   await page.goto(base+'/admin/#users');await page.reload({waitUntil:'domcontentloaded'});
@@ -1139,6 +1167,7 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>[...document.querySelectorAll('#kqm-staff-quicknav button')].map(b=>b.textContent.trim()).join('|')==='Home|Settings');
   if(await page.locator('#kqm-staff-quicknav [data-kqm-dest=users],#kqm-staff-quicknav [data-kqm-dest=login-monitor],#kqm-staff-quicknav [data-kqm-dest=support]').count())throw Error('Denied quick routes not removed');
+  if(await page.locator('#cat-planned-panel').isVisible()||plannedPublicHits!==beforeDeniedPlanned)throw Error('Denied Admin requested planned listings');
   await capture('restricted-admin-mobile-quicknav');
   await page.setViewportSize({width:1365,height:900});
   await page.getByRole("button",{name:"Logout",exact:true}).click();

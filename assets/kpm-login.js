@@ -104,16 +104,49 @@ body #kpm-login-gate[data-login-role] .kpm-login-brand .kpm-brand-lockup img{wid
 #kpm-login-gate[data-login-role][data-login-view] .kpm-login-art::before{inset:0;width:auto;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none;background:linear-gradient(180deg,transparent 52%,#082b180a 64%,#123928a6 88%,#12382cfa 100%)}
 #kpm-login-gate[data-login-role][data-login-view] .kpm-login-art::after{content:none}
 #kpm-login-gate[data-login-role] .kpm-login-art-artwork{object-position:center center}
-#kpm-login-gate[data-login-role] .kpm-login-art-title{bottom:6%;font-size:clamp(1.85rem,2.9vw,3.5rem)}
+#kpm-login-gate[data-login-role] .kpm-login-art-title{bottom:6%;padding:0 16px;font-size:clamp(1.65rem,2.6vw,3rem);text-shadow:0 2px 14px #0d3128ac}
+#kpm-login-gate[data-login-role] .kpm-login-hero-brand{padding:11px 16px;border-radius:16px}
+#kpm-login-gate[data-login-role] .kpm-login-hero-brand img{width:158px}
+#kpm-login-gate[data-login-role] .kpm-login-mobile-art{display:none}
+html:has(body>#kpm-login-gate),body:has(>#kpm-login-gate){overflow:hidden;overscroll-behavior:none}
+/* Hold the artwork within the viewport. Only the real auth form scrolls on
+   short desktops; the authenticated page behind the gate never scrolls. */
+@media(min-width:906px){
+  #kpm-login-gate[data-login-role]{grid-template-rows:minmax(0,1fr);overflow:hidden}
+  #kpm-login-gate[data-login-role] .kpm-login-art{min-height:0;height:100%;max-height:calc(100dvh - 36px);position:relative;top:auto;align-self:stretch}
+  #kpm-login-gate[data-login-role] .kpm-login-card{min-height:0;max-height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;align-self:center;margin:auto}
+}
+/* Original V4 mobile uses a compact, cropped role-photo banner, not the
+   tall desktop artwork. Both use the same approved image without stretching. */
+@media(max-width:905px){
+  #kpm-login-gate[data-login-role]{display:block;grid-template-columns:minmax(0,1fr);padding:0;overflow:auto;overscroll-behavior:contain}
+  #kpm-login-gate[data-login-role] .kpm-login-art{display:none}
+  #kpm-login-gate[data-login-role] .kpm-login-card{width:min(470px,100%);max-height:none;overflow:visible;padding:22px 20px 30px;margin:0 auto}
+  #kpm-login-gate[data-login-role] .kpm-login-brand{display:block;margin:0 0 18px}
+  body #kpm-login-gate[data-login-role] .kpm-login-brand .kpm-brand-lockup img{width:145px}
+  #kpm-login-gate[data-login-role] .kpm-login-motto{display:none}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-art{display:block;height:155px;position:relative;overflow:hidden;border-radius:14px;margin:0 0 25px;background:#10392d}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 60%}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-art::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#112c22b5,transparent 66%);pointer-events:none}
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-art strong{position:absolute;bottom:12px;left:15px;color:#fff;font-size:.97rem;z-index:1}
+}
+@media(max-width:540px){
+  #kpm-login-gate[data-login-role] .kpm-login-mobile-art{height:122px}
+  body #kpm-login-gate[data-login-role] .kpm-login-brand .kpm-brand-lockup img{width:122px}
+}
 `;
 function decorateLoginArt(logo){
   const names={customer:'Customer',partner:'Partner',admin:'Admin',superadmin:'Super Admin'};
   const art=document.createElement('aside');art.className='kpm-login-art';art.setAttribute('aria-label','KPM Private Limited '+names[loginView]);
   const mark=document.createElement('div');mark.className='kpm-login-hero-brand';mark.append(logo.cloneNode(true));art.append(mark);
-  const photo=document.createElement('img');photo.className='kpm-login-art-artwork';photo.src=new URL('kpm-login-hero-'+loginView+'.webp?v=4',brandBase).href;photo.alt='';photo.width=1086;photo.height=1448;photo.decoding='async';photo.loading='lazy';art.append(photo);
+  const photo=document.createElement('img');photo.className='kpm-login-art-artwork';photo.src=new URL('kpm-login-hero-'+loginView+'.webp?v=4',brandBase).href;photo.alt='';photo.width=1086;photo.height=1448;photo.decoding='async';photo.loading='eager';photo.fetchPriority='high';art.append(photo);
   const title=document.createElement('p');title.className='kpm-login-art-title';
   for(const [i,word] of ['Quality','Trust','Growth'].entries()){if(i){const dot=document.createElement('span');dot.textContent=' • ';title.append(dot)}title.append(word)}
   art.append(title);gate.prepend(art);
+  const banner=document.createElement('div');banner.className='kpm-login-mobile-art';
+  const bannerPhoto=document.createElement('img');bannerPhoto.src=photo.src;bannerPhoto.alt='';bannerPhoto.width=1086;bannerPhoto.height=1448;bannerPhoto.decoding='async';
+  const bannerMotto=document.createElement('strong');bannerMotto.textContent='Quality • Trust • Growth';banner.append(bannerPhoto,bannerMotto);
+  gate.querySelector('.kpm-login-brand').after(banner);
 }
 function decorateLoginFields(card){
   const title=card.querySelector('h1'),roleBadge=card.querySelector('.kpm-login-role');

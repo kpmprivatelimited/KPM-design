@@ -48,6 +48,35 @@ try{
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(100);
   assert.equal(await page.locator('.kpm-login-art').isVisible(),false);
   assert.equal(await gate.evaluate(el=>el.scrollWidth>innerWidth+1),false);
+  const mobileArt=gate.locator('.kpm-login-mobile-art');
+  assert.equal(await mobileArt.isVisible(),true);
+  await mobileArt.locator('img').evaluate(img=>img.decode());
+  assert.deepEqual(await mobileArt.locator('img').evaluate(img=>[img.naturalWidth,img.naturalHeight,getComputedStyle(img).objectFit]),[1086,1448,'cover']);
+  assert.equal(Math.round((await mobileArt.boundingBox()).height),122);
+  assert.match(await mobileArt.locator('img').evaluate(el=>el.currentSrc),new RegExp('kpm-login-hero-'+view+'\\.webp'));
+  assert.equal(await gate.locator('.kpm-login-brand').isVisible(),true);
+  assert.equal(await gate.locator('.kpm-login-hero-brand').isVisible(),false);
+  for(const width of [320,768,905]){
+    await page.setViewportSize({width,height:width===320?568:844});await page.waitForTimeout(50);
+    assert.equal(Math.round((await mobileArt.boundingBox()).height),width<=540?122:155);
+    assert.equal(await gate.evaluate(el=>el.scrollWidth>innerWidth+1),false);
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflow),'hidden');
+    await gate.getByRole('button',{name:'Sign in',exact:true}).scrollIntoViewIfNeeded();
+    assert.equal(await gate.getByRole('button',{name:'Sign in',exact:true}).isVisible(),true);
+  }
+  for(const [width,height] of [[906,600],[1024,600],[1280,720],[1365,936]]){
+    await page.setViewportSize({width,height});await page.waitForTimeout(50);
+    const hero=gate.locator('.kpm-login-art'),card=gate.locator('.kpm-login-card');
+    assert.equal(await hero.isVisible(),true);assert.equal(await mobileArt.isVisible(),false);
+    assert.ok(Math.abs((await hero.boundingBox()).height-(height-36))<2);
+    assert.equal(await gate.evaluate(el=>el.scrollHeight>el.clientHeight+1),false);
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflow),'hidden');
+    assert.equal(await card.evaluate(el=>getComputedStyle(el).overflowY),'auto');
+    await gate.getByRole('button',{name:'Sign in',exact:true}).scrollIntoViewIfNeeded();
+    assert.equal(await gate.getByRole('button',{name:'Sign in',exact:true}).isVisible(),true);
+  }
+  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(50);
+  await gate.evaluate(el=>el.scrollTop=0);
   if(review)await page.screenshot({path:join(review,view+'-mobile.png'),animations:'disabled'});
   await gate.locator('#kpm-username').fill('synthetic-test');
   await gate.locator('#kpm-password').fill('Incorrect-password-123');
@@ -73,7 +102,14 @@ try{
   await gate.getByRole('button',{name:'Reset password',exact:true}).click();
   await gate.getByText('Password updated.').waitFor();
   if(role!=='admin'){
-   await gate.locator('#kpm-signup').click();await gate.locator('#kpm-name').fill('Synthetic Test');
+   await gate.locator('#kpm-signup').click();
+   await page.setViewportSize({width:1024,height:600});await page.waitForTimeout(50);
+   assert.ok(Math.abs((await gate.locator('.kpm-login-art').boundingBox()).height-564)<2);
+   assert.ok(await gate.locator('.kpm-login-card').evaluate(el=>el.scrollHeight>el.clientHeight));
+   await gate.getByRole('button',{name:'Send OTP'}).scrollIntoViewIfNeeded();
+   assert.equal(await gate.evaluate(el=>el.scrollHeight>el.clientHeight+1),false);
+   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(50);
+   await gate.locator('#kpm-name').fill('Synthetic Test');
    await gate.locator('#kpm-email').fill('synthetic@example.test');await gate.locator('#kpm-username').fill('synthetic-test');
    await gate.locator('#kpm-password').fill('Test-only-password-123');await gate.locator('#kpm-confirm').fill('Test-only-password-123');
    await gate.getByRole('button',{name:'Send OTP'}).click();await gate.locator('#kpm-otp').waitFor();await gate.locator('#kpm-otp').fill('123456');

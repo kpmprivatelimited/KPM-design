@@ -51,18 +51,27 @@ try{
   const mobileArt=gate.locator('.kpm-login-mobile-art');
   assert.equal(await mobileArt.isVisible(),true);
   await mobileArt.locator('img').evaluate(img=>img.decode());
-  assert.deepEqual(await mobileArt.locator('img').evaluate(img=>[img.naturalWidth,img.naturalHeight,getComputedStyle(img).objectFit]),[1086,1448,'cover']);
-  assert.equal(Math.round((await mobileArt.boundingBox()).height),122);
+  assert.deepEqual(await mobileArt.locator('img').evaluate(img=>[img.naturalWidth,img.naturalHeight,getComputedStyle(img).objectFit]),[1086,1448,'contain']);
+  assert.equal(Math.round((await mobileArt.boundingBox()).height),168);
   assert.match(await mobileArt.locator('img').evaluate(el=>el.currentSrc),new RegExp('kpm-login-hero-'+view+'\\.webp'));
   assert.equal(await gate.locator('.kpm-login-brand').isVisible(),true);
   assert.equal(await gate.locator('.kpm-login-hero-brand').isVisible(),false);
-  for(const width of [320,768,905]){
-    await page.setViewportSize({width,height:width===320?568:844});await page.waitForTimeout(50);
-    assert.equal(Math.round((await mobileArt.boundingBox()).height),width<=540?122:155);
+  for(const [width,height] of [[320,568],[360,640],[390,844],[430,932],[540,844],[768,844],[905,844]]){
+    await page.setViewportSize({width,height});await page.waitForTimeout(50);
+    const artBox=await mobileArt.boundingBox(),photoBox=await mobileArt.locator('img').boundingBox(),copyBox=await mobileArt.locator('.kpm-login-mobile-copy').boundingBox();
+    assert.ok(Math.abs(artBox.height-Math.max(155,Math.min(170,width*.43)))<2);
+    assert.ok(Math.abs(photoBox.width/photoBox.height-.75)<.01,'Complete portrait image has its exact native aspect ratio');
+    assert.ok(Math.abs(photoBox.height-artBox.height)<2&&photoBox.x>=artBox.x&&copyBox.x>=photoBox.x+photoBox.width-1,'Motto in separate pane; no image overlay');
+    assert.equal(await mobileArt.locator('strong').getAttribute('aria-label'),'Quality • Trust • Growth');
+    assert.equal(await gate.locator('.kpm-login-brand').isVisible(),true);
+    assert.equal(await gate.locator('.kpm-login-hero-brand').isVisible(),false);
+    await gate.evaluate(el=>el.scrollTop=0);
+    if(review)await page.screenshot({path:join(review,view+'-mobile-'+width+'.png'),animations:'disabled'});
     assert.equal(await gate.evaluate(el=>el.scrollWidth>innerWidth+1),false);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflow),'hidden');
     await gate.getByRole('button',{name:'Sign in',exact:true}).scrollIntoViewIfNeeded();
     assert.equal(await gate.getByRole('button',{name:'Sign in',exact:true}).isVisible(),true);
+    const cta=await gate.getByRole('button',{name:'Sign in',exact:true}).boundingBox();assert.ok(cta.y>=0&&cta.y+cta.height<=height+2,'Sign in remains reachable without underlying root scroll');
   }
   for(const [width,height] of [[906,600],[1024,600],[1280,720],[1365,936]]){
     await page.setViewportSize({width,height});await page.waitForTimeout(50);

@@ -53,6 +53,43 @@ function imagePicker(item){
 }
 if($("tab-products")){
  let state={categories:[],products:[]},epoch=0,busy=false;
+ let planned=[],plannedStatus="",plannedAbort=null;
+ const publicBase="https://kpm-marketplace-api-preview.kpmprivatelimited.workers.dev/api/planned-products";
+ function plannedAccess(){const u=window.KPMAuth?.getUser();return u?.role==="admin"&&(!u.access||["full","view"].includes(u.access.products));}
+ function renderPlanned(){
+  const panel=$("cat-planned-panel"),table=$("cat-planned-items"),filter=$("cat-filter").value,term=$("cat-search").value.trim().toLowerCase();
+  table.replaceChildren();panel.hidden=!plannedAccess()||!!filter&&filter!=="planned";
+  $("cat-planned-manage").hidden=!plannedAccess()||!!window.KPMAuth?.getUser()?.access&&window.KPMAuth.getUser().access.products!=="full";
+  if(panel.hidden)return;
+  const matches=planned.filter(p=>(p.name+" "+p.categoryName).toLowerCase().includes(term));
+  $("cat-planned-message").textContent=plannedStatus||matches.length+" published planned "+(matches.length===1?"listing":"listings")+(term?" matching search":"")+".";
+  for(const item of matches){
+   const row=table.insertRow();
+   for(const value of [item.name,item.categoryName,"—","Not announced","—","Not yet available"])row.insertCell().textContent=value;
+   if(/^[a-f0-9-]{36}$/.test(item.imageRevision||"")){
+    const img=document.createElement("img");img.alt="Illustrative product image";img.width=44;img.height=44;img.loading="lazy";img.style.cssText="vertical-align:middle;margin-right:10px;border-radius:8px;object-fit:cover";
+    img.src=publicBase+"/"+encodeURIComponent(item.id)+"/image?v="+encodeURIComponent(item.imageRevision);img.onerror=()=>img.remove();row.cells[0].prepend(img);
+   }
+  }
+ }
+ async function loadPlanned(n){
+  plannedAbort?.abort();planned=[];plannedStatus="Loading public planned listings…";renderPlanned();
+  if(!plannedAccess())return;
+  const controller=new AbortController();plannedAbort=controller;const timer=setTimeout(()=>controller.abort(),5000);
+  try{
+   const byId=new Map();let complete=false;
+   for(let page=1;page<=10;page++){
+    const res=await fetch(publicBase+"?limit=100&page="+page,{cache:"no-store",credentials:"omit",signal:controller.signal});
+    if(!res.ok)throw Error();const data=(await res.json()).data;if(!Array.isArray(data))throw Error();
+    for(const item of data)if(/^planned-[a-f0-9-]{36}$/.test(item?.id||"")&&typeof item.name==="string"&&typeof item.categoryName==="string"&&item.availability==="not_yet_available"&&item.priceMinor===null&&item.stockQuantity===null)byId.set(item.id,item);
+    if(data.length<100){complete=true;break}
+   }
+   if(n!==epoch||!plannedAccess())return;
+   planned=[...byId.values()];plannedStatus=complete?"":"Showing the first "+planned.length+" public planned listings.";
+  }catch{if(n!==epoch||!plannedAccess())return;plannedStatus="Public planned listings unavailable. Select Refresh to retry.";}
+  finally{clearTimeout(timer);if(plannedAbort===controller)plannedAbort=null;}
+  if(n===epoch)renderPlanned();
+ }
  const picker=imagePicker();$("cat-name").after(picker.box);
  const note=t=>$("cat-message").textContent=t;
  function render(){
@@ -63,6 +100,8 @@ if($("tab-products")){
    adminSummary("products",[live.length,state.products.filter(p=>p.status==="draft").length,
     live.filter(p=>Number(p.stock)===0).length,state.categories.filter(c=>c.active).length]);
   }
+  $("cat-items").closest(".kai-product-list").hidden=filter==="planned";
+  renderPlanned();
   const names=new Map(state.categories.map(c=>[c.id,c.name]));
   for(const kind of ["products","categories"]){
    const cat=kind==="categories",table=$(cat?"cat-groups":"cat-items");table.replaceChildren();
@@ -143,7 +182,7 @@ if($("tab-products")){
   }
  }
  async function load(message=""){
-  const n=++epoch;note("Loading catalogue…");
+  const n=++epoch;note("Loading catalogue…");loadPlanned(n);
   try{const next=await api();if(n!==epoch)return;state=next;render();note(message);}
   catch(e){if(n===epoch)note(e.message);}
  }
@@ -157,7 +196,7 @@ if($("tab-products")){
  document.querySelector('button[data-tab="products"]').addEventListener("click",()=>load());
  const init=()=>{if($("tab-products").classList.contains("active"))load();};
  window.addEventListener("kpm-signed-in",init);
- window.addEventListener("kpm-signed-out",()=>{epoch++;picker.reset();state={categories:[],products:[]};render();note("");});
+ window.addEventListener("kpm-signed-out",()=>{epoch++;plannedAbort?.abort();planned=[];plannedStatus="";picker.reset();state={categories:[],products:[]};render();note("");});
  if(window.KPMAuth?.getUser())init();
  return;
 }
